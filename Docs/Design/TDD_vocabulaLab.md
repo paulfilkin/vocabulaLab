@@ -21,6 +21,13 @@ Modes: `before` (a document prepared for translation), `after` (a translated doc
 `target_only` (the translation alone).  The tool's `sourceLanguage` is required for `before` and `after` and not used
 for `target_only`, whose document is in `targetLanguage`.
 
+**Languages from the input** (`Inputs.LanguagesOf`, `SourceOf`, `TargetOf`): a Studio project or package (section 6)
+and an SDLXLIFF file (`SdlxliffReader.Languages`) name their languages, so a language left out is taken from them: the
+source language, and the target language when there is only one.  A language given wins.  After translation and
+target only, an input with more than one target language is refused, naming them; before translation the target is
+then left out, as is one taken from the input that the termbase lacks.  The input's locale is found in the termbase as
+a given language is (`Language`).  Other inputs, a TMX included, need the languages as before.
+
 **Before translation.**
 
 - **Inputs**: the document's and the termbase's paths (`.ttb` only, opened read-only), the source language and
@@ -101,8 +108,9 @@ Admitted, or a forbidden term; Used and Inflected are counted only), the inconsi
 only, the summary gives the counts by status and the entries with a forbidden term or more than one term; the Markdown
 has every entry's terms by status, the forbidden terms with their segments, the inconsistent entries and readiness.
 
-**Errors**: `CheckException` (no file, not a `.ttb`, unknown language, a file kind not read, a mode not built, no
-target language or text after translation, a file in other languages) and
+**Errors**: `CheckException` (no file, not a `.ttb`, unknown language, a file kind not read, a mode not built, a
+language left out that the input doesn't give, more than one target language in the input, no text after translation, a file
+in other languages) and
 the library's `SourceException` and `TermbaseException` become `McpException` with a sentence, so the client shows it
 as the tool's error.
 
@@ -188,6 +196,7 @@ an edited weight; a workbook without the File column; the refusals; the report; 
 package (`.sdlrpx`), through vocabula's `StudioProject`: without Studio, read-only, packages not unpacked, each
 translatable file's newest `.sdlxliff` in a language.
 
+- **Languages**: those left out are the project's (section 3, Languages from the input).
 - **Files** (`Inputs.Project`): the project's source language must be the one asked for (`AfterCheck.Matches`).  The
   files are those of the target language asked for, matched by locale and then by language.  After and target only
   refuse a project without that language, naming the project's languages.  Before takes the first target language with
@@ -213,7 +222,10 @@ translatable file's newest `.sdlxliff` in a language.
 **Tests** (`ProjectTests`, a project with two German files and a missing one, a French file, and a package zipped from
 it): before with and without a target language, after and target only with their per-file figures, the package, the
 refusals (a language the project lacks, the wrong source language, no files on disk, compare), the report and the
-workbook's File column, the tool, and the projects list from a settings folder made there.
+workbook's File column, the tool, and the projects list from a settings folder made there.  Languages from the input,
+on a single-target project and its SDLXLIFF: each mode without languages, a given language winning, the two-target
+project refused after translation and without a target before, a target the termbase lacks left out before, and a
+plain document still needing them.
 
 ## 7. Not built yet
 

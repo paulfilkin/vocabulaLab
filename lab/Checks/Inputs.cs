@@ -1,4 +1,5 @@
 using System.Globalization;
+using Vocabula.Terminology.Exchange;
 using Vocabula.Terminology.Extraction;
 
 namespace VocabulaLab.Checks;
@@ -28,6 +29,51 @@ public sealed record FileFigures(string File, int Segments, int WithTerms)
 public static class Inputs
 {
     public static bool IsProject(string path) => SourceFiles.KindOf(path) is SourceKind.StudioProject or SourceKind.StudioPackage;
+
+    /// <summary>
+    /// The languages an input names itself: a Studio project's or package's source and target languages, or an
+    /// SDLXLIFF file's; null for any other input.
+    /// </summary>
+    public static (string Source, IReadOnlyList<string> Targets)? LanguagesOf(string path)
+    {
+        if (IsProject(path))
+        {
+            var project = StudioProject.Open(path);
+            return (project.SourceLanguage, project.TargetLanguages);
+        }
+        if (SourceFiles.KindOf(path) == SourceKind.Sdlxliff)
+        {
+            var (source, target) = SdlxliffReader.Languages(path);
+            return (source, target is null ? [] : [target]);
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// The source language asked for or, when none is, the input's own (<see cref="LanguagesOf"/>).  Without either the
+    /// check can't run: <paramref name="refusal"/> says what to give.
+    /// </summary>
+    public static string SourceOf(string path, string? asked, string refusal)
+    {
+        if (!string.IsNullOrWhiteSpace(asked)) return asked;
+        return LanguagesOf(path)?.Source ?? throw new CheckException(refusal);
+    }
+
+    /// <summary>
+    /// The target language asked for or, when none is, the input's own when it has only one.  With
+    /// <paramref name="refusal"/> null the target is optional and null is returned; otherwise an input with more than
+    /// one target language is refused naming them, and any other with <paramref name="refusal"/>.
+    /// </summary>
+    public static string? TargetOf(string path, string? asked, string? refusal)
+    {
+        if (!string.IsNullOrWhiteSpace(asked)) return asked;
+        var targets = LanguagesOf(path)?.Targets ?? [];
+        if (targets.Count == 1) return targets[0];
+        if (refusal is null) return null;
+        if (targets.Count > 1)
+            throw new CheckException($"{System.IO.Path.GetFileName(path)} has more than one target language ({string.Join(", ", targets)}): give the target language.");
+        throw new CheckException(refusal);
+    }
 
     /// <summary>
     /// A project's segments in a target language: its files in that language (each segment with its translation).

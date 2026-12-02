@@ -152,8 +152,14 @@ public sealed class AfterCheckTests : IDisposable
     [Fact]
     public void Refuses_what_it_cant_check()
     {
-        var manual = Manual();
-        Assert.Contains("needs the target language", Assert.Throws<CheckException>(() => Run(manual, target: null)).Message);
+        // A TMX doesn't name its target language (an SDLXLIFF does, and gives it).
+        var memory = Path.Combine(_folder, "memory.tmx");
+        File.WriteAllText(memory, """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <tmx version="1.4"><header srclang="en-GB" datatype="plaintext" segtype="sentence" adminlang="en" creationtool="test" creationtoolversion="1" o-tmf="test"/>
+            <body><tu><tuv xml:lang="en-GB"><seg>The printer.</seg></tuv><tuv xml:lang="de-DE"><seg>Der Drucker.</seg></tuv></tu></body></tmx>
+            """);
+        Assert.Contains("needs the target language", Assert.Throws<CheckException>(() => Run(memory, target: null)).Message);
         var txt = Path.Combine(_folder, "a.txt");
         File.WriteAllText(txt, "The printer.");
         Assert.Contains(".sdlxliff or .tmx", Assert.Throws<CheckException>(() => Run(txt)).Message);
@@ -187,7 +193,8 @@ public sealed class AfterCheckTests : IDisposable
         Assert.Contains("Mode: after translation", text);
         Assert.Contains("untranslated (left out): 1", text);
         Assert.Contains("The full report: " + DocumentTools.ReportFolder, text);
-        Assert.Throws<McpException>(() => DocumentTools.CheckDocument(Manual(), _termbase, "en", null, "after", cancellationToken: cancel));
+        // The SDLXLIFF names its languages, so the tool needs neither.
+        Assert.Contains("Target language: German (DE-DE)", DocumentTools.CheckDocument(Manual(), _termbase, null, null, "after", cancellationToken: cancel));
     }
 
     public void Dispose()

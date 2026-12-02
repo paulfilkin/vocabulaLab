@@ -190,6 +190,88 @@ public sealed class ProjectTests : IDisposable
         Assert.Throws<McpException>(() => DocumentTools.CheckDocument(_project, _termbase, "en", "es", "after", cancellationToken: Cancel));
     }
 
+    /// <summary>A project from en-GB to de-DE only, with a.docx in German on disk.</summary>
+    private string SingleTargetProject()
+    {
+        var folder = Path.Combine(_folder, "Single");
+        Directory.CreateDirectory(Path.Combine(folder, "de-DE"));
+        var path = Path.Combine(folder, "Single.sdlproj");
+        File.WriteAllText(path, """
+            <?xml version="1.0" encoding="utf-8"?>
+            <Project>
+              <LanguageDirections><LanguageDirection SourceLanguageCode="en-GB" TargetLanguageCode="de-DE"/></LanguageDirections>
+              <ProjectFiles>
+                <ProjectFile Role="Translatable" Name="a.docx"><LanguageFiles><LanguageFile LanguageCode="de-DE"><FileVersions><FileVersion VersionNumber="1" FileName="a.docx.sdlxliff" PhysicalPath="de-DE\a.docx.sdlxliff"/></FileVersions></LanguageFile></LanguageFiles></ProjectFile>
+              </ProjectFiles>
+            </Project>
+            """);
+        TestFiles.Sdlxliff(Path.Combine(folder, "de-DE"), "a.docx.sdlxliff", "en-GB", "de-DE",
+            ("The printer is ready.", "Der Printer ist bereit."),
+            ("Connect the power cable.", "Schließen Sie das Netzkabel an."));
+        return path;
+    }
+
+    [Fact]
+    public void A_project_or_sdlxliff_gives_the_languages_left_out()
+    {
+        var single = SingleTargetProject();
+        var before = DocumentCheck.Run(single, _termbase, null, null, cancel: Cancel);
+        Assert.Equal(("English (EN-GB)", "German (DE-DE)"), (before.SourceLanguage, before.TargetLanguage));
+        Assert.Equal(["Drucker"], before.Entries.Single(e => e.Entry == _printer).Preferred);
+
+        var after = AfterCheck.Run(single, _termbase, null, null, Cancel);
+        Assert.Equal(("English (EN-GB)", "German (DE-DE)", 2), (after.SourceLanguage, after.TargetLanguage, after.SegmentsRead));
+        Assert.Equal("German (DE-DE)", TargetOnlyCheck.Run(single, _termbase, null, Cancel).Language);
+
+        var sdlxliff = Path.Combine(Path.GetDirectoryName(single)!, "de-DE", "a.docx.sdlxliff");
+        Assert.Equal("German (DE-DE)", AfterCheck.Run(sdlxliff, _termbase, null, null, Cancel).TargetLanguage);
+        Assert.Equal("German (DE-DE)", TargetOnlyCheck.Run(sdlxliff, _termbase, null, Cancel).Language);
+        Assert.Equal("German (DE-DE)", DocumentCheck.Run(sdlxliff, _termbase, null, null, cancel: Cancel).TargetLanguage);
+
+        // A language given wins over the input's.
+        Assert.Contains("is a project from en-GB, not es-ES",
+            Assert.Throws<CheckException>(() => AfterCheck.Run(single, _termbase, "es", null, Cancel)).Message);
+    }
+
+    [Fact]
+    public void A_project_with_more_than_one_target_language_needs_it_given_after_translation()
+    {
+        Assert.Contains("Proj.sdlproj has more than one target language (de-DE, fr-FR): give the target language.",
+            Assert.Throws<CheckException>(() => AfterCheck.Run(_project, _termbase, null, null, Cancel)).Message);
+        Assert.Contains("more than one target language",
+            Assert.Throws<CheckException>(() => TargetOnlyCheck.Run(_project, _termbase, null, Cancel)).Message);
+
+        // Before translation the target is optional: the source comes from the project, and the target is left out.
+        var before = DocumentCheck.Run(_project, _termbase, null, null, cancel: Cancel);
+        Assert.Equal(("English (EN-GB)", null, "de-DE"), (before.SourceLanguage, before.TargetLanguage, before.Project!.Language));
+    }
+
+    [Fact]
+    public void A_target_language_the_termbase_lacks_is_left_out_before_translation()
+    {
+        var french = Path.Combine(Path.GetDirectoryName(_project)!, "fr-FR", "a.docx.sdlxliff");
+        var r = DocumentCheck.Run(french, _termbase, null, null, cancel: Cancel);
+
+        Assert.Equal(("English (EN-GB)", null, 1), (r.SourceLanguage, r.TargetLanguage, r.SegmentsWithTerms));
+        Assert.Contains("termbase has no language 'fr'",
+            Assert.Throws<CheckException>(() => DocumentCheck.Run(french, _termbase, null, "fr", cancel: Cancel)).Message);
+    }
+
+    [Fact]
+    public void Other_documents_still_need_the_languages()
+    {
+        var text = Path.Combine(_folder, "manual.txt");
+        File.WriteAllText(text, "The printer is ready.");
+
+        Assert.Contains("The before mode needs the source language",
+            Assert.Throws<CheckException>(() => DocumentCheck.Run(text, _termbase, null, null, cancel: Cancel)).Message);
+        Assert.Contains("The target_only mode needs the translation's language",
+            Assert.Throws<CheckException>(() => TargetOnlyCheck.Run(text, _termbase, null, Cancel)).Message);
+        DocumentTools.ReportFolder = Path.Combine(_folder, "tool");
+        Assert.Contains("needs the source language",
+            Assert.Throws<McpException>(() => DocumentTools.CheckDocument(text, _termbase, null, null, "before", cancellationToken: Cancel)).Message);
+    }
+
     [Fact]
     public void Lists_the_studio_projects_on_the_computer()
     {
