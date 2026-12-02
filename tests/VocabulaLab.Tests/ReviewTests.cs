@@ -224,7 +224,7 @@ public sealed class ReviewTests : IDisposable
     {
         DocumentTools.ReportFolder = Path.Combine(_folder, "tool");
         var cancel = TestContext.Current.CancellationToken;
-        var text = DocumentTools.CheckDocument(Translation(), _termbase, "en", "de", "after", cancel);
+        var text = DocumentTools.CheckDocument(Translation(), _termbase, "en", "de", "after", cancellationToken: cancel);
 
         var workbook = Assert.Single(Directory.GetFiles(DocumentTools.ReportFolder, "*.xlsx"));
         Assert.Equal(Path.ChangeExtension(Assert.Single(Directory.GetFiles(DocumentTools.ReportFolder, "*.md")), ".xlsx"), workbook);

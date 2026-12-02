@@ -105,6 +105,10 @@ public sealed class ProjectTests : IDisposable
         Assert.Equal(["c.docx"], p.Missing);
         Assert.Equal(2, r.Entries.Single(e => e.Entry == _printer).Segments);
 
+        // Candidates across the files: printer and power cable, each in both, are in the termbase.
+        Assert.Equal((2, 2), (r.CandidatesFound, r.CandidatesKnown));
+        Assert.Empty(r.Missing!);
+
         // Without a target language: the first target language with files, for their source text.
         Assert.Equal("de-DE", DocumentCheck.Run(_project, _termbase, "en", null, cancel: Cancel).Project!.Language);
     }
@@ -179,11 +183,11 @@ public sealed class ProjectTests : IDisposable
     public void The_tool_checks_a_project()
     {
         DocumentTools.ReportFolder = Path.Combine(_folder, "tool");
-        var text = DocumentTools.CheckDocument(_project, _termbase, "en", "de", "target_only", Cancel);
+        var text = DocumentTools.CheckDocument(_project, _termbase, "en", "de", "target_only", cancellationToken: Cancel);
 
         Assert.Contains("Studio project: Proj", text);
         Assert.Contains("- b.docx: 1 segment (1 without a translation), 1 with a term; preferred 1, admitted 0, forbidden 1 (in 1 segment)", text);
-        Assert.Throws<McpException>(() => DocumentTools.CheckDocument(_project, _termbase, "en", "es", "after", Cancel));
+        Assert.Throws<McpException>(() => DocumentTools.CheckDocument(_project, _termbase, "en", "es", "after", cancellationToken: Cancel));
     }
 
     [Fact]

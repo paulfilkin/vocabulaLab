@@ -43,8 +43,17 @@ for `target_only`, whose document is in `targetLanguage`.
   status field's meaning; without a status field the first target term), or a note: no target term, or none marked
   preferred.
 - **Readiness**: `TtbTermbase.CheckReadiness(among)` on the entries used only; none when no entry is used.
+- **Missing terms**: vocabula's extraction (`CandidateExtractor.Extract`, its defaults: 1 to 5 words, at least 2
+  occurrences, the language's stop words, forms that stem the same as one candidate) on the segments read, a project's
+  files together.  `CandidateExtractor.MarkKnown` against the source index (`TermList(id).SearchIndex(matchAccents:
+  true)`) marks those a source term covers: the candidate folded, or its words in another form in the same order.
+  This is the rule vocabula's extraction uses; unlike `before`'s matching, it also takes terms that differ only by
+  spaces or hyphens as the same.  The rest (`MissingTerm`: term, forms, occurrences, segments, files, the first
+  segment) are ranked by occurrences, then segments, then C-value, up to the cap (`candidates`, default 30; 0 leaves
+  them out, negative refused).  The result also counts the candidates found and those covered.  The summary lists the
+  15 most frequent, the report all of them; both say candidates are found by frequency, not judged.
 - **Result**: segments read, segments with at least one term (coverage), entries in the termbase, entries used (most
-  segments first), the readiness report.
+  segments first), the readiness report, the missing terms.
 
 **After translation** (`AfterCheck`).
 
@@ -101,7 +110,8 @@ as the tool's error.
 counts and order; spellings that differ in case or separator as one term; the region finding with the language's own
 code; preferred targets and the no-target note; readiness on the entries used only, and none without
 them; languages by name, locale and code, and an unknown one; refusals; TMX; the report file; the tool's summary and
-its errors.  (`AfterCheckTests`, on a termbase with a status field and SDLXLIFF and TMX files made there): each
+its errors; missing terms (covered as they are and inflected, the ranking, the first segment, the cap and 0, the
+report).  (`AfterCheckTests`, on a termbase with a status field and SDLXLIFF and TMX files made there): each
 outcome, inflected forms and a compound split in two words, a forbidden term beside the outcome, an inconsistent
 entry, an entry that can't be checked, untranslated segments, TMX, the refusals, the report and the tool's summary.
 (`TargetOnlyCheckTests`): each status and inflected forms, a term without a status, an entry without a source term, a
@@ -209,5 +219,5 @@ workbook's File column, the tool, and the projects list from a settings folder m
 
 - A review workbook for `compare_translations`, comparing two Studio projects, and suggested categories for the person
   to confirm.
-- Terms the document has that the termbase lacks (vocabula's extraction candidates).
+- Missing terms after translation or target only, found by the model, or with the person's stop words.
 - Trados Cloud and `.sdltb`.
