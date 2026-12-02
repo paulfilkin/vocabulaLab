@@ -39,7 +39,7 @@ dotnet test --project tests\VocabulaLab.Tests
 ```
 
 The build is clean: 0 warnings, 0 errors.  The server is `lab\bin\Debug\net10.0-windows\VocabulaLab.exe`; in vocabula,
-Settings › MCP servers › Add, stdio, with that path as the command and no arguments.
+Settings › Assistant › MCP servers › Add, stdio, with that path as the command and no arguments.
 
 ## Working rules for this project
 
@@ -54,7 +54,7 @@ Settings › MCP servers › Add, stdio, with that path as the command and no ar
 ## Things that will catch you out
 
 - **vocabula running.**  The library is built from the vocabula checkout; a vocabula build or a running VocabulaLab.exe
-  (started by vocabula's Assistant) locks files.  Stop the server in vocabula (switch it off in Settings › MCP servers)
+  (started by vocabula's Assistant) locks files.  Stop the server in vocabula (switch it off in Settings › Assistant › MCP servers)
   before building.
 - **The .sdltb helper.**  The library's reference builds vocabula's `jet` project.  On 2 December 2026 the first build
   failed once on a locked `jet\obj\Debug\net48\win-x86\Vocabula.Jet.exe` with nothing running; building again worked.
