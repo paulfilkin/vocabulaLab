@@ -35,7 +35,7 @@ public static class ReviewWorkbook
     public static readonly (string Name, int Weight)[] Severities = [("Neutral", 0), ("Minor", 1), ("Major", 5), ("Critical", 25)];
 
     public static readonly string[] Columns =
-        ["Segment", "Entry", "Source term", "Source", "Target", "Expected", "Found", "Outcome", "Forbidden", "MQM category", "Severity", "Note"];
+        ["File", "Segment", "Entry", "Source term", "Source", "Target", "Expected", "Found", "Outcome", "Forbidden", "MQM category", "Severity", "Note"];
 
     /// <summary>Settings sheet labels in column A, their values in B.</summary>
     public const string WordsLabel = "Evaluation word count";
@@ -43,6 +43,10 @@ public static class ReviewWorkbook
     public const string SeveritiesLabel = "Severity";
 
     private const uint Bold = 1, Wrap = 2;
+
+    private static string CategoryColumn => ColumnName(Array.IndexOf(Columns, "MQM category"));
+    private static string SeverityColumn => ColumnName(Array.IndexOf(Columns, "Severity"));
+    private static string LastColumn => ColumnName(Columns.Length - 1);
 
     /// <summary>The findings a person reviews: not used, admitted, or with a forbidden term.</summary>
     public static bool ToReview(AfterFinding f) => f.Outcome is TermOutcome.NotUsed or TermOutcome.Admitted || f.Forbidden.Count > 0;
@@ -66,18 +70,18 @@ public static class ReviewWorkbook
         foreach (var f in findings)
             data.Append(Row(n++,
             [
-                Text(f.Location), Number(f.Entry), Text(f.SourceTerm), Text(f.Source, Wrap), Text(f.Target, Wrap),
+                Text(f.File), Text(f.Location), Number(f.Entry), Text(f.SourceTerm), Text(f.Source, Wrap), Text(f.Target, Wrap),
                 Text(string.Join("; ", f.Expected)), Text(f.Found ?? ""), Text(Outcome(f.Outcome)), Text(string.Join("; ", f.Forbidden)),
             ]));
         var last = Math.Max(2, n - 1);
         var review = new Worksheet(
             new SheetViews(new SheetView(new Pane { VerticalSplit = 1, TopLeftCell = "A2", ActivePane = PaneValues.BottomLeft, State = PaneStateValues.Frozen }) { WorkbookViewId = 0 }),
-            new Columns(Widths([10, 7, 22, 50, 50, 22, 22, 12, 18, 40, 12, 40])),
+            new Columns(Widths([24, 10, 7, 22, 50, 50, 22, 22, 12, 18, 40, 12, 40])),
             data,
-            new AutoFilter { Reference = $"A1:L{last}" },
+            new AutoFilter { Reference = $"A1:{LastColumn}{last}" },
             new DataValidations(
-                ListOf($"J2:J{last}", "MqmCategories"),
-                ListOf($"K2:K{last}", "MqmSeverities")) { Count = 2 });
+                ListOf($"{CategoryColumn}2:{CategoryColumn}{last}", "MqmCategories"),
+                ListOf($"{SeverityColumn}2:{SeverityColumn}{last}", "MqmSeverities")) { Count = 2 });
         reviewPart.Worksheet = review;
 
         // Settings: the check, the word count, the lists and the weights.
@@ -110,7 +114,7 @@ public static class ReviewWorkbook
             new DefinedNames(
                 new DefinedName($"{SettingsSheet}!$A${firstCategory}:$A${lastCategory}") { Name = "MqmCategories" },
                 new DefinedName($"{SettingsSheet}!$A${firstSeverity}:$A${lastSeverity}") { Name = "MqmSeverities" },
-                new DefinedName($"{ReviewSheet}!$A$1:$L${last}") { Name = "_xlnm._FilterDatabase", LocalSheetId = 0, Hidden = true }));
+                new DefinedName($"{ReviewSheet}!$A$1:${LastColumn}${last}") { Name = "_xlnm._FilterDatabase", LocalSheetId = 0, Hidden = true }));
         book.Workbook.Save();
         return path;
     }

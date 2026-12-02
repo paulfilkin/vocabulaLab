@@ -1,0 +1,66 @@
+using System.Globalization;
+using Vocabula.Terminology.Extraction;
+
+namespace VocabulaLab.Checks;
+
+/// <summary>
+/// A Trados Studio project or package as a check read it: its name and languages, the language whose files were read,
+/// the files read and those the project lists that aren't there.
+/// </summary>
+public sealed record ProjectInput(string Path, string Name, string SourceLanguage, IReadOnlyList<string> TargetLanguages,
+    string Language, IReadOnlyList<string> Files, IReadOnlyList<string> Missing)
+{
+    /// <summary>The project's languages in words: en-GB to de-DE, fr-FR.</summary>
+    public string Languages => $"{SourceLanguage} to {(TargetLanguages.Count == 0 ? "no target language" : string.Join(", ", TargetLanguages))}";
+}
+
+/// <summary>A file's figures in a project check before translation: its segments and those with a termbase term.</summary>
+public sealed record FileFigures(string File, int Segments, int WithTerms)
+{
+    public double Coverage => Segments == 0 ? 0 : (double)WithTerms / Segments;
+}
+
+/// <summary>
+/// What the checks read besides single files: a Trados Studio project (.sdlproj), a project package (.sdlppx) or a
+/// return package (.sdlrpx), through vocabula's <see cref="StudioProject"/>, without Studio and without unpacking.
+/// Each segment's <see cref="SourceSegment.Document"/> is its file's name.
+/// </summary>
+public static class Inputs
+{
+    public static bool IsProject(string path) => SourceFiles.KindOf(path) is SourceKind.StudioProject or SourceKind.StudioPackage;
+
+    /// <summary>
+    /// A project's segments in a target language: its files in that language (each segment with its translation).
+    /// <paramref name="source"/>, when given, must be the project's source language.  Without a
+    /// <paramref name="target"/>, or with one the project lacks and <paramref name="needTarget"/> false, the first
+    /// target language with files is read (the before check needs only the source text, which Studio segments in the
+    /// target-language files).
+    /// </summary>
+    public static (List<SourceSegment> Segments, ProjectInput Project) Project(string path, CultureInfo? source, CultureInfo? target, bool needTarget)
+    {
+        var project = StudioProject.Open(path);
+        var name = System.IO.Path.GetFileName(path);
+        var languages = $"{project.SourceLanguage} to {(project.TargetLanguages.Count == 0 ? "no target language" : string.Join(", ", project.TargetLanguages))}";
+        if (source is not null && !AfterCheck.Matches(project.SourceLanguage, source))
+            throw new CheckException($"{name} is a project from {project.SourceLanguage}, not {source.Name}.  Its languages: {languages}.");
+
+        bool Has(string code) => project.Files.Any(f => f.Exists && Same(f.Language, code));
+        var asked = target is null ? null : project.TargetLanguages.FirstOrDefault(t => AfterCheck.Matches(t, target));
+        if (asked is null && needTarget)
+            throw new CheckException($"{name} has no files in {target?.Name ?? "a target language"}.  Its languages: {languages}.");
+        var language = asked ?? project.TargetLanguages.FirstOrDefault(Has) ?? project.SourceLanguage;
+
+        var files = project.Files.Where(f => Same(f.Language, language)).ToList();
+        var present = files.Where(f => f.Exists).ToList();
+        if (present.Count == 0)
+            throw new CheckException(files.Count == 0
+                ? $"{name} has no files in {language}.  Its languages: {languages}."
+                : $"None of {name}'s {language} files is on this computer ({string.Join(", ", files.Select(f => f.Name))}).  A Trados Cloud project keeps its files online: open it in Studio first.");
+
+        var segments = present.SelectMany(f => project.OpenFile(f).Select(s => s with { Document = f.Name })).ToList();
+        return (segments, new ProjectInput(path, project.Name, project.SourceLanguage, project.TargetLanguages, language,
+            present.Select(f => f.Name).ToList(), files.Where(f => !f.Exists).Select(f => f.Name).ToList()));
+    }
+
+    private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+}

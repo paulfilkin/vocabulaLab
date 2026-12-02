@@ -25,6 +25,11 @@ public static class Report
         if (r.TargetLanguage is not null)
             sb.Append(Invariant, $"Entries used without a preferred {r.TargetLanguage} term: {r.Entries.Count(e => e.TargetNote is not null)}.\n");
         if (r.Readiness is { } ready) sb.Append(Invariant, $"Readiness findings for the entries used: {ready.Findings.Count}.\n");
+        if (r.Project is not null && r.Files is { } files)
+        {
+            sb.Append("\nFiles:\n");
+            foreach (var f in files) sb.Append(Invariant, $"- {f.File}: {Segments(f.Segments)}, {f.WithTerms} with a termbase term ({f.Coverage * 100:0.0}%)\n");
+        }
         if (r.Entries.Count > 0)
         {
             sb.Append(Invariant, $"\nMost used entries (of {r.Entries.Count}):\n");
@@ -41,6 +46,13 @@ public static class Report
         sb.Append(Invariant, $"# Document check: {Path.GetFileName(r.Document)}\n\n");
         Heading(sb, r, markdown: true);
         sb.Append(Invariant, $"Entries used: {r.Entries.Count} of {r.EntriesInTermbase}.\n\n");
+
+        if (r.Project is not null && r.Files is { } files)
+        {
+            sb.Append("## Files\n\n| File | Segments | With a termbase term | Coverage |\n|---|---|---|---|\n");
+            foreach (var f in files) sb.Append(Invariant, $"| {Cell(f.File)} | {f.Segments} | {f.WithTerms} | {f.Coverage * 100:0.0}% |\n");
+            sb.Append('\n');
+        }
 
         sb.Append("## Entries used\n\n");
         if (r.Entries.Count == 0) sb.Append("None of the termbase's source terms is in the document.\n\n");
@@ -89,6 +101,12 @@ public static class Report
         var sb = new StringBuilder();
         AfterHeading(sb, r);
         Outcomes(sb, r, "\n");
+        if (r.Project is not null)
+        {
+            sb.Append("\nFiles:\n");
+            foreach (var f in r.Files)
+                sb.Append(Invariant, $"- {f.File}: {Segments(f.Segments)} ({f.Untranslated} untranslated), {f.WithTerms} with a term; used {f.Used}, inflected {f.Inflected}, admitted {f.Admitted}, not used {f.NotUsed}; forbidden in {f.Forbidden}\n");
+        }
         var review = ToReview(r).ToList();
         if (review.Count > 0)
         {
@@ -109,6 +127,15 @@ public static class Report
         AfterHeading(sb, r, markdown: true);
         Outcomes(sb, r, "  \n");
         sb.Append('\n');
+
+        var project = r.Project is not null;
+        if (project)
+        {
+            sb.Append("## Files\n\n| File | Segments | Untranslated | With a term | Used | Inflected | Admitted | Not used | Forbidden |\n|---|---|---|---|---|---|---|---|---|\n");
+            foreach (var f in r.Files)
+                sb.Append(Invariant, $"| {Cell(f.File)} | {f.Segments} | {f.Untranslated} | {f.WithTerms} | {f.Used} | {f.Inflected} | {f.Admitted} | {f.NotUsed} | {f.Forbidden} |\n");
+            sb.Append('\n');
+        }
 
         sb.Append("## Entries used\n\n");
         if (r.Entries.Count == 0) sb.Append("None of the termbase's source terms is in the translated segments.\n\n");
@@ -132,9 +159,10 @@ public static class Report
         if (findings.Count == 0) sb.Append("None: every entry found was translated by a preferred term, with no forbidden term.\n\n");
         else
         {
-            sb.Append("| Segment | Entry | Outcome | Expected | Found | Forbidden | Source | Target |\n|---|---|---|---|---|---|---|---|\n");
+            sb.Append(project ? "| File " : "").Append("| Segment | Entry | Outcome | Expected | Found | Forbidden | Source | Target |\n")
+                .Append(project ? "|---" : "").Append("|---|---|---|---|---|---|---|---|\n");
             foreach (var f in findings)
-                sb.Append(Invariant, $"| {Cell(f.Location)} | {f.Entry} | {OutcomeText(f.Outcome)} | {Cell(string.Join("; ", f.Expected))} | {Cell(f.Found ?? "")} | {Cell(string.Join("; ", f.Forbidden))} | {Cell(f.Source)} | {Cell(f.Target)} |\n");
+                sb.Append(project ? $"| {Cell(f.File)} " : "").Append(Invariant, $"| {Cell(f.Location)} | {f.Entry} | {OutcomeText(f.Outcome)} | {Cell(string.Join("; ", f.Expected))} | {Cell(f.Found ?? "")} | {Cell(string.Join("; ", f.Forbidden))} | {Cell(f.Source)} | {Cell(f.Target)} |\n");
             sb.Append('\n');
         }
 
@@ -161,6 +189,7 @@ public static class Report
         var end = markdown ? "  \n" : "\n";
         sb.Append(Invariant, $"Mode: after translation{end}");
         sb.Append(Invariant, $"Document: {r.Document}{end}");
+        ProjectLines(sb, r.Project, end);
         sb.Append(Invariant, $"Termbase: {r.Termbase}{end}");
         sb.Append(Invariant, $"Source language: {r.SourceLanguage}{end}");
         sb.Append(Invariant, $"Target language: {r.TargetLanguage}{end}");
@@ -213,6 +242,12 @@ public static class Report
     {
         var sb = new StringBuilder();
         TargetHeading(sb, r, "\n");
+        if (r.Project is not null && r.Files is { } files)
+        {
+            sb.Append("\nFiles:\n");
+            foreach (var f in files)
+                sb.Append(Invariant, $"- {f.File}: {Segments(f.Segments)} ({f.Untranslated} without a translation), {f.WithTerms} with a term; preferred {f.Preferred}, admitted {f.Admitted}, forbidden {f.Forbidden} (in {Segments(f.ForbiddenSegments)})\n");
+        }
         var review = r.Entries.Where(e => e.ForbiddenSegments > 0 || e.Inconsistent)
             .OrderByDescending(e => e.ForbiddenSegments).ThenByDescending(e => e.Segments).ThenBy(e => e.Entry).ToList();
         if (review.Count > 0)
@@ -233,6 +268,15 @@ public static class Report
         TargetHeading(sb, r, "  \n");
         sb.Append('\n');
 
+        var project = r.Project is not null && r.Files is not null;
+        if (project)
+        {
+            sb.Append("## Files\n\n| File | Segments | Without a translation | With a term | Preferred | Admitted | Forbidden | Segments with a forbidden term |\n|---|---|---|---|---|---|---|---|\n");
+            foreach (var f in r.Files!)
+                sb.Append(Invariant, $"| {Cell(f.File)} | {f.Segments} | {f.Untranslated} | {f.WithTerms} | {f.Preferred} | {f.Admitted} | {f.Forbidden} | {f.ForbiddenSegments} |\n");
+            sb.Append('\n');
+        }
+
         sb.Append("## Entries used\n\n");
         if (r.Entries.Count == 0) sb.Append(Invariant, $"None of the termbase's {r.Language} terms is in the document.\n\n");
         else
@@ -247,8 +291,9 @@ public static class Report
         if (r.Forbidden.Count == 0) sb.Append("None.\n\n");
         else
         {
-            sb.Append("| Segment | Entry | Term | Text |\n|---|---|---|---|\n");
-            foreach (var f in r.Forbidden) sb.Append(Invariant, $"| {Cell(f.Location)} | {f.Entry} | {Cell(f.Term)} | {Cell(f.Text)} |\n");
+            sb.Append(project ? "| File " : "").Append("| Segment | Entry | Term | Text |\n").Append(project ? "|---" : "").Append("|---|---|---|---|\n");
+            foreach (var f in r.Forbidden)
+                sb.Append(project ? $"| {Cell(f.File)} " : "").Append(Invariant, $"| {Cell(f.Location)} | {f.Entry} | {Cell(f.Term)} | {Cell(f.Text)} |\n");
             sb.Append('\n');
         }
 
@@ -274,6 +319,7 @@ public static class Report
     {
         sb.Append(Invariant, $"Mode: target only (the translation without its source){end}");
         sb.Append(Invariant, $"Document: {r.Document}{end}");
+        ProjectLines(sb, r.Project, end);
         sb.Append(Invariant, $"Termbase: {r.Termbase}{end}");
         sb.Append(Invariant, $"Language: {r.Language}{end}");
         var left = r.Untranslated > 0 ? $"; without a translation (left out): {r.Untranslated}" : "";
@@ -512,11 +558,22 @@ public static class Report
         var end = markdown ? "  \n" : "\n";
         sb.Append(Invariant, $"Mode: before translation{end}");
         sb.Append(Invariant, $"Document: {r.Document}{end}");
+        ProjectLines(sb, r.Project, end);
         sb.Append(Invariant, $"Termbase: {r.Termbase}{end}");
         sb.Append(Invariant, $"Source language: {r.SourceLanguage}{end}");
         if (r.TargetLanguage is not null) sb.Append(Invariant, $"Target language: {r.TargetLanguage}{end}");
         sb.Append(Invariant, $"Segments read: {r.SegmentsRead}; with at least one termbase term: {r.SegmentsWithTerms} ({r.Coverage * 100:0.0}%).\n");
         if (markdown) sb.Append('\n');
+    }
+
+    private static string Segments(int n) => n == 1 ? "1 segment" : $"{n.ToString(Invariant)} segments";
+
+    /// <summary>A Studio project's name, languages, the files read and those missing.</summary>
+    private static void ProjectLines(StringBuilder sb, ProjectInput? p, string end)
+    {
+        if (p is null) return;
+        sb.Append(Invariant, $"Studio project: {p.Name} ({p.Languages}); {p.Language} files read: {p.Files.Count}.{end}");
+        if (p.Missing.Count > 0) sb.Append(Invariant, $"Files the project lists that aren't on this computer (left out): {string.Join(", ", p.Missing)}.{end}");
     }
 
     private static string EntryLine(EntryUse e)

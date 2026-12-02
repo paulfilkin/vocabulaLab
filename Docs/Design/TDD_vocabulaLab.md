@@ -29,7 +29,7 @@ for `target_only`, whose document is in `targetLanguage`.
   the termbase's languages).
 - **Segments**: vocabula's extraction readers by `SourceFiles.KindOf`: `DocumentReader` (`.docx`, `.xlsx`, `.pptx`,
   `.txt`, HTML, XML), `SdlxliffReader`, `TmxReader` (the source language's text, by culture name, then by language).
-  Empty segments are left out.  Studio projects and Trados Cloud aren't read yet.
+  Empty segments are left out.  Studio projects and packages: section 6.  Trados Cloud isn't read.
 - **Matching**: vocabula's `TranslationCheck.Contains`: folded as searching folds (case, widths, dashes, accents
   counting), whole words (anywhere in scripts without spaces), and with the source language's Snowball stemmer for
   inflected forms.  Each segment is folded and its words stemmed once, into an index from word (stem) to segments; a
@@ -145,7 +145,7 @@ category or severity; the tool's description says so.
 - **Workbook** (`ReviewWorkbook.Write`, Open XML SDK, from vocabula's library): `check_document` in the after mode
   writes it beside the Markdown report, with the same name and `.xlsx`, and the summary gives its path and the number of
   findings.  The **Review** sheet has one row per finding to review (`ToReview`: Not used, Admitted, or a forbidden
-  term): Segment, Entry, Source term, Source, Target, Expected, Found, Outcome, Forbidden, then MQM category, Severity
+  term): File, Segment, Entry, Source term, Source, Target, Expected, Found, Outcome, Forbidden, then MQM category, Severity
   and Note for the person; a bold frozen header, a filter, column widths, Source and Target wrapped.  The category and
   severity cells pick from lists (data validation on the defined names `MqmCategories` and `MqmSeverities`).
 - **Settings** sheet: A1 the marker `vocabulaLab review workbook`, B1 the version (1); the document, termbase and
@@ -155,7 +155,8 @@ category or severity; the tool's description says so.
 - **Reading** (`ReviewSummary.Run`): the file opened shared, as Excel locks it for writing only; cells as shared
   strings, inline strings or numbers; the Review columns found by their headers and the Settings values by their labels
   in column A.  A row with a segment or entry is a finding.  Without a category, or without a severity (except "Not an
-  error"), it is still to classify and left out of the score.  Refused: no file, not a workbook, no marker, a lost
+  error"), it is still to classify (named by row, segment and file) and left out of the score.  Workbooks written
+  before the File column read the same.  Refused: no file, not a workbook, no marker, a lost
   column or list, a weight that isn't a number, a category or severity not in the lists (naming the row), a threshold
   outside 0 to 100.
 - **Score**: each classified finding's penalty is its severity's weight, "Not an error" none.  The penalty total, per
@@ -169,10 +170,44 @@ category or severity; the tool's description says so.
 
 **Tests** (`ReviewTests`, the cells filled in through shared strings and numbers as Excel saves them): the rows, header,
 lists and defined names, and the SDK's validator; the score, per 1,000 words, pass and fail; rows still to classify;
-an edited weight; the refusals; the report; both tools.
+an edited weight; a workbook without the File column; the refusals; the report; both tools.
 
-## 6. Not built yet
+## 6. Studio projects (`lab/Checks/Inputs.cs`; tool `list_studio_projects`)
 
-- A review workbook for `compare_translations`, and suggested categories for the person to confirm.
+`check_document`, in each mode, also reads a Trados Studio project (`.sdlproj`), project package (`.sdlppx`) or return
+package (`.sdlrpx`), through vocabula's `StudioProject`: without Studio, read-only, packages not unpacked, each
+translatable file's newest `.sdlxliff` in a language.
+
+- **Files** (`Inputs.Project`): the project's source language must be the one asked for (`AfterCheck.Matches`).  The
+  files are those of the target language asked for, matched by locale and then by language.  After and target only
+  refuse a project without that language, naming the project's languages.  Before takes the first target language with
+  files when none is given or the project lacks it, as it needs only the source text, which Studio segments in the
+  target-language files.  Files the project lists that aren't on disk are listed and left out; a project with none of
+  its files there (a Trados Cloud project keeps them online) is refused.  Each segment's `Document` is its file's name.
+- **Result**: one check over all the files' segments, as for a single file, with `Project` (name, languages, the
+  language read, files read and missing) and per-file figures: before `FileFigures` (segments, with a term,
+  coverage); after `AfterFile`, worked out from `Pairs` and `Findings`, which carry their file (segments, untranslated,
+  with a term, the four outcomes, segments with a forbidden term); target only `TargetFile` (segments, without a
+  translation, with a term, segments counted for each status, segments with a forbidden term).
+- **Report**: a project line and the missing files in the heading; a line per file in the summary; a Files table, and
+  a File column in the findings and forbidden-term tables, in the Markdown.  Single files' reports are as before.  The
+  review workbook always has a File column (section 5).
+- **compare_translations** refuses projects: comparing two projects file by file is for later.
+- **`list_studio_projects(folder, limit)`** (`lab/Tools/ProjectTools.cs`): vocabula's `StudioProjects.Installed()`,
+  each Studio version's projects list (its `ProjectProviders.json` names the projects folder, whose `projects.xml`
+  lists the projects; older versions in Documents), Trados Cloud projects without their files left out.  Newest first,
+  with status, creation date and the `.sdlproj` path, up to `limit` (50) per version.  With a folder, the `.sdlproj`
+  files in it and under it instead.  The description tells the model to offer the person their projects when they
+  haven't given a path.
+
+**Tests** (`ProjectTests`, a project with two German files and a missing one, a French file, and a package zipped from
+it): before with and without a target language, after and target only with their per-file figures, the package, the
+refusals (a language the project lacks, the wrong source language, no files on disk, compare), the report and the
+workbook's File column, the tool, and the projects list from a settings folder made there.
+
+## 7. Not built yet
+
+- A review workbook for `compare_translations`, comparing two Studio projects, and suggested categories for the person
+  to confirm.
 - Terms the document has that the termbase lacks (vocabula's extraction candidates).
-- Studio projects, Trados Cloud and `.sdltb`.
+- Trados Cloud and `.sdltb`.

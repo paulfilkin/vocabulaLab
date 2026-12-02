@@ -83,6 +83,7 @@ public static class ReviewSummary
         int Column(string name) => review.Header(name)
             ?? throw new CheckException($"The {ReviewWorkbook.ReviewSheet} sheet has no '{name}' column: use the workbook as the after check wrote it.");
         var (segment, entry, category, severity) = (Column("Segment"), Column("Entry"), Column("MQM category"), Column("Severity"));
+        var file = review.Header("File"); // not in workbooks written before Studio projects were read
 
         var findings = 0;
         var unclassified = new List<string>();
@@ -97,7 +98,8 @@ public static class ReviewSummary
             var notAnError = string.Equals(c, ReviewWorkbook.NotAnError, StringComparison.OrdinalIgnoreCase);
             if (c is null || (s is null && !notAnError))
             {
-                unclassified.Add($"row {r} (segment {where})");
+                var inFile = file is { } fc && review.Get(r, fc) is { Length: > 0 } name ? $" of {name}" : "";
+                unclassified.Add($"row {r} (segment {where}{inFile})");
                 continue;
             }
             var penalty = notAnError ? 0 : severities.First(x => x.Name == s).Weight;

@@ -97,14 +97,14 @@ public sealed class ReviewTests : IDisposable
     {
         using var doc = SpreadsheetDocument.Open(path, false);
         return (int)Sheet(doc, ReviewWorkbook.ReviewSheet).Descendants<Row>()
-            .Single(r => r.Elements<Cell>().First().InnerText == segment).RowIndex!.Value;
+            .Single(r => r.Elements<Cell>().ElementAt(1).InnerText == segment).RowIndex!.Value;
     }
 
     private static void Classify(string path, string segment, string category, string? severity)
     {
         var row = RowOf(path, segment);
-        Set(path, ReviewWorkbook.ReviewSheet, $"J{row}", category);
-        if (severity is not null) Set(path, ReviewWorkbook.ReviewSheet, $"K{row}", severity);
+        Set(path, ReviewWorkbook.ReviewSheet, $"K{row}", category);
+        if (severity is not null) Set(path, ReviewWorkbook.ReviewSheet, $"L{row}", severity);
     }
 
     private static ReviewResult Summarise(string path, double? threshold = null) => ReviewSummary.Run(path, threshold);
@@ -119,10 +119,11 @@ public sealed class ReviewTests : IDisposable
         var review = Sheet(doc, ReviewWorkbook.ReviewSheet);
         var rows = review.Descendants<Row>().ToList();
         Assert.Equal(ReviewWorkbook.Columns, rows[0].Elements<Cell>().Select(c => c.InnerText));
-        Assert.Equal(["2", "3", "4"], rows.Skip(1).Select(r => r.Elements<Cell>().First().InnerText));
+        Assert.Equal(["2", "3", "4"], rows.Skip(1).Select(r => r.Elements<Cell>().ElementAt(1).InnerText));
+        Assert.All(rows.Skip(1), r => Assert.Equal("manual.sdlxliff", r.Elements<Cell>().First().InnerText));
         Assert.Contains("Printer", rows[2].InnerText);
         var lists = review.Descendants<DataValidation>().Select(v => (v.SequenceOfReferences!.InnerText, v.Formula1!.Text)).ToList();
-        Assert.Equal([("J2:J4", "MqmCategories"), ("K2:K4", "MqmSeverities")], lists);
+        Assert.Equal([("K2:K4", "MqmCategories"), ("L2:L4", "MqmSeverities")], lists);
         var names = doc.WorkbookPart!.Workbook.DefinedNames!.Elements<DefinedName>().ToDictionary(n => n.Name!.Value!, n => n.Text);
         Assert.Equal("Settings!$A$9:$A$13", names["MqmCategories"]);
         Assert.Equal("Settings!$A$16:$A$19", names["MqmSeverities"]);
@@ -164,8 +165,12 @@ public sealed class ReviewTests : IDisposable
 
         var r = Summarise(path);
         Assert.Equal(1, r.Classified);
-        Assert.Equal(["row 2 (segment 2)", "row 4 (segment 4)"], r.Unclassified);
+        Assert.Equal(["row 2 (segment 2 of manual.sdlxliff)", "row 4 (segment 4 of manual.sdlxliff)"], r.Unclassified);
         Assert.Equal(25, r.Penalty);
+
+        // A workbook from before the File column reads as well.
+        Set(path, ReviewWorkbook.ReviewSheet, "A1", "Notes");
+        Assert.Equal(["row 2 (segment 2)", "row 4 (segment 4)"], Summarise(path).Unclassified);
     }
 
     [Fact]
@@ -210,7 +215,7 @@ public sealed class ReviewTests : IDisposable
         Assert.Contains("Penalty total: 6; per 1,000 words: 333.33.", text);
         Assert.Contains("Quality score (MQM raw, 100 × (1 − penalty / words)): 66.67; threshold 99: fail.", text);
         Assert.Contains("| " + WrongTerm + " | Major | 1 | 5 |", text);
-        Assert.Contains("- row 4 (segment 4)", text);
+        Assert.Contains("- row 4 (segment 4 of manual.sdlxliff)", text);
         Assert.Contains("isn't a score of the whole translation", text);
     }
 

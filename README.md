@@ -14,7 +14,12 @@ This repository is private.  Please don't share its code, releases or reports ou
 | `check_document`, mode `after` | A translation (`.sdlxliff` or `.tmx`): for each segment whose source has an entry's term, whether the target used the preferred term (as it is or inflected), an admitted term or none, any deprecated term, and the entries translated in more than one way.  Also writes an Excel review workbook of the findings. |
 | `check_document`, mode `target_only` | A translation without its source: the termbase's terms it uses by status (preferred, admitted, forbidden), and the entries found with more than one of their terms. |
 | `compare_translations` | Two translations of one source, for example with and without the termbase, or human and machine: the after check on both, segment by segment, with the totals side by side. |
+| `list_studio_projects` | The Trados Studio projects on this computer, from Studio's own projects lists, so the Assistant can offer them instead of asking for a path. |
 | `summarise_review` | A review workbook a person has filled in (an MQM category and severity for each finding): the counts, the penalty total, the penalty per 1,000 words and the MQM quality score, with pass or fail against a threshold. |
+
+`check_document` also takes a Trados Studio project (`.sdlproj`), project package (`.sdlppx`) or return package
+(`.sdlrpx`): it checks the project's files in the target language together, with totals and figures per file, without
+Studio and without unpacking the package.
 
 Each tool returns the headline figures to the Assistant and writes a full Markdown report, and the after mode a review
 workbook, to `%LOCALAPPDATA%\vocabulaLab\reports\`.  The tools only read termbases and documents; they change nothing.

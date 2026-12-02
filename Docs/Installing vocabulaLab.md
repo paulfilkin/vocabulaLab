@@ -32,7 +32,7 @@ choose Properties, tick Unblock, and unpack it again.
 5. Leave Arguments, Start in folder and Environment empty.
 6. Make sure "On: connect and offer its tools" is ticked, and save.
 
-The server's status should read "Connected, 3 tools".
+The server's status should read "Connected, 4 tools".
 
 ## 4. Check it works
 
@@ -45,6 +45,9 @@ and the termbase; the Assistant asks for them when you leave them out.
 
 The other checks, in your own words:
 
+- **A Trados Studio project**: give its `.sdlproj`, or a project or return package (`.sdlppx`, `.sdlrpx`), instead of
+  a document, in any of the checks below.  Ask the Assistant to list your Studio projects if you don't have the path
+  to hand.
 - **After translation**: a translated `.sdlxliff` or `.tmx`, with the source and target languages.  This also writes
   an Excel review workbook.
 - **Target only**: a translation without its source, with its language.

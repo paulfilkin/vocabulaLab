@@ -1,0 +1,222 @@
+using System.IO.Compression;
+using Microsoft.Data.Sqlite;
+using ModelContextProtocol;
+using Vocabula.Terminology.Definition;
+using Vocabula.Terminology.Extraction;
+using Vocabula.Terminology.Model;
+using Vocabula.Terminology.Storage;
+using VocabulaLab.Checks;
+using VocabulaLab.Tools;
+using Xunit;
+
+namespace VocabulaLab.Tests;
+
+/// <summary>Trados Studio projects and packages, made here, in each mode of check_document, and list_studio_projects.</summary>
+[Collection("DocumentTools")] // DocumentTools.ReportFolder is shared: these classes don't run side by side.
+public sealed class ProjectTests : IDisposable
+{
+    private readonly string _folder = Path.Combine(Path.GetTempPath(), "VocabulaLabTests", Guid.NewGuid().ToString("N"));
+    private readonly string _termbase;
+    private readonly string _project;
+    private readonly int _printer, _cable, _tray;
+
+    public ProjectTests()
+    {
+        Directory.CreateDirectory(_folder);
+        _termbase = Path.Combine(_folder, "Office.ttb");
+        var def = new TermbaseDefinition { Name = "Office" };
+        def.Languages.Add(new IndexDefinition("English", "EN-GB"));
+        def.Languages.Add(new IndexDefinition("German", "DE-DE"));
+        def.Languages.Add(new IndexDefinition("Spanish", "ES-ES"));
+        var status = new FieldDefinition { Name = "Status", Type = FieldType.Picklist };
+        status.Picklist.AddRange(["preferred", "admitted", "deprecated"]);
+        def.Fields.Add(status);
+        using (var tb = TtbTermbase.Create(_termbase, def))
+        {
+            _printer = Add(tb, "printer", ("Drucker", "preferred"), ("Printer", "deprecated"));
+            _cable = Add(tb, "power cable", ("Netzkabel", "preferred"), ("Stromkabel", "admitted"));
+            _tray = Add(tb, "paper tray", ("Papierfach", "preferred"));
+        }
+        _project = Project(Path.Combine(_folder, "Proj"), withFiles: true);
+    }
+
+    private static int Add(TtbTermbase tb, string en, params (string Term, string Status)[] de)
+    {
+        var e = Entry.New();
+        e.AddLanguage("English", "EN-GB").AddTerm(en);
+        var german = e.AddLanguage("German", "DE-DE");
+        foreach (var (term, status) in de) german.AddTerm(term).AddField("Status", status);
+        return tb.AddEntry(e, "test");
+    }
+
+    /// <summary>
+    /// A project from en-GB to de-DE and fr-FR: a.docx and b.docx in German and a.docx in French on disk; c.docx in
+    /// German and b.docx in French listed but not there.
+    /// </summary>
+    private static string Project(string folder, bool withFiles)
+    {
+        Directory.CreateDirectory(folder);
+        string Version(string language, string file, int n) =>
+            $"""<LanguageFile LanguageCode="{language}"><FileVersions><FileVersion VersionNumber="{n}" FileName="{file}.sdlxliff" PhysicalPath="{language}\{file}.sdlxliff"/></FileVersions></LanguageFile>""";
+        string File(string name, params string[] languages) =>
+            $"""<ProjectFile Role="Translatable" Name="{name}"><LanguageFiles>{string.Concat(languages.Select((l, i) => Version(l, name, i + 1)))}</LanguageFiles></ProjectFile>""";
+        var path = Path.Combine(folder, "Proj.sdlproj");
+        System.IO.File.WriteAllText(path, $"""
+            <?xml version="1.0" encoding="utf-8"?>
+            <Project>
+              <LanguageDirections>
+                <LanguageDirection SourceLanguageCode="en-GB" TargetLanguageCode="de-DE"/>
+                <LanguageDirection SourceLanguageCode="en-GB" TargetLanguageCode="fr-FR"/>
+              </LanguageDirections>
+              <ProjectFiles>
+                {File("a.docx", "de-DE", "fr-FR")}
+                {File("b.docx", "de-DE", "fr-FR")}
+                {File("c.docx", "de-DE")}
+                <ProjectFile Role="Reference" Name="style.pdf"/>
+              </ProjectFiles>
+            </Project>
+            """);
+        if (!withFiles) return path;
+        Directory.CreateDirectory(Path.Combine(folder, "de-DE"));
+        Directory.CreateDirectory(Path.Combine(folder, "fr-FR"));
+        TestFiles.Sdlxliff(Path.Combine(folder, "de-DE"), "a.docx.sdlxliff", "en-GB", "de-DE",
+            ("The printer is ready.", "Der Drucker ist bereit."),
+            ("Connect the power cable.", "Schließen Sie das Stromkabel an."));
+        TestFiles.Sdlxliff(Path.Combine(folder, "de-DE"), "b.docx.sdlxliff", "en-GB", "de-DE",
+            ("The printer needs a power cable.", "Der Printer braucht ein Netzkabel."),
+            ("Open the paper tray.", null));
+        TestFiles.Sdlxliff(Path.Combine(folder, "fr-FR"), "a.docx.sdlxliff", "en-GB", "fr-FR",
+            ("The printer is ready.", "L'imprimante est prête."));
+        return path;
+    }
+
+    private CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public void Before_reads_the_projects_files_in_the_target_language()
+    {
+        var r = DocumentCheck.Run(_project, _termbase, "en", "de", cancel: Cancel);
+
+        Assert.Equal((4, 4), (r.SegmentsRead, r.SegmentsWithTerms));
+        Assert.Equal([("a.docx", 2, 2), ("b.docx", 2, 2)], r.Files!.Select(f => (f.File, f.Segments, f.WithTerms)));
+        var p = r.Project!;
+        Assert.Equal(("Proj", "de-DE", "en-GB to de-DE, fr-FR"), (p.Name, p.Language, p.Languages));
+        Assert.Equal(["a.docx", "b.docx"], p.Files);
+        Assert.Equal(["c.docx"], p.Missing);
+        Assert.Equal(2, r.Entries.Single(e => e.Entry == _printer).Segments);
+
+        // Without a target language: the first target language with files, for their source text.
+        Assert.Equal("de-DE", DocumentCheck.Run(_project, _termbase, "en", null, cancel: Cancel).Project!.Language);
+    }
+
+    [Fact]
+    public void After_totals_the_project_and_each_file()
+    {
+        var r = AfterCheck.Run(_project, _termbase, "en", "de", Cancel);
+
+        Assert.Equal((4, 1), (r.SegmentsRead, r.Untranslated));
+        Assert.Equal(TermOutcome.NotUsed, r.Findings.Single(f => f.File == "b.docx" && f.Entry == _printer).Outcome);
+        Assert.Equal(TermOutcome.Admitted, r.Findings.Single(f => f.File == "a.docx" && f.Entry == _cable).Outcome);
+        Assert.Equal(
+            [new AfterFile("a.docx", 2, 0, 2, 1, 0, 1, 0, 0), new AfterFile("b.docx", 2, 1, 1, 1, 0, 0, 1, 1)],
+            r.Files);
+        Assert.DoesNotContain(r.Findings, f => f.Entry == _tray);
+    }
+
+    [Fact]
+    public void Target_only_counts_each_files_terms_by_status()
+    {
+        var r = TargetOnlyCheck.Run(_project, _termbase, "de", Cancel);
+
+        Assert.Equal((3, 1), (r.SegmentsRead, r.Untranslated));
+        Assert.Equal(
+            [new TargetFile("a.docx", 2, 0, 2, 1, 1, 0, 0), new TargetFile("b.docx", 1, 1, 1, 1, 0, 1, 1)],
+            r.Files);
+        Assert.Equal(("b.docx", "Printer"), (Assert.Single(r.Forbidden).File, r.Forbidden[0].Term));
+    }
+
+    [Fact]
+    public void Reads_a_package_without_unpacking_it()
+    {
+        var package = Path.Combine(_folder, "Proj.sdlppx");
+        ZipFile.CreateFromDirectory(Path.GetDirectoryName(_project)!, package);
+
+        var r = AfterCheck.Run(package, _termbase, "en", "de", Cancel);
+        Assert.Equal((4, 1), (r.SegmentsRead, r.Untranslated));
+        Assert.Equal(["a.docx", "b.docx"], r.Files.Select(f => f.File));
+    }
+
+    [Fact]
+    public void Refuses_a_project_it_cant_check()
+    {
+        Assert.Contains("has no files in es-ES.  Its languages: en-GB to de-DE, fr-FR.",
+            Assert.Throws<CheckException>(() => AfterCheck.Run(_project, _termbase, "en", "es", Cancel)).Message);
+        Assert.Contains("is a project from en-GB, not de-DE",
+            Assert.Throws<CheckException>(() => DocumentCheck.Run(_project, _termbase, "de", null, cancel: Cancel)).Message);
+        var empty = Project(Path.Combine(_folder, "Cloud"), withFiles: false);
+        Assert.Contains("None of Proj.sdlproj's de-DE files is on this computer",
+            Assert.Throws<CheckException>(() => TargetOnlyCheck.Run(empty, _termbase, "de", Cancel)).Message);
+        Assert.Contains("compares two files, not Studio projects",
+            Assert.Throws<CheckException>(() => CompareCheck.Run(_project, _project, _termbase, "en", "de", cancel: Cancel)).Message);
+    }
+
+    [Fact]
+    public void Reports_and_the_workbook_name_each_file()
+    {
+        var r = AfterCheck.Run(_project, _termbase, "en", "de", Cancel);
+        var text = Report.Markdown(r);
+
+        Assert.Contains("Studio project: Proj (en-GB to de-DE, fr-FR); de-DE files read: 2.", text);
+        Assert.Contains("Files the project lists that aren't on this computer (left out): c.docx.", text);
+        Assert.Contains("| b.docx | 2 | 1 | 1 | 1 | 0 | 0 | 1 | 1 |", text);
+        Assert.Contains("| b.docx | 1 | " + _printer + " | not used |", text);
+
+        var workbook = ReviewWorkbook.Write(r, Path.Combine(_folder, "proj.xlsx"));
+        Assert.Contains("row 2 (segment 2 of a.docx)", ReviewSummary.Run(workbook).Unclassified);
+    }
+
+    [Fact]
+    public void The_tool_checks_a_project()
+    {
+        DocumentTools.ReportFolder = Path.Combine(_folder, "tool");
+        var text = DocumentTools.CheckDocument(_project, _termbase, "en", "de", "target_only", Cancel);
+
+        Assert.Contains("Studio project: Proj", text);
+        Assert.Contains("- b.docx: 1 segment (1 without a translation), 1 with a term; preferred 1, admitted 0, forbidden 1 (in 1 segment)", text);
+        Assert.Throws<McpException>(() => DocumentTools.CheckDocument(_project, _termbase, "en", "es", "after", Cancel));
+    }
+
+    [Fact]
+    public void Lists_the_studio_projects_on_the_computer()
+    {
+        var settings = Path.Combine(_folder, "Settings");
+        var projects = Path.Combine(_folder, "Projects");
+        Directory.CreateDirectory(Path.Combine(settings, "Studio18"));
+        Directory.CreateDirectory(projects);
+        File.WriteAllText(Path.Combine(settings, "Studio18", "ProjectProviders.json"),
+            $$"""[{"LocalDataFolder":"{{projects.Replace(@"\", @"\\")}}"}]""");
+        File.WriteAllText(Path.Combine(projects, "projects.xml"), $"""
+            <ProjectServer><Projects>
+              <ProjectListItem ProjectFilePath="{_project}"><ProjectInfo Name="Office manual" CreatedAt="2026-11-30T10:00:00Z" Status="Started"/></ProjectListItem>
+              <ProjectListItem ProjectFilePath="Old\Old.sdlproj"><ProjectInfo Name="Old one" CreatedAt="2025-01-01T10:00:00Z" Status="Completed"/></ProjectListItem>
+            </Projects></ProjectServer>
+            """);
+
+        var text = ProjectTools.Describe(StudioProjects.Installed(settings, Path.Combine(_folder, "Documents")), 50);
+        Assert.Contains("Studio18 (" + projects + "): 2 projects", text);
+        Assert.Contains("- Office manual (Started, created 2026-11-30): " + _project, text);
+        Assert.Contains("- Old one (Completed, created 2025-01-01, its project file isn't there)", text);
+        Assert.True(text.IndexOf("Office manual", StringComparison.Ordinal) < text.IndexOf("Old one", StringComparison.Ordinal));
+        Assert.Contains("the newest 1 shown", ProjectTools.Describe(StudioProjects.Installed(settings, Path.Combine(_folder, "Documents")), 1));
+        Assert.Contains("No Trados Studio projects list", ProjectTools.Describe([], 50));
+
+        Assert.Contains("1 Studio project file in " + _folder, ProjectTools.DescribeScan(_folder, 50));
+        Assert.Contains("There is no folder", ProjectTools.DescribeScan(Path.Combine(_folder, "none"), 50));
+    }
+
+    public void Dispose()
+    {
+        SqliteConnection.ClearAllPools();
+        try { Directory.Delete(_folder, recursive: true); } catch (IOException) { }
+    }
+}

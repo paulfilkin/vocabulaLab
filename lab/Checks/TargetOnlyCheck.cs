@@ -30,8 +30,14 @@ public sealed record TargetEntry(int Entry, IReadOnlyList<TargetTermHit> Terms, 
     public int ForbiddenSegments { get; init; }
 }
 
-/// <summary>A forbidden term found: where, the segment's text, the entry and the term.</summary>
-public sealed record ForbiddenFinding(string Location, string Text, int Entry, string Term);
+/// <summary>A forbidden term found: where, the segment's text, the entry, the term and the file.</summary>
+public sealed record ForbiddenFinding(string Location, string Text, int Entry, string Term, string File);
+
+/// <summary>
+/// A file's figures in a target-only check: its segments with text, those without (left out), those with a term, the
+/// segments counted for terms of each status (summed over the terms found) and the segments with a forbidden term.
+/// </summary>
+public sealed record TargetFile(string File, int Segments, int Untranslated, int WithTerms, int Preferred, int Admitted, int Forbidden, int ForbiddenSegments);
 
 /// <summary>A translation checked against a termbase without its source.</summary>
 public sealed record TargetOnlyResult(
@@ -44,7 +50,9 @@ public sealed record TargetOnlyResult(
     int EntriesInTermbase,
     IReadOnlyList<TargetEntry> Entries,
     IReadOnlyList<ForbiddenFinding> Forbidden,
-    ReadinessReport? Readiness)
+    ReadinessReport? Readiness,
+    ProjectInput? Project = null,
+    IReadOnlyList<TargetFile>? Files = null)
 {
     /// <summary>The share of segments with at least one of the termbase's terms, 0 to 1.</summary>
     public double Coverage => SegmentsRead == 0 ? 0 : (double)SegmentsWithTerms / SegmentsRead;
@@ -71,8 +79,11 @@ public static class TargetOnlyCheck
         var culture = DocumentCheck.CultureOf(target.Locale) ?? CultureInfo.InvariantCulture;
         var stemmer = Stemmers.For(culture);
 
-        var (segments, untranslated) = Segments(documentPath, culture, target.Locale);
+        var (all, project) = Segments(documentPath, culture, target.Locale);
+        var segments = all.Where(s => s.Text is not null).Select(s => (s.Location, Text: s.Text!, s.File)).ToList();
+        var untranslated = all.Count - segments.Count;
         var texts = segments.Select(s => s.Text).ToList();
+        var byStatus = new int[segments.Count, 3];
         var postings = DocumentCheck.Index(texts, culture, stemmer);
         var status = termbase.Definition.Fields.FirstOrDefault(f => DataCategories.OfField(f.Name) == DataCategories.AdministrativeStatus)?.Name;
 
@@ -101,11 +112,12 @@ public static class TargetOnlyCheck
                 hits.Add(new TargetTermHit(spellings[0], spellings, termStatus, exact.Count + inflected.Count, exact.Count, inflected.Count));
                 inEntry.UnionWith(exact);
                 inEntry.UnionWith(inflected);
+                foreach (var i in exact.Concat(inflected)) byStatus[i, (int)termStatus]++;
                 if (termStatus != TermStatus.Forbidden) continue;
                 foreach (var i in exact.Concat(inflected))
                 {
                     forbiddenIn.Add(i);
-                    forbidden.Add((i, new ForbiddenFinding(segments[i].Location, segments[i].Text, id, spellings[0])));
+                    forbidden.Add((i, new ForbiddenFinding(segments[i].Location, segments[i].Text, id, spellings[0], segments[i].File)));
                 }
             }
             if (hits.Count == 0) continue;
@@ -114,9 +126,17 @@ public static class TargetOnlyCheck
         }
 
         var readiness = entries.Count == 0 ? null : termbase.CheckReadiness(entries.Select(e => e.Entry).ToHashSet(), cancel: cancel);
+        var forbiddenSegments = forbidden.Select(f => f.Segment).ToHashSet();
+        var files = all.Select(s => s.File).Distinct(StringComparer.Ordinal).Select(file =>
+        {
+            var at = Enumerable.Range(0, segments.Count).Where(i => segments[i].File == file).ToList();
+            int Sum(TermStatus s) => at.Sum(i => byStatus[i, (int)s]);
+            return new TargetFile(file, at.Count, all.Count(s => s.File == file && s.Text is null), at.Count(covered.Contains),
+                Sum(TermStatus.Preferred), Sum(TermStatus.Admitted), Sum(TermStatus.Forbidden), at.Count(forbiddenSegments.Contains));
+        }).ToList();
         return new TargetOnlyResult(documentPath, termbasePath, DocumentCheck.Name(target), segments.Count, untranslated, covered.Count, ids.Count,
             entries.OrderByDescending(e => e.Segments).ThenBy(e => e.Entry).ToList(),
-            forbidden.OrderBy(f => f.Segment).ThenBy(f => f.Finding.Entry).Select(f => f.Finding).ToList(), readiness);
+            forbidden.OrderBy(f => f.Segment).ThenBy(f => f.Finding.Entry).Select(f => f.Finding).ToList(), readiness, project, files);
     }
 
     /// <summary>
@@ -148,26 +168,40 @@ public static class TargetOnlyCheck
         return result;
     }
 
-    /// <summary>The translation's segments with text, and how many SDLXLIFF segments have none.</summary>
-    private static (List<(string Location, string Text)>, int) Segments(string path, CultureInfo culture, string locale)
+    /// <summary>
+    /// The translation's segments, each with its text in the language, or null for a bilingual segment without a
+    /// translation (counted and left out); the file each is in; and the project, for a Studio project.
+    /// </summary>
+    private static (List<(string Location, string? Text, string File)>, ProjectInput?) Segments(string path, CultureInfo culture, string locale)
     {
+        if (Inputs.IsProject(path))
+        {
+            var (read, project) = Inputs.Project(path, null, culture, needTarget: true);
+            return (Translated(read, path), project);
+        }
         switch (SourceFiles.KindOf(path))
         {
             case SourceKind.Document:
-                return (DocumentReader.Read(path).Where(s => s.Source.Length > 0).Select(s => (s.Location, s.Source)).ToList(), 0);
+                return (DocumentReader.Read(path).Where(s => s.Source.Length > 0).Select(s => (s.Location, (string?)s.Source, s.Document)).ToList(), null);
             case SourceKind.Tmx:
-                return (TmxReader.Read(path, DocumentCheck.TmxLanguage(path, culture), null).Where(s => s.Source.Length > 0).Select(s => (s.Location, s.Source)).ToList(), 0);
+                return (TmxReader.Read(path, DocumentCheck.TmxLanguage(path, culture), null).Where(s => s.Source.Length > 0).Select(s => (s.Location, (string?)s.Source, s.Document)).ToList(), null);
             case SourceKind.Sdlxliff:
                 var (fileSource, fileTarget) = SdlxliffReader.Languages(path);
                 if (fileTarget is null || !AfterCheck.Matches(fileTarget, culture))
                     throw new CheckException($"{Path.GetFileName(path)} is {fileSource} to {fileTarget ?? "no target language"}, not into {locale}.  Give the language the file is translated into.");
-                var all = SdlxliffReader.Read(path).Where(s => s.Source.Length > 0).ToList();
-                var translated = all.Where(s => !string.IsNullOrWhiteSpace(s.Target)).Select(s => (s.Location, s.Target!)).ToList();
-                if (translated.Count == 0)
-                    throw new CheckException($"{Path.GetFileName(path)} has no translated text.  The target_only mode checks a translation: give a translated file.");
-                return (translated, all.Count - translated.Count);
+                return (Translated(SdlxliffReader.Read(path), path), null);
             default:
-                throw new CheckException($"{Path.GetFileName(path)} isn't a document that can be read: .docx, .xlsx, .pptx, .txt, HTML, XML, .sdlxliff or .tmx.");
+                throw new CheckException($"{Path.GetFileName(path)} isn't a document that can be read: .docx, .xlsx, .pptx, .txt, HTML, XML, .sdlxliff, .tmx, or a Studio project (.sdlproj, .sdlppx, .sdlrpx).");
         }
+    }
+
+    /// <summary>Bilingual segments as their targets, null where untranslated; refuses when none is translated.</summary>
+    private static List<(string Location, string? Text, string File)> Translated(IEnumerable<SourceSegment> read, string path)
+    {
+        var all = read.Where(s => s.Source.Length > 0)
+            .Select(s => (s.Location, string.IsNullOrWhiteSpace(s.Target) ? null : s.Target, s.Document)).ToList();
+        if (all.All(s => s.Item2 is null))
+            throw new CheckException($"{Path.GetFileName(path)} has no translated text.  The target_only mode checks a translation: give a translated file.");
+        return all;
     }
 }
