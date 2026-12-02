@@ -21,6 +21,13 @@ This repository is private.  Please don't share its code, releases or reports ou
 (`.sdlrpx`): it checks the project's files in the target language together, with totals and figures per file, without
 Studio and without unpacking the package.
 
+A Studio project, package or `.sdlxliff` file names its own languages, so they can be left out for those.  A file's
+languages match the termbase's by language, whatever the region (an en-GB file against a termbase whose English is
+EN-US), and the result says when the regions differ.
+
+How to use the tools, with examples and screenshots: `Docs\Help\vocabulaLab Help.md`, also as a PDF beside it and in
+the release zip.
+
 Each tool returns the headline figures to the Assistant and writes a full Markdown report, and the after mode a review
 workbook, to `%LOCALAPPDATA%\vocabulaLab\reports\`.  The tools only read termbases and documents; they change nothing.
 
@@ -54,7 +61,7 @@ the build can't replace the exe.
 |---|---|
 | `lab\` | The server: `Program.cs` (the host), `Checks\` (the checks, the reports and the review workbook), `Tools\` (the MCP tools). |
 | `tests\VocabulaLab.Tests\` | xUnit tests, on termbases and documents the tests make. |
-| `Docs\` | `Design\TDD_vocabulaLab.md` (how it works), this repository's guides. |
+| `Docs\` | `Design\TDD_vocabulaLab.md` (how it works), `Help\` (the help, its PDF, its pictures and `build-pdf.ps1`, which remakes the PDF with Pandoc and Edge), this repository's guides. |
 | `.github\` | Issue forms, the pull request template, CI and the release workflow. |
 
 ## Working on it

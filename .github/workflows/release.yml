@@ -45,9 +45,12 @@ jobs:
           $version = "${{ github.ref_name }}".TrimStart('v')
           dotnet publish "lab/VocabulaLab.csproj" -c Release -r win-x64 -p:SelfContained=false -p:PublishSingleFile=true -p:DebugType=none -p:Version=$version -o publish
 
+      # The help goes in the zip beside the exe.
       - name: Zip
         shell: pwsh
-        run: Compress-Archive -Path publish\* -DestinationPath "vocabulaLab-${{ github.ref_name }}.zip"
+        run: |
+          Copy-Item "Docs\Help\vocabulaLab Help.pdf" publish
+          Compress-Archive -Path publish\* -DestinationPath "vocabulaLab-${{ github.ref_name }}.zip"
 
       - name: Create the release
         env:
