@@ -291,6 +291,139 @@ public static class Report
         return t.Inflected == 0 ? $"{name} ({status}, {t.Exact})" : $"{name} ({status}, {t.Exact} as it is, {t.Inflected} inflected)";
     }
 
+    private const string CloserNote = "Closer to the termbase is counted from the term statuses (preferred, admitted, none, forbidden), not a judgement of the translation.";
+
+    /// <summary>Saves a comparison's Markdown report, named compare_ and the first file's name and the time; returns its path.</summary>
+    public static string Write(CompareResult r, string? folder = null, DateTime? now = null) =>
+        Save("compare_" + Path.GetFileName(r.First), Markdown(r), folder, now);
+
+    /// <summary>The comparison's totals side by side, and the entries that differ most.</summary>
+    public static string Summary(CompareResult r, string? reportPath, int top = 15)
+    {
+        var sb = new StringBuilder();
+        CompareHeading(sb, r, "\n");
+        var (a, b) = (r.FirstTotals, r.SecondTotals);
+        sb.Append(Invariant, $"\nTotals over the paired segments ({r.FirstLabel} / {r.SecondLabel}):\n");
+        foreach (var (name, x, y) in TotalRows(r, a, b)) sb.Append(Invariant, $"- {name}: {x} / {y}\n");
+        var differing = r.Entries.Where(e => e.Differing > 0).ToList();
+        if (differing.Count > 0)
+        {
+            sb.Append(Invariant, $"\nEntries that differ (of {differing.Count}):\n");
+            foreach (var e in differing.Take(top))
+                sb.Append(Invariant, $"- entry {e.Entry}: {string.Join("; ", e.SourceTerms)} → {string.Join("; ", e.Preferred)}: {e.Differing} of {e.Segments} segment{(e.Segments == 1 ? "" : "s")} differ; closer: {r.FirstLabel} {e.FirstCloser}, {r.SecondLabel} {e.SecondCloser}\n");
+        }
+        sb.Append('\n').Append(CloserNote).Append('\n');
+        if (reportPath is not null) sb.Append(Invariant, $"\nThe full report: {reportPath}\n");
+        return sb.ToString();
+    }
+
+    /// <summary>The whole comparison as Markdown: totals, every entry, the differing segments, the unpaired segments, readiness.</summary>
+    public static string Markdown(CompareResult r)
+    {
+        var sb = new StringBuilder();
+        sb.Append(Invariant, $"# Translation comparison: {Cell(r.FirstLabel)} and {Cell(r.SecondLabel)}\n\n");
+        CompareHeading(sb, r, "  \n");
+        sb.Append('\n').Append(CloserNote).Append("\n\n");
+
+        var (a, b) = (r.FirstTotals, r.SecondTotals);
+        sb.Append("## Totals over the paired segments\n\n");
+        sb.Append(Invariant, $"| | {Cell(r.FirstLabel)} | {Cell(r.SecondLabel)} |\n|---|---|---|\n");
+        foreach (var (name, x, y) in TotalRows(r, a, b)) sb.Append(Invariant, $"| {name} | {x} | {y} |\n");
+        sb.Append('\n');
+
+        sb.Append("## Entries\n\n");
+        if (r.Entries.Count == 0) sb.Append("None of the termbase's source terms is in the paired segments.\n\n");
+        else
+        {
+            sb.Append(Invariant, $"| Entry | Source terms | Preferred target | Segments | {Cell(r.FirstLabel)} | {Cell(r.SecondLabel)} | Differ | Closer: {Cell(r.FirstLabel)} | Closer: {Cell(r.SecondLabel)} |\n");
+            sb.Append("|---|---|---|---|---|---|---|---|---|\n");
+            foreach (var e in r.Entries)
+                sb.Append(Invariant, $"| {e.Entry} | {Cell(string.Join("; ", e.SourceTerms))} | {Cell(string.Join("; ", e.Preferred))} | {e.Segments} | {Counts(e.First)} | {Counts(e.Second)} | {e.Differing} | {e.FirstCloser} | {e.SecondCloser} |\n");
+            sb.Append('\n');
+        }
+
+        sb.Append("## Segments that differ\n\n");
+        var differing = r.Findings.Where(f => f.Differs).ToList();
+        if (differing.Count == 0) sb.Append("None.\n\n");
+        else
+        {
+            sb.Append(Invariant, $"| Segment | Entry | {Cell(r.FirstLabel)} | {Cell(r.SecondLabel)} | Closer | Source | {Cell(r.FirstLabel)} target | {Cell(r.SecondLabel)} target |\n");
+            sb.Append("|---|---|---|---|---|---|---|---|\n");
+            foreach (var f in differing)
+            {
+                var segment = f.FirstLocation == f.SecondLocation ? f.FirstLocation : $"{f.FirstLocation} / {f.SecondLocation}";
+                sb.Append(Invariant, $"| {Cell(segment)} | {f.Entry} | {Cell(SideText(f.First))} | {Cell(SideText(f.Second))} | {Cell(f.Closer == 1 ? r.FirstLabel : r.SecondLabel)} | {Cell(f.Source)} | {Cell(f.First.Target ?? "")} | {Cell(f.Second.Target ?? "")} |\n");
+            }
+            sb.Append('\n');
+        }
+
+        if (r.OnlyInFirst.Count + r.OnlyInSecond.Count > 0)
+        {
+            sb.Append("## Segments without a partner (not compared)\n\n");
+            if (r.OnlyInFirst.Count > 0) sb.Append(Invariant, $"- Only in {Cell(r.FirstLabel)}: {Cell(string.Join(", ", r.OnlyInFirst))}\n");
+            if (r.OnlyInSecond.Count > 0) sb.Append(Invariant, $"- Only in {Cell(r.SecondLabel)}: {Cell(string.Join(", ", r.OnlyInSecond))}\n");
+            sb.Append('\n');
+        }
+
+        if (r.Unchecked.Count > 0)
+        {
+            sb.Append("## Entries that can't be checked\n\n");
+            foreach (var e in r.Unchecked) sb.Append(Invariant, $"- Entry {e.Entry} ({Cell(string.Join("; ", e.SourceTerms))}): {Cell(e.Unchecked ?? "")}.\n");
+            sb.Append('\n');
+        }
+
+        if (r.Readiness is { } ready)
+        {
+            sb.Append("## Readiness of the entries used\n\n");
+            if (ready.Findings.Count == 0) sb.Append("No findings.\n");
+            foreach (var f in ready.Findings) sb.Append("- ").Append(Cell(Describe(f))).Append('\n');
+            sb.Append('\n');
+        }
+        return sb.ToString();
+    }
+
+    private static void CompareHeading(StringBuilder sb, CompareResult r, string end)
+    {
+        sb.Append(Invariant, $"Comparison of two translations against the termbase{end}");
+        sb.Append(Invariant, $"First: {r.FirstLabel} ({r.First}){end}");
+        sb.Append(Invariant, $"Second: {r.SecondLabel} ({r.Second}){end}");
+        sb.Append(Invariant, $"Termbase: {r.Termbase}{end}");
+        sb.Append(Invariant, $"Source language: {r.SourceLanguage}; target language: {r.TargetLanguage}{end}");
+        sb.Append(Invariant, $"Segments paired by source text: {r.Paired}; only in {r.FirstLabel}: {r.OnlyInFirst.Count}; only in {r.SecondLabel}: {r.OnlyInSecond.Count}.{end}");
+        var differing = r.Findings.Count(f => f.Differs);
+        sb.Append(Invariant, $"Segment and entry pairs: {r.Findings.Count}; differing: {differing} (closer to the termbase: {r.FirstLabel} {r.Findings.Count(f => f.Closer == 1)}, {r.SecondLabel} {r.Findings.Count(f => f.Closer == 2)}).{end}");
+        if (r.Unchecked.Count > 0) sb.Append(Invariant, $"Entries that can't be checked (no preferred target term): {r.Unchecked.Count}.{end}");
+    }
+
+    private static IEnumerable<(string, int, int)> TotalRows(CompareResult r, SideCounts a, SideCounts b) =>
+    [
+        ("Used", a.Used, b.Used),
+        ("Inflected", a.Inflected, b.Inflected),
+        ("Admitted", a.Admitted, b.Admitted),
+        ("Not used", a.NotUsed, b.NotUsed),
+        ("Untranslated", a.Untranslated, b.Untranslated),
+        ("With a forbidden term", a.Forbidden, b.Forbidden),
+        ("Inconsistent entries", r.Inconsistent(true), r.Inconsistent(false)),
+    ];
+
+    private static string Counts(SideCounts c)
+    {
+        var parts = new List<string>();
+        if (c.Used > 0) parts.Add($"used {c.Used}");
+        if (c.Inflected > 0) parts.Add($"inflected {c.Inflected}");
+        if (c.Admitted > 0) parts.Add($"admitted {c.Admitted}");
+        if (c.NotUsed > 0) parts.Add($"not used {c.NotUsed}");
+        if (c.Untranslated > 0) parts.Add($"untranslated {c.Untranslated}");
+        if (c.Forbidden > 0) parts.Add($"forbidden {c.Forbidden}");
+        return string.Join(", ", parts);
+    }
+
+    private static string SideText(CompareSide s)
+    {
+        var text = s.Outcome is not { } o ? "untranslated" : s.Found is null ? OutcomeText(o) : $"{OutcomeText(o)}: {s.Found}";
+        return s.Forbidden.Count == 0 ? text : $"{text}; forbidden: {string.Join(", ", s.Forbidden)}";
+    }
+
     private static void Heading(StringBuilder sb, DocumentCheckResult r, bool markdown = false)
     {
         var end = markdown ? "  \n" : "\n";

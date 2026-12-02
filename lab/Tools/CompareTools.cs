@@ -1,0 +1,35 @@
+using System.ComponentModel;
+using ModelContextProtocol;
+using ModelContextProtocol.Server;
+using Vocabula.Terminology.Extraction;
+using Vocabula.Terminology.Storage;
+using VocabulaLab.Checks;
+
+namespace VocabulaLab.Tools;
+
+/// <summary>The comparison tools.  Descriptions are for the model, in English.</summary>
+[McpServerToolType]
+public static class CompareTools
+{
+    [McpServerTool(Name = "compare_translations", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("Compares two translations of one source (.sdlxliff or .tmx, in any mix) against a vocabula .ttb termbase: for example with and without the termbase or a reference, or a human and a machine translation.  Runs the after check on both, pairs the segments by source text (segments without a partner are listed, not compared), and for each paired segment and entry whose source term is in it, sets the two outcomes side by side: preferred term used (as it is or inflected), admitted term, none (not used), untranslated, and any deprecated or superseded term.  Returns the totals side by side, the entries that differ most and the path of a Markdown report with every differing segment.  'Closer to the termbase' is counted from the term statuses, not a judgement of the translation.  Ask the person for the files' and the termbase's full paths when they haven't given them.")]
+    public static string CompareTranslations(
+        [Description("Full path of the first translation.")] string first,
+        [Description("Full path of the second translation of the same source.")] string second,
+        [Description("Full path of the .ttb termbase.")] string termbase,
+        [Description("The source language: the termbase's language name (English), its locale (EN-GB) or a language code (en).")] string sourceLanguage,
+        [Description("The target language, named the same ways.")] string targetLanguage,
+        [Description("Optional name for the first translation in the report, such as 'with termbase' or 'human'.  The file name otherwise.")] string? firstLabel = null,
+        [Description("Optional name for the second translation, such as 'without termbase' or 'machine'.")] string? secondLabel = null,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var result = CompareCheck.Run(first, second, termbase, sourceLanguage, targetLanguage, firstLabel, secondLabel, cancellationToken);
+            return Report.Summary(result, Report.Write(result, DocumentTools.ReportFolder));
+        }
+        catch (CheckException ex) { throw new McpException(ex.Message, ex); }
+        catch (SourceException ex) { throw new McpException($"A translation can't be read ({ex.Error}: {string.Join(", ", ex.Values)}).", ex); }
+        catch (TermbaseException ex) { throw new McpException($"The termbase can't be opened ({ex.Error}: {string.Join(", ", ex.Values)}).", ex); }
+    }
+}

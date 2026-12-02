@@ -65,8 +65,8 @@ for `target_only`, whose document is in `targetLanguage`.
   counts; more than one is inconsistent, preferred synonyms included.
 - **Result**: segments read and untranslated, translated segments with a term (coverage), entries used (most segments
   first) with their outcome counts, forbidden segments and renderings, every segment-entry finding (location, source,
-  target, entry, source term, expected, outcome, found, forbidden) for the review workbook to come, and readiness on
-  the entries used.
+  target, entry, source term, expected, outcome, found, forbidden, the pair's place) for the review workbook to come,
+  every pair read (location, source, translated: `Pairs`), and readiness on the entries used.
 
 **Target only** (`TargetOnlyCheck`).
 
@@ -109,9 +109,36 @@ termbase without a status field, forbidden terms and mixed terms, SDLXLIFF targe
 and the tool without a source language.  The classes share one collection, as `DocumentTools.ReportFolder` is static,
 and `TestFiles` makes their SDLXLIFF files.
 
-## 4. Not built yet
+## 4. Comparing two translations (`lab/Checks/CompareCheck.cs`, `Report.cs`; tool `compare_translations`)
 
-- An Excel report with category and severity columns for review.
+Two translations of one source (with and without the termbase or a reference, human and machine), `.sdlxliff` and
+`.tmx` in any mix, against one termbase and language pair.
+
+- **Each side**: the after check (`AfterCheck.Run`), so the same inputs, refusals and outcomes.
+- **Pairing**: by source text, a repeated sentence first with first, second with second.  Segments without a partner
+  are listed by location for each side and not compared.  A pair untranslated on one side counts as untranslated there.
+- **Ranks**: the preferred term (Used or Inflected) 3, Admitted 2, Not used 1, untranslated 0.  A paired segment and
+  entry differ when the ranks differ or a forbidden term is on one side only; the side with the higher rank, or without
+  the forbidden term, is closer to the termbase.  That is counted from the term statuses, not a judgement of quality;
+  the summary and report say so.
+- **Result**: pairs, the unpaired locations, every paired segment and entry with both sides (outcome, term found,
+  forbidden terms, target), per entry both sides' counts and how many segments differ and which side is closer, the
+  entries that can't be checked, and readiness on the entries used (the termbase opened again).  Totals are over the
+  paired segments only.
+- **Labels**: optional names for the two translations; the file names otherwise, with "first" and "second" added when
+  they are the same.
+- **Report**: `Summary` (the totals side by side, the 15 entries that differ most, the report's path), `Markdown` (the
+  totals table, every entry, the segments that differ with both targets, the unpaired segments, the entries that can't
+  be checked, readiness), written as `compare_<first file>_<yyyyMMdd-HHmmss>.md`.
+- **Tool**: `compare_translations(first, second, termbase, sourceLanguage, targetLanguage, firstLabel, secondLabel)`
+  (`lab/Tools/CompareTools.cs`), writing to the same folder as `check_document` (`DocumentTools.ReportFolder`).
+
+**Tests** (`CompareCheckTests`, an SDLXLIFF that applies the termbase against a TMX that doesn't): totals and pairing,
+the ranks on each side, Used and Inflected as one rank, a repeated sentence, an untranslated segment, per-entry counts
+and an entry that can't be checked, the labels and the report, the tool and an error.
+
+## 5. Not built yet
+
+- An Excel report with category and severity columns for review, and `summarise_review`.
 - Terms the document has that the termbase lacks (vocabula's extraction candidates).
-- `compare_translations` and `summarise_review`.
 - Studio projects, Trados Cloud and `.sdltb`.

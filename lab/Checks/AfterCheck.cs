@@ -21,11 +21,14 @@ public enum TermOutcome
 
 /// <summary>
 /// One segment and one entry whose source term is in it: where the segment is, its texts, the entry's source term
-/// found, the preferred terms expected, the outcome, the target term found (null for none) and the deprecated or
-/// superseded terms found.
+/// found, the preferred terms expected, the outcome, the target term found (null for none), the deprecated or
+/// superseded terms found, and the segment's place in <see cref="AfterCheckResult.Pairs"/>.
 /// </summary>
 public sealed record AfterFinding(string Location, string Source, string Target, int Entry, string SourceTerm,
-    IReadOnlyList<string> Expected, TermOutcome Outcome, string? Found, IReadOnlyList<string> Forbidden);
+    IReadOnlyList<string> Expected, TermOutcome Outcome, string? Found, IReadOnlyList<string> Forbidden, int Segment);
+
+/// <summary>A segment pair as read: where it is, its source, and whether it has target text.</summary>
+public sealed record SegmentPair(string Location, string Source, bool Translated);
 
 /// <summary>A target term an entry was rendered by, and in how many segments.</summary>
 public sealed record Rendering(string Term, int Segments);
@@ -42,7 +45,10 @@ public sealed record AfterEntry(int Entry, IReadOnlyList<string> SourceTerms, IR
     public bool Inconsistent => Renderings.Count > 1;
 }
 
-/// <summary>A translated document checked against a termbase.  <see cref="Findings"/> holds every segment and entry.</summary>
+/// <summary>
+/// A translated document checked against a termbase.  <see cref="Findings"/> holds every segment and entry,
+/// <see cref="Pairs"/> every segment pair read, translated or not.
+/// </summary>
 public sealed record AfterCheckResult(
     string Document,
     string Termbase,
@@ -54,7 +60,8 @@ public sealed record AfterCheckResult(
     int EntriesInTermbase,
     IReadOnlyList<AfterEntry> Entries,
     IReadOnlyList<AfterFinding> Findings,
-    ReadinessReport? Readiness)
+    ReadinessReport? Readiness,
+    IReadOnlyList<SegmentPair> Pairs)
 {
     /// <summary>The segments with target text.</summary>
     public int Translated => SegmentsRead - Untranslated;
@@ -104,6 +111,7 @@ public static class AfterCheck
 
         var pairs = read.Where(s => s.Source.Length > 0).ToList();
         var translated = pairs.Where(s => !string.IsNullOrWhiteSpace(s.Target)).ToList();
+        var pairOf = pairs.Select((s, i) => (s, i)).Where(x => !string.IsNullOrWhiteSpace(x.s.Target)).Select(x => x.i).ToList();
         if (translated.Count == 0)
             throw new CheckException($"{Path.GetFileName(documentPath)} has no target text.  The after mode checks a translation: give a translated file, or use mode before.");
 
@@ -157,7 +165,7 @@ public static class AfterCheck
                     var key = DocumentCheck.WordsKey(term, targetCulture);
                     renderings[key] = renderings.TryGetValue(key, out var r) ? (r.Term, r.Segments + 1) : (term, 1);
                 }
-                findings.Add((i, new AfterFinding(translated[i].Location, translated[i].Source, text, id, sourceTerm, item.Preferred, outcome, term, forbidden)));
+                findings.Add((i, new AfterFinding(translated[i].Location, translated[i].Source, text, id, sourceTerm, item.Preferred, outcome, term, forbidden, pairOf[i])));
             }
             entries.Add(new AfterEntry(id, found, item.Preferred, termIn.Count, outcomes[0], outcomes[1], outcomes[2], outcomes[3], forbiddenSegments,
                 renderings.Values.OrderByDescending(r => r.Segments).Select(r => new Rendering(r.Term, r.Segments)).ToList(), null));
@@ -167,7 +175,8 @@ public static class AfterCheck
         return new AfterCheckResult(documentPath, termbasePath, DocumentCheck.Name(source), DocumentCheck.Name(target), pairs.Count,
             pairs.Count - translated.Count, covered.Count, ids.Count,
             entries.OrderByDescending(e => e.Segments).ThenBy(e => e.Entry).ToList(),
-            findings.OrderBy(f => f.Segment).ThenBy(f => f.Finding.Entry).Select(f => f.Finding).ToList(), readiness);
+            findings.OrderBy(f => f.Segment).ThenBy(f => f.Finding.Entry).Select(f => f.Finding).ToList(), readiness,
+            pairs.Select(s => new SegmentPair(s.Location, s.Source, !string.IsNullOrWhiteSpace(s.Target))).ToList());
     }
 
     /// <summary>The outcome in one target text, and the target term found: preferred as it is, preferred inflected, admitted.</summary>
