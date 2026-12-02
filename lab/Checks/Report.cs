@@ -229,6 +229,7 @@ public static class Report
         sb.Append(Invariant, $"Termbase: {r.Termbase}{end}");
         sb.Append(Invariant, $"Source language: {r.SourceLanguage}{end}");
         sb.Append(Invariant, $"Target language: {r.TargetLanguage}{end}");
+        if (r.Regions is not null) sb.Append(r.Regions).Append(end);
         sb.Append(Invariant, $"Segments read: {r.SegmentsRead}; translated: {r.Translated}; untranslated (left out): {r.Untranslated}.{end}");
         sb.Append(Invariant, $"Translated segments with at least one termbase term: {r.SegmentsWithTerms} ({r.Coverage * 100:0.0}%).{end}");
     }
@@ -358,6 +359,7 @@ public static class Report
         ProjectLines(sb, r.Project, end);
         sb.Append(Invariant, $"Termbase: {r.Termbase}{end}");
         sb.Append(Invariant, $"Language: {r.Language}{end}");
+        if (r.Regions is not null) sb.Append(r.Regions).Append(end);
         var left = r.Untranslated > 0 ? $"; without a translation (left out): {r.Untranslated}" : "";
         sb.Append(Invariant, $"Segments read: {r.SegmentsRead}{left}; with at least one termbase term: {r.SegmentsWithTerms} ({r.Coverage * 100:0.0}%).{end}");
         sb.Append(Invariant, $"Entries used: {r.Entries.Count} of {r.EntriesInTermbase}.{end}");
@@ -598,6 +600,7 @@ public static class Report
         sb.Append(Invariant, $"Termbase: {r.Termbase}{end}");
         sb.Append(Invariant, $"Source language: {r.SourceLanguage}{end}");
         if (r.TargetLanguage is not null) sb.Append(Invariant, $"Target language: {r.TargetLanguage}{end}");
+        if (r.Regions is not null) sb.Append(r.Regions).Append(end);
         sb.Append(Invariant, $"Segments read: {r.SegmentsRead}; with at least one termbase term: {r.SegmentsWithTerms} ({r.Coverage * 100:0.0}%).\n");
         if (markdown) sb.Append('\n');
     }

@@ -28,12 +28,21 @@ target only, an input with more than one target language is refused, naming them
 then left out, as is one taken from the input that the termbase lacks.  The input's locale is found in the termbase as
 a given language is (`Language`).  Other inputs, a TMX included, need the languages as before.
 
+**Regions** (#27): a file's language matches the termbase's by language, whatever the region (`AfterCheck.Matches`):
+an en-GB to de-DE project is checked against a termbase with EN-US and DE-DE.  `Language` takes an exact locale
+first, so a termbase with EN-GB and EN-US uses EN-GB for an en-GB file; with two indexes of the language and neither
+exact (en-AU against EN-GB and EN-US) it refuses.  A full locale given of the index's language is the one looked for in
+the file (`DocumentCheck.Wanted`), so de-AT reads a project's or TMX's de-AT text when the termbase has DE-DE.  Where
+the input's locales differ from the termbase's, the result's `Regions` line (`Inputs.Regions`) says so in the summary
+and the report: "Regions differ: the document is en-US to de-AT; the termbase has EN-GB and DE-DE.  Terms were matched
+by language."  A plain document names no locale and has no line.
+
 **Before translation.**
 
 - **Inputs**: the document's and the termbase's paths (`.ttb` only, opened read-only), the source language and
   optionally the target language, each by index name, locale or language code (`Language`: exact name or locale
-  first, then the same culture, or a neutral code's language, when only one index has it; otherwise a sentence naming
-  the termbase's languages).
+  first, then the same culture, or a neutral code's language, when only one index has it; then, for a locale whose
+  region the termbase lacks, the only index of its language; otherwise a sentence naming the termbase's languages).
 - **Segments**: vocabula's extraction readers by `SourceFiles.KindOf`: `DocumentReader` (`.docx`, `.xlsx`, `.pptx`,
   `.txt`, HTML, XML), `SdlxliffReader`, `TmxReader` (the source language's text, by culture name, then by language).
   Empty segments are left out.  Studio projects and packages: section 6.  Trados Cloud isn't read.
@@ -65,7 +74,7 @@ a given language is (`Language`).  Other inputs, a TMX included, need the langua
 **After translation** (`AfterCheck`).
 
 - **Inputs**: as before, with the target language required.  `.sdlxliff` and `.tmx` only (segment pairs); an SDLXLIFF
-  whose languages (`SdlxliffReader.Languages`) aren't the source and target asked for is refused, naming the file's;
+  whose languages (`SdlxliffReader.Languages`) aren't the source and target asked for, by language, is refused, naming the file's;
   a TMX's two languages are found as before (`TmxLanguage`).
 - **Segments**: pairs with a source; those without target text are counted as untranslated and left out.  A file with
   no target text is refused.
@@ -197,8 +206,10 @@ package (`.sdlrpx`), through vocabula's `StudioProject`: without Studio, read-on
 translatable file's newest `.sdlxliff` in a language.
 
 - **Languages**: those left out are the project's (section 3, Languages from the input).
-- **Files** (`Inputs.Project`): the project's source language must be the one asked for (`AfterCheck.Matches`).  The
-  files are those of the target language asked for, matched by locale and then by language.  After and target only
+- **Files** (`Inputs.Project`): the project's source language must be the one asked for, by language
+  (`AfterCheck.Matches`).  The files are those of the target language asked for, matched by locale and then by
+  language whatever the region; two target languages of that language, neither the locale, are refused, naming them
+  (section 3, Regions).  After and target only
   refuse a project without that language, naming the project's languages.  Before takes the first target language with
   files when none is given or the project lacks it, as it needs only the source text, which Studio segments in the
   target-language files.  Files the project lists that aren't on disk are listed and left out; a project with none of
@@ -225,7 +236,10 @@ refusals (a language the project lacks, the wrong source language, no files on d
 workbook's File column, the tool, and the projects list from a settings folder made there.  Languages from the input,
 on a single-target project and its SDLXLIFF: each mode without languages, a given language winning, the two-target
 project refused after translation and without a target before, a target the termbase lacks left out before, and a
-plain document still needing them.
+plain document still needing them.  Regions, on an en-US to de-AT project and its SDLXLIFF against EN-GB and DE-DE:
+each mode with the languages given and taken from the input, the Regions line in the result, summary and report, and
+none for the same regions; a project with de-AT and de-CH refused for "de" and read for "de-CH"; an exact locale
+preferred over another region, and two regions neither exact refused.
 
 ## 7. Not built yet
 

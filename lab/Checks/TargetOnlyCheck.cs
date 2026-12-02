@@ -59,6 +59,9 @@ public sealed record TargetOnlyResult(
 
     /// <summary>The segments counted for the terms of a status, summed over the terms found.</summary>
     public int Count(TermStatus status) => Entries.SelectMany(e => e.Terms).Where(t => t.Status == status).Sum(t => t.Segments);
+
+    /// <summary>Where the input's locale differs by region from the termbase's, the line saying so (<see cref="Inputs.Regions"/>).</summary>
+    public string? Regions { get; init; }
 }
 
 /// <summary>
@@ -80,7 +83,7 @@ public static class TargetOnlyCheck
         var culture = DocumentCheck.CultureOf(target.Locale) ?? CultureInfo.InvariantCulture;
         var stemmer = Stemmers.For(culture);
 
-        var (all, project) = Segments(documentPath, culture, target.Locale);
+        var (all, project, fileLanguage) = Segments(documentPath, DocumentCheck.Wanted(targetAsked, target), target.Locale);
         var segments = all.Where(s => s.Text is not null).Select(s => (s.Location, Text: s.Text!, s.File)).ToList();
         var untranslated = all.Count - segments.Count;
         var texts = segments.Select(s => s.Text).ToList();
@@ -137,7 +140,8 @@ public static class TargetOnlyCheck
         }).ToList();
         return new TargetOnlyResult(documentPath, termbasePath, DocumentCheck.Name(target), segments.Count, untranslated, covered.Count, ids.Count,
             entries.OrderByDescending(e => e.Segments).ThenBy(e => e.Entry).ToList(),
-            forbidden.OrderBy(f => f.Segment).ThenBy(f => f.Finding.Entry).Select(f => f.Finding).ToList(), readiness, project, files);
+            forbidden.OrderBy(f => f.Segment).ThenBy(f => f.Finding.Entry).Select(f => f.Finding).ToList(), readiness, project, files)
+        { Regions = Inputs.Regions(null, fileLanguage, null, target) };
     }
 
     /// <summary>
@@ -171,26 +175,28 @@ public static class TargetOnlyCheck
 
     /// <summary>
     /// The translation's segments, each with its text in the language, or null for a bilingual segment without a
-    /// translation (counted and left out); the file each is in; and the project, for a Studio project.
+    /// translation (counted and left out); the file each is in; the project, for a Studio project; and the input's
+    /// own locale for the language, where it names one.
     /// </summary>
-    private static (List<(string Location, string? Text, string File)>, ProjectInput?) Segments(string path, CultureInfo culture, string locale)
+    private static (List<(string Location, string? Text, string File)>, ProjectInput?, string?) Segments(string path, CultureInfo culture, string locale)
     {
         if (Inputs.IsProject(path))
         {
             var (read, project) = Inputs.Project(path, null, culture, needTarget: true);
-            return (Translated(read, path), project);
+            return (Translated(read, path), project, project.Language);
         }
         switch (SourceFiles.KindOf(path))
         {
             case SourceKind.Document:
-                return (DocumentReader.Read(path).Where(s => s.Source.Length > 0).Select(s => (s.Location, (string?)s.Source, s.Document)).ToList(), null);
+                return (DocumentReader.Read(path).Where(s => s.Source.Length > 0).Select(s => (s.Location, (string?)s.Source, s.Document)).ToList(), null, null);
             case SourceKind.Tmx:
-                return (TmxReader.Read(path, DocumentCheck.TmxLanguage(path, culture), null).Where(s => s.Source.Length > 0).Select(s => (s.Location, (string?)s.Source, s.Document)).ToList(), null);
+                var tmx = DocumentCheck.TmxLanguage(path, culture);
+                return (TmxReader.Read(path, tmx, null).Where(s => s.Source.Length > 0).Select(s => (s.Location, (string?)s.Source, s.Document)).ToList(), null, tmx);
             case SourceKind.Sdlxliff:
                 var (fileSource, fileTarget) = SdlxliffReader.Languages(path);
                 if (fileTarget is null || !AfterCheck.Matches(fileTarget, culture))
                     throw new CheckException($"{Path.GetFileName(path)} is {fileSource} to {fileTarget ?? "no target language"}, not into {locale}.  Give the language the file is translated into.");
-                return (Translated(SdlxliffReader.Read(path), path), null);
+                return (Translated(SdlxliffReader.Read(path), path), null, fileTarget);
             default:
                 throw new CheckException($"{Path.GetFileName(path)} isn't a document that can be read: .docx, .xlsx, .pptx, .txt, HTML, XML, .sdlxliff, .tmx, or a Studio project (.sdlproj, .sdlppx, .sdlrpx).");
         }

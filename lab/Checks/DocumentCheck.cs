@@ -66,6 +66,9 @@ public sealed record DocumentCheckResult(
     /// <summary>The candidates extraction found, and those the termbase's source terms already cover.</summary>
     public int CandidatesFound { get; init; }
     public int CandidatesKnown { get; init; }
+
+    /// <summary>Where the input's locales differ by region from the termbase's, the line saying so (<see cref="Inputs.Regions"/>).</summary>
+    public string? Regions { get; init; }
 }
 
 /// <summary>
@@ -100,9 +103,22 @@ public static class DocumentCheck
 
         ProjectInput? project = null;
         List<SourceSegment> read;
+        string? regions = null;
         if (Inputs.IsProject(documentPath))
-            (read, project) = Inputs.Project(documentPath, culture, target is null ? null : CultureOf(target.Locale), needTarget: false);
-        else read = Segments(documentPath, culture).ToList();
+        {
+            (read, project) = Inputs.Project(documentPath, culture, target is null ? null : Wanted(targetAsked!, target), needTarget: false);
+            regions = Inputs.Regions(project.SourceLanguage, target is null ? null : project.Language, source, target);
+        }
+        else
+        {
+            read = Segments(documentPath, Wanted(sourceAsked, source)).ToList();
+            regions = SourceFiles.KindOf(documentPath) switch
+            {
+                SourceKind.Sdlxliff when SdlxliffReader.Languages(documentPath) is var (s, t) => Inputs.Regions(s, t, source, target),
+                SourceKind.Tmx => Inputs.Regions(TmxLanguage(documentPath, Wanted(sourceAsked, source)), null, source, null),
+                _ => null,
+            };
+        }
         read = read.Where(s => s.Source.Length > 0).ToList();
         var segments = read.Select(s => s.Source).ToList();
         var postings = Index(segments, culture, stemmer);
@@ -138,7 +154,7 @@ public static class DocumentCheck
             .Select(g => new FileFigures(g.Key, g.Count(), g.Count(x => covered.Contains(x.i)))).ToList();
         var result = new DocumentCheckResult(mode, documentPath, termbasePath, Name(source), target is null ? null : Name(target),
             segments.Count, covered.Count, ids.Count, entries.OrderByDescending(e => e.Segments).ThenBy(e => e.Entry).ToList(), readiness,
-            project, files);
+            project, files) { Regions = regions };
         return candidates == 0 ? result : Candidates(result, read, termbase, source, culture, candidates, cancel);
     }
 
@@ -181,7 +197,8 @@ public static class DocumentCheck
 
     /// <summary>
     /// The termbase's language named by its index name, its locale (EN-GB), or a language code (en) when only one of its
-    /// languages has it.
+    /// languages has it.  A locale whose region the termbase lacks (en-GB against EN-US) is the termbase's only index of
+    /// that language.
     /// </summary>
     internal static TermIndex Language(TtbTermbase termbase, string language)
     {
@@ -195,6 +212,11 @@ public static class DocumentCheck
                 && (string.Equals(c.Name, culture.Name, StringComparison.OrdinalIgnoreCase)
                     || (culture.IsNeutralCulture && c.TwoLetterISOLanguageName == culture.TwoLetterISOLanguageName))).ToList();
             if (same.Count == 1) return same[0];
+            if (same.Count == 0 && !culture.IsNeutralCulture)
+            {
+                var language1 = termbase.Indexes.Where(i => CultureOf(i.Locale)?.TwoLetterISOLanguageName == culture.TwoLetterISOLanguageName).ToList();
+                if (language1.Count == 1) return language1[0];
+            }
         }
         var all = string.Join(", ", termbase.Indexes.Select(Name));
         throw new CheckException($"The termbase has no language '{language}', or more than one matches it.  Its languages: {all}.");
@@ -205,6 +227,16 @@ public static class DocumentCheck
     {
         try { return Language(termbase, language); }
         catch (CheckException) { return null; }
+    }
+
+    /// <summary>
+    /// The locale to look for in a file: the one asked for when it is a full locale of the index's language (de-AT for a
+    /// DE-DE index), so a project or TMX with both has the one asked for read; otherwise the index's own.
+    /// </summary>
+    internal static CultureInfo Wanted(string asked, TermIndex index)
+    {
+        var own = CultureOf(index.Locale) ?? CultureInfo.InvariantCulture;
+        return CultureOf(asked.Trim()) is { IsNeutralCulture: false } c && c.TwoLetterISOLanguageName == own.TwoLetterISOLanguageName ? c : own;
     }
 
     internal static CultureInfo? CultureOf(string code)
