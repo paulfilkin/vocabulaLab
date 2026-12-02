@@ -25,10 +25,13 @@ public enum TermOutcome
 /// superseded terms found, and the segment's place in <see cref="AfterCheckResult.Pairs"/>.
 /// </summary>
 public sealed record AfterFinding(string Location, string Source, string Target, int Entry, string SourceTerm,
-    IReadOnlyList<string> Expected, TermOutcome Outcome, string? Found, IReadOnlyList<string> Forbidden, int Segment);
+    IReadOnlyList<string> Expected, TermOutcome Outcome, string? Found, IReadOnlyList<string> Forbidden, int Segment, string File);
 
-/// <summary>A segment pair as read: where it is, its source, and whether it has target text.</summary>
-public sealed record SegmentPair(string Location, string Source, bool Translated);
+/// <summary>A segment pair as read: where it is, its source, whether it has target text, and its file.</summary>
+public sealed record SegmentPair(string Location, string Source, bool Translated, string File);
+
+/// <summary>A file's figures after translation: its segments, the untranslated ones, those with a term, the outcomes and the segments with a forbidden term.</summary>
+public sealed record AfterFile(string File, int Segments, int Untranslated, int WithTerms, int Used, int Inflected, int Admitted, int NotUsed, int Forbidden);
 
 /// <summary>A target term an entry was rendered by, and in how many segments.</summary>
 public sealed record Rendering(string Term, int Segments);
@@ -61,8 +64,20 @@ public sealed record AfterCheckResult(
     IReadOnlyList<AfterEntry> Entries,
     IReadOnlyList<AfterFinding> Findings,
     ReadinessReport? Readiness,
-    IReadOnlyList<SegmentPair> Pairs)
+    IReadOnlyList<SegmentPair> Pairs,
+    ProjectInput? Project = null)
 {
+    /// <summary>Each file's figures, in the order read.</summary>
+    public IReadOnlyList<AfterFile> Files => Pairs.Select(p => p.File).Distinct(StringComparer.Ordinal).Select(file =>
+    {
+        var pairs = Pairs.Where(p => p.File == file).ToList();
+        var found = Findings.Where(f => f.File == file).ToList();
+        return new AfterFile(file, pairs.Count, pairs.Count(p => !p.Translated), found.Select(f => f.Segment).Distinct().Count(),
+            found.Count(f => f.Outcome == TermOutcome.Used), found.Count(f => f.Outcome == TermOutcome.Inflected),
+            found.Count(f => f.Outcome == TermOutcome.Admitted), found.Count(f => f.Outcome == TermOutcome.NotUsed),
+            found.Where(f => f.Forbidden.Count > 0).Select(f => f.Segment).Distinct().Count());
+    }).ToList();
+
     /// <summary>The segments with target text.</summary>
     public int Translated => SegmentsRead - Untranslated;
 
@@ -87,8 +102,8 @@ public static class AfterCheck
         if (string.IsNullOrWhiteSpace(targetLanguage))
             throw new CheckException("The after mode needs the target language: its name in the termbase (German), its locale (DE-DE) or a language code (de).");
         var kind = SourceFiles.KindOf(documentPath);
-        if (kind is not (SourceKind.Sdlxliff or SourceKind.Tmx))
-            throw new CheckException($"The after mode reads translated segment pairs: give an .sdlxliff or .tmx file, not {Path.GetFileName(documentPath)}.");
+        if (kind is not (SourceKind.Sdlxliff or SourceKind.Tmx) && !Inputs.IsProject(documentPath))
+            throw new CheckException($"The after mode reads translated segment pairs: give an .sdlxliff or .tmx file or a Studio project (.sdlproj, .sdlppx, .sdlrpx), not {Path.GetFileName(documentPath)}.");
 
         using var termbase = TtbTermbase.Open(termbasePath, readOnly: true);
         var source = DocumentCheck.Language(termbase, sourceLanguage);
@@ -99,7 +114,10 @@ public static class AfterCheck
         var targetStemmer = Stemmers.For(targetCulture);
 
         List<SourceSegment> read;
-        if (kind == SourceKind.Sdlxliff)
+        ProjectInput? project = null;
+        if (Inputs.IsProject(documentPath))
+            (read, project) = Inputs.Project(documentPath, sourceCulture, targetCulture, needTarget: true);
+        else if (kind == SourceKind.Sdlxliff)
         {
             var (fileSource, fileTarget) = SdlxliffReader.Languages(documentPath);
             if (!Matches(fileSource, sourceCulture) || fileTarget is null || !Matches(fileTarget, targetCulture))
@@ -165,7 +183,7 @@ public static class AfterCheck
                     var key = DocumentCheck.WordsKey(term, targetCulture);
                     renderings[key] = renderings.TryGetValue(key, out var r) ? (r.Term, r.Segments + 1) : (term, 1);
                 }
-                findings.Add((i, new AfterFinding(translated[i].Location, translated[i].Source, text, id, sourceTerm, item.Preferred, outcome, term, forbidden, pairOf[i])));
+                findings.Add((i, new AfterFinding(translated[i].Location, translated[i].Source, text, id, sourceTerm, item.Preferred, outcome, term, forbidden, pairOf[i], translated[i].Document)));
             }
             entries.Add(new AfterEntry(id, found, item.Preferred, termIn.Count, outcomes[0], outcomes[1], outcomes[2], outcomes[3], forbiddenSegments,
                 renderings.Values.OrderByDescending(r => r.Segments).Select(r => new Rendering(r.Term, r.Segments)).ToList(), null));
@@ -176,7 +194,7 @@ public static class AfterCheck
             pairs.Count - translated.Count, covered.Count, ids.Count,
             entries.OrderByDescending(e => e.Segments).ThenBy(e => e.Entry).ToList(),
             findings.OrderBy(f => f.Segment).ThenBy(f => f.Finding.Entry).Select(f => f.Finding).ToList(), readiness,
-            pairs.Select(s => new SegmentPair(s.Location, s.Source, !string.IsNullOrWhiteSpace(s.Target))).ToList());
+            pairs.Select(s => new SegmentPair(s.Location, s.Source, !string.IsNullOrWhiteSpace(s.Target), s.Document)).ToList(), project);
     }
 
     /// <summary>The outcome in one target text, and the target term found: preferred as it is, preferred inflected, admitted.</summary>

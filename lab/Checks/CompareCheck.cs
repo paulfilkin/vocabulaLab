@@ -80,6 +80,8 @@ public static class CompareCheck
     public static CompareResult Run(string first, string second, string termbasePath, string sourceLanguage, string? targetLanguage,
         string? firstLabel = null, string? secondLabel = null, CancellationToken cancel = default)
     {
+        if (Inputs.IsProject(first) || Inputs.IsProject(second))
+            throw new CheckException("compare_translations compares two files, not Studio projects: give an .sdlxliff or .tmx file for each translation.");
         var a = AfterCheck.Run(first, termbasePath, sourceLanguage, targetLanguage, cancel);
         var b = AfterCheck.Run(second, termbasePath, sourceLanguage, targetLanguage, cancel);
         var (labelA, labelB) = Labels(first, second, firstLabel, secondLabel);

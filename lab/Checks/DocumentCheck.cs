@@ -46,7 +46,9 @@ public sealed record DocumentCheckResult(
     int SegmentsWithTerms,
     int EntriesInTermbase,
     IReadOnlyList<EntryUse> Entries,
-    ReadinessReport? Readiness)
+    ReadinessReport? Readiness,
+    ProjectInput? Project = null,
+    IReadOnlyList<FileFigures>? Files = null)
 {
     /// <summary>The share of segments with at least one of the termbase's terms, 0 to 1.</summary>
     public double Coverage => SegmentsRead == 0 ? 0 : (double)SegmentsWithTerms / SegmentsRead;
@@ -74,7 +76,13 @@ public static class DocumentCheck
         var culture = CultureOf(source.Locale) ?? CultureInfo.InvariantCulture;
         var stemmer = Stemmers.For(culture);
 
-        var segments = Segments(documentPath, culture).Select(s => s.Source).Where(s => s.Length > 0).ToList();
+        ProjectInput? project = null;
+        List<SourceSegment> read;
+        if (Inputs.IsProject(documentPath))
+            (read, project) = Inputs.Project(documentPath, culture, target is null ? null : CultureOf(target.Locale), needTarget: false);
+        else read = Segments(documentPath, culture).ToList();
+        read = read.Where(s => s.Source.Length > 0).ToList();
+        var segments = read.Select(s => s.Source).ToList();
         var postings = Index(segments, culture, stemmer);
 
         var status = termbase.Definition.Fields.FirstOrDefault(f => DataCategories.OfField(f.Name) == DataCategories.AdministrativeStatus)?.Name;
@@ -104,8 +112,11 @@ public static class DocumentCheck
         }
 
         var readiness = entries.Count == 0 ? null : termbase.CheckReadiness(entries.Select(e => e.Entry).ToHashSet(), cancel: cancel);
+        var files = read.Select((s, i) => (s.Document, i)).GroupBy(x => x.Document, StringComparer.Ordinal)
+            .Select(g => new FileFigures(g.Key, g.Count(), g.Count(x => covered.Contains(x.i)))).ToList();
         return new DocumentCheckResult(mode, documentPath, termbasePath, Name(source), target is null ? null : Name(target),
-            segments.Count, covered.Count, ids.Count, entries.OrderByDescending(e => e.Segments).ThenBy(e => e.Entry).ToList(), readiness);
+            segments.Count, covered.Count, ids.Count, entries.OrderByDescending(e => e.Segments).ThenBy(e => e.Entry).ToList(), readiness,
+            project, files);
     }
 
     /// <summary>Refuses a document or termbase that isn't there, and a termbase that isn't a .ttb.</summary>
@@ -153,7 +164,7 @@ public static class DocumentCheck
         SourceKind.Document => DocumentReader.Read(path),
         SourceKind.Sdlxliff => SdlxliffReader.Read(path),
         SourceKind.Tmx => TmxReader.Read(path, TmxLanguage(path, source), null),
-        _ => throw new CheckException($"{Path.GetFileName(path)} isn't a document that can be read: .docx, .xlsx, .pptx, .txt, HTML, XML, .sdlxliff or .tmx."),
+        _ => throw new CheckException($"{Path.GetFileName(path)} isn't a document that can be read: .docx, .xlsx, .pptx, .txt, HTML, XML, .sdlxliff, .tmx, or a Studio project (.sdlproj, .sdlppx, .sdlrpx)."),
     };
 
     /// <summary>The TMX file's spelling of a language, by culture name and then by language.</summary>
