@@ -1,6 +1,7 @@
 using System.Globalization;
 using Vocabula.Terminology.Exchange;
 using Vocabula.Terminology.Extraction;
+using Vocabula.Terminology.Storage;
 
 namespace VocabulaLab.Checks;
 
@@ -91,7 +92,15 @@ public static class Inputs
             throw new CheckException($"{name} is a project from {project.SourceLanguage}, not {source.Name}.  Its languages: {languages}.");
 
         bool Has(string code) => project.Files.Any(f => f.Exists && Same(f.Language, code));
-        var asked = target is null ? null : project.TargetLanguages.FirstOrDefault(t => AfterCheck.Matches(t, target));
+        // The target language by locale, then by language whatever the region; two of the language, neither the locale, are refused.
+        var asked = target is null ? null : project.TargetLanguages.FirstOrDefault(t => AfterCheck.SameCulture(t, target));
+        if (asked is null && target is not null)
+        {
+            var same = project.TargetLanguages.Where(t => AfterCheck.Matches(t, target)).ToList();
+            if (same.Count > 1)
+                throw new CheckException($"{name} has more than one target language that could be {target.Name} ({string.Join(", ", same)}), and none is {target.Name}.  Give the target language's locale, or check one of its .sdlxliff files on its own.  Its languages: {languages}.");
+            asked = same.FirstOrDefault();
+        }
         if (asked is null && needTarget)
             throw new CheckException($"{name} has no files in {target?.Name ?? "a target language"}.  Its languages: {languages}.");
         var language = asked ?? project.TargetLanguages.FirstOrDefault(Has) ?? project.SourceLanguage;
@@ -106,6 +115,25 @@ public static class Inputs
         var segments = present.SelectMany(f => project.OpenFile(f).Select(s => s with { Document = f.Name })).ToList();
         return (segments, new ProjectInput(path, project.Name, project.SourceLanguage, project.TargetLanguages, language,
             present.Select(f => f.Name).ToList(), files.Where(f => !f.Exists).Select(f => f.Name).ToList()));
+    }
+
+    /// <summary>
+    /// The line saying the input's locales differ by region from the termbase's languages they were matched to, or null
+    /// when none does.  Each file locale is paired with its termbase language; a pair with a locale missing, or of two
+    /// languages, is left out.
+    /// </summary>
+    internal static string? Regions(string? fileSource, string? fileTarget, TermIndex? source, TermIndex? target)
+    {
+        static (CultureInfo File, CultureInfo Termbase)? Pair(string? file, TermIndex? index) =>
+            file is not null && index is not null && DocumentCheck.CultureOf(file) is { } f && DocumentCheck.CultureOf(index.Locale) is { } t
+                && f.TwoLetterISOLanguageName == t.TwoLetterISOLanguageName ? (f, t) : null;
+        var pairs = new[] { (fileSource, source, Pair(fileSource, source)), (fileTarget, target, Pair(fileTarget, target)) }
+            .Where(p => p.Item3 is not null).ToList();
+        if (!pairs.Any(p => !string.Equals(p.Item3!.Value.File.Name, p.Item3.Value.Termbase.Name, StringComparison.OrdinalIgnoreCase)))
+            return null;
+        var document = string.Join(" to ", pairs.Select(p => p.Item1));
+        var termbase = string.Join(" and ", pairs.Select(p => p.Item2!.Locale));
+        return $"Regions differ: the document is {document}; the termbase has {termbase}.  Terms were matched by language.";
     }
 
     private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);

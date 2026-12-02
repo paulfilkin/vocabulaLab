@@ -85,6 +85,9 @@ public sealed record AfterCheckResult(
     public double Coverage => Translated == 0 ? 0 : (double)SegmentsWithTerms / Translated;
 
     public int Count(TermOutcome outcome) => Findings.Count(f => f.Outcome == outcome);
+
+    /// <summary>Where the input's locales differ by region from the termbase's, the line saying so (<see cref="Inputs.Regions"/>).</summary>
+    public string? Regions { get; init; }
 }
 
 /// <summary>
@@ -118,17 +121,27 @@ public static class AfterCheck
 
         List<SourceSegment> read;
         ProjectInput? project = null;
+        string? regions;
         if (Inputs.IsProject(documentPath))
-            (read, project) = Inputs.Project(documentPath, sourceCulture, targetCulture, needTarget: true);
+        {
+            (read, project) = Inputs.Project(documentPath, sourceCulture, DocumentCheck.Wanted(targetAsked, target), needTarget: true);
+            regions = Inputs.Regions(project.SourceLanguage, project.Language, source, target);
+        }
         else if (kind == SourceKind.Sdlxliff)
         {
             var (fileSource, fileTarget) = SdlxliffReader.Languages(documentPath);
             if (!Matches(fileSource, sourceCulture) || fileTarget is null || !Matches(fileTarget, targetCulture))
                 throw new CheckException($"{Path.GetFileName(documentPath)} is {fileSource} to {fileTarget ?? "no target language"}, not {source.Locale} to {target.Locale}.  Give the languages the file has.");
             read = SdlxliffReader.Read(documentPath).ToList();
+            regions = Inputs.Regions(fileSource, fileTarget, source, target);
         }
         else
-            read = TmxReader.Read(documentPath, DocumentCheck.TmxLanguage(documentPath, sourceCulture), DocumentCheck.TmxLanguage(documentPath, targetCulture)).ToList();
+        {
+            var tmxSource = DocumentCheck.TmxLanguage(documentPath, DocumentCheck.Wanted(sourceAsked, source));
+            var tmxTarget = DocumentCheck.TmxLanguage(documentPath, DocumentCheck.Wanted(targetAsked, target));
+            read = TmxReader.Read(documentPath, tmxSource, tmxTarget).ToList();
+            regions = Inputs.Regions(tmxSource, tmxTarget, source, target);
+        }
 
         var pairs = read.Where(s => s.Source.Length > 0).ToList();
         var translated = pairs.Where(s => !string.IsNullOrWhiteSpace(s.Target)).ToList();
@@ -197,7 +210,7 @@ public static class AfterCheck
             pairs.Count - translated.Count, covered.Count, ids.Count,
             entries.OrderByDescending(e => e.Segments).ThenBy(e => e.Entry).ToList(),
             findings.OrderBy(f => f.Segment).ThenBy(f => f.Finding.Entry).Select(f => f.Finding).ToList(), readiness,
-            pairs.Select(s => new SegmentPair(s.Location, s.Source, !string.IsNullOrWhiteSpace(s.Target), s.Document)).ToList(), project);
+            pairs.Select(s => new SegmentPair(s.Location, s.Source, !string.IsNullOrWhiteSpace(s.Target), s.Document)).ToList(), project) { Regions = regions };
     }
 
     /// <summary>The outcome in one target text, and the target term found: preferred as it is, preferred inflected, admitted.</summary>
@@ -218,11 +231,11 @@ public static class AfterCheck
         TranslationCheck.Contains(text, term, culture, DocumentCheck.AsItIs(term, culture)) is not null
         || (stemmer is not null && TranslationCheck.Contains(text, term, culture, stemmer) is not null);
 
-    /// <summary>A file's language code against the termbase's: the same culture, or the same language where either has no region.</summary>
-    internal static bool Matches(string code, CultureInfo culture)
-    {
-        if (DocumentCheck.CultureOf(code) is not { } c) return false;
-        if (string.Equals(c.Name, culture.Name, StringComparison.OrdinalIgnoreCase)) return true;
-        return (c.IsNeutralCulture || culture.IsNeutralCulture) && c.TwoLetterISOLanguageName == culture.TwoLetterISOLanguageName;
-    }
+    /// <summary>A file's language code against the termbase's: the same language, whatever the region (en-GB and EN-US).</summary>
+    internal static bool Matches(string code, CultureInfo culture) =>
+        DocumentCheck.CultureOf(code) is { } c && c.TwoLetterISOLanguageName == culture.TwoLetterISOLanguageName;
+
+    /// <summary>A file's language code against a culture: the same culture, region included.</summary>
+    internal static bool SameCulture(string code, CultureInfo culture) =>
+        DocumentCheck.CultureOf(code) is { } c && string.Equals(c.Name, culture.Name, StringComparison.OrdinalIgnoreCase);
 }

@@ -257,6 +257,98 @@ public sealed class ProjectTests : IDisposable
             Assert.Throws<CheckException>(() => DocumentCheck.Run(french, _termbase, null, "fr", cancel: Cancel)).Message);
     }
 
+    /// <summary>A project from a source language to target languages, with a.docx on disk in each target language.</summary>
+    private string RegionProject(string name, string source, params string[] targets)
+    {
+        var folder = Path.Combine(_folder, name);
+        string Language(string t) =>
+            $"""<LanguageFile LanguageCode="{t}"><FileVersions><FileVersion VersionNumber="1" FileName="a.docx.sdlxliff" PhysicalPath="{t}\a.docx.sdlxliff"/></FileVersions></LanguageFile>""";
+        var path = Path.Combine(folder, name + ".sdlproj");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(path, $"""
+            <?xml version="1.0" encoding="utf-8"?>
+            <Project>
+              <LanguageDirections>{string.Concat(targets.Select(t => $"""<LanguageDirection SourceLanguageCode="{source}" TargetLanguageCode="{t}"/>"""))}</LanguageDirections>
+              <ProjectFiles>
+                <ProjectFile Role="Translatable" Name="a.docx"><LanguageFiles>{string.Concat(targets.Select(Language))}</LanguageFiles></ProjectFile>
+              </ProjectFiles>
+            </Project>
+            """);
+        foreach (var t in targets)
+        {
+            Directory.CreateDirectory(Path.Combine(folder, t));
+            TestFiles.Sdlxliff(Path.Combine(folder, t), "a.docx.sdlxliff", source, t,
+                ("The printer is ready.", "Der Printer ist bereit."),
+                ("Connect the power cable.", "Schließen Sie das Netzkabel an."));
+        }
+        return path;
+    }
+
+    [Fact]
+    public void A_region_the_termbase_lacks_matches_by_language()
+    {
+        // en-US to de-AT against a termbase with EN-GB and DE-DE.
+        var project = RegionProject("Region", "en-US", "de-AT");
+        var sdlxliff = Path.Combine(Path.GetDirectoryName(project)!, "de-AT", "a.docx.sdlxliff");
+        const string both = "Regions differ: the document is en-US to de-AT; the termbase has EN-GB and DE-DE.  Terms were matched by language.";
+        const string target = "Regions differ: the document is de-AT; the termbase has DE-DE.  Terms were matched by language.";
+
+        foreach (var input in new[] { project, sdlxliff })
+        {
+            foreach (var (source, to) in new (string?, string?)[] { (null, null), ("en", "de") })
+            {
+                var before = DocumentCheck.Run(input, _termbase, source, to, cancel: Cancel);
+                Assert.Equal(("English (EN-GB)", "German (DE-DE)", both), (before.SourceLanguage, before.TargetLanguage, before.Regions));
+                Assert.Equal(["Drucker"], before.Entries.Single(e => e.Entry == _printer).Preferred);
+
+                var after = AfterCheck.Run(input, _termbase, source, to, Cancel);
+                Assert.Equal(("German (DE-DE)", 2, both), (after.TargetLanguage, after.SegmentsRead, after.Regions));
+                Assert.Equal(TermOutcome.NotUsed, after.Findings.Single(f => f.Entry == _printer).Outcome);
+
+                var only = TargetOnlyCheck.Run(input, _termbase, to, Cancel);
+                Assert.Equal(("German (DE-DE)", target), (only.Language, only.Regions));
+            }
+        }
+
+        Assert.Contains(both, Report.Markdown(AfterCheck.Run(project, _termbase, null, null, Cancel)));
+        Assert.Contains(both, Report.Summary(DocumentCheck.Run(project, _termbase, null, null, cancel: Cancel), null));
+        Assert.Contains(target, Report.Markdown(TargetOnlyCheck.Run(project, _termbase, null, Cancel)));
+        // The same regions: no line.
+        Assert.Null(AfterCheck.Run(_project, _termbase, "en", "de", Cancel).Regions);
+        Assert.DoesNotContain("Regions differ", Report.Markdown(AfterCheck.Run(_project, _termbase, "en", "de", Cancel)));
+    }
+
+    [Fact]
+    public void A_project_with_two_target_regions_the_termbase_lacks_needs_the_locale()
+    {
+        var project = RegionProject("Regions", "en-GB", "de-AT", "de-CH");
+
+        Assert.Contains("Regions.sdlproj has more than one target language that could be de-DE (de-AT, de-CH), and none is de-DE.",
+            Assert.Throws<CheckException>(() => AfterCheck.Run(project, _termbase, "en", "de", Cancel)).Message);
+        var r = AfterCheck.Run(project, _termbase, "en", "de-CH", Cancel);
+        Assert.Equal(("de-CH", "German (DE-DE)"), (r.Project!.Language, r.TargetLanguage));
+        Assert.Contains("the document is en-GB to de-CH; the termbase has EN-GB and DE-DE", r.Regions);
+    }
+
+    [Fact]
+    public void An_exact_locale_is_preferred_and_two_regions_neither_exact_are_refused()
+    {
+        var path = Path.Combine(_folder, "Two.ttb");
+        var def = new TermbaseDefinition { Name = "Two" };
+        def.Languages.Add(new IndexDefinition("English UK", "EN-GB"));
+        def.Languages.Add(new IndexDefinition("English US", "EN-US"));
+        def.Languages.Add(new IndexDefinition("German", "DE-DE"));
+        TtbTermbase.Create(path, def).Dispose();
+
+        var us = TestFiles.Sdlxliff(_folder, "us.sdlxliff", "en-US", "de-DE", ("The printer is ready.", "Der Drucker ist bereit."));
+        var r = DocumentCheck.Run(us, path, null, null, cancel: Cancel);
+        Assert.Equal(("English US (EN-US)", null), (r.SourceLanguage, r.Regions));
+
+        var au = TestFiles.Sdlxliff(_folder, "au.sdlxliff", "en-AU", "de-DE", ("The printer is ready.", "Der Drucker ist bereit."));
+        Assert.Contains("The termbase has no language 'en-AU', or more than one matches it.",
+            Assert.Throws<CheckException>(() => DocumentCheck.Run(au, path, null, null, cancel: Cancel)).Message);
+    }
+
     [Fact]
     public void Other_documents_still_need_the_languages()
     {
