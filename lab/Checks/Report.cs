@@ -201,6 +201,96 @@ public static class Report
         _ => "not used",
     };
 
+    private const string NoSourceNote = "Without the source, terms the translation should have used and didn't can't be counted.";
+
+    /// <inheritdoc cref="Write(DocumentCheckResult, string?, DateTime?)"/>
+    public static string Write(TargetOnlyResult r, string? folder = null, DateTime? now = null) => Save(r.Document, Markdown(r), folder, now);
+
+    /// <summary>The target-only check's headline figures, and the entries with a forbidden term or more than one term.</summary>
+    public static string Summary(TargetOnlyResult r, string? reportPath, int top = 15)
+    {
+        var sb = new StringBuilder();
+        TargetHeading(sb, r, "\n");
+        var review = r.Entries.Where(e => e.ForbiddenSegments > 0 || e.Inconsistent)
+            .OrderByDescending(e => e.ForbiddenSegments).ThenByDescending(e => e.Segments).ThenBy(e => e.Entry).ToList();
+        if (review.Count > 0)
+        {
+            sb.Append(Invariant, $"\nEntries to review (of {review.Count}):\n");
+            foreach (var e in review.Take(top))
+                sb.Append(Invariant, $"- entry {e.Entry}, {e.Segments} segment{(e.Segments == 1 ? "" : "s")}: {string.Join("; ", e.Terms.Select(TargetTermText))}\n");
+        }
+        if (reportPath is not null) sb.Append(Invariant, $"\nThe full report: {reportPath}\n");
+        return sb.ToString();
+    }
+
+    /// <summary>The whole target-only check as Markdown: every entry, the forbidden terms found, the inconsistent entries, readiness.</summary>
+    public static string Markdown(TargetOnlyResult r)
+    {
+        var sb = new StringBuilder();
+        sb.Append(Invariant, $"# Document check: {Path.GetFileName(r.Document)}\n\n");
+        TargetHeading(sb, r, "  \n");
+        sb.Append('\n');
+
+        sb.Append("## Entries used\n\n");
+        if (r.Entries.Count == 0) sb.Append(Invariant, $"None of the termbase's {r.Language} terms is in the document.\n\n");
+        else
+        {
+            sb.Append("| Entry | Segments | Terms found |\n|---|---|---|\n");
+            foreach (var e in r.Entries)
+                sb.Append(Invariant, $"| {e.Entry} | {e.Segments} | {Cell(string.Join("; ", e.Terms.Select(TargetTermText)))} |\n");
+            sb.Append('\n');
+        }
+
+        sb.Append("## Forbidden terms found\n\n");
+        if (r.Forbidden.Count == 0) sb.Append("None.\n\n");
+        else
+        {
+            sb.Append("| Segment | Entry | Term | Text |\n|---|---|---|---|\n");
+            foreach (var f in r.Forbidden) sb.Append(Invariant, $"| {Cell(f.Location)} | {f.Entry} | {Cell(f.Term)} | {Cell(f.Text)} |\n");
+            sb.Append('\n');
+        }
+
+        var inconsistent = r.Entries.Where(e => e.Inconsistent).ToList();
+        if (inconsistent.Count > 0)
+        {
+            sb.Append("## Inconsistent entries\n\n");
+            foreach (var e in inconsistent) sb.Append(Invariant, $"- Entry {e.Entry}: {Cell(string.Join("; ", e.Terms.Select(TargetTermText)))}.\n");
+            sb.Append('\n');
+        }
+
+        if (r.Readiness is { } ready)
+        {
+            sb.Append("## Readiness of the entries used\n\n");
+            if (ready.Findings.Count == 0) sb.Append("No findings.\n");
+            foreach (var f in ready.Findings) sb.Append("- ").Append(Cell(Describe(f))).Append('\n');
+            sb.Append('\n');
+        }
+        return sb.ToString();
+    }
+
+    private static void TargetHeading(StringBuilder sb, TargetOnlyResult r, string end)
+    {
+        sb.Append(Invariant, $"Mode: target only (the translation without its source){end}");
+        sb.Append(Invariant, $"Document: {r.Document}{end}");
+        sb.Append(Invariant, $"Termbase: {r.Termbase}{end}");
+        sb.Append(Invariant, $"Language: {r.Language}{end}");
+        var left = r.Untranslated > 0 ? $"; without a translation (left out): {r.Untranslated}" : "";
+        sb.Append(Invariant, $"Segments read: {r.SegmentsRead}{left}; with at least one termbase term: {r.SegmentsWithTerms} ({r.Coverage * 100:0.0}%).{end}");
+        sb.Append(Invariant, $"Entries used: {r.Entries.Count} of {r.EntriesInTermbase}.{end}");
+        sb.Append(Invariant, $"Terms found, in segments: preferred {r.Count(TermStatus.Preferred)}, admitted {r.Count(TermStatus.Admitted)}, forbidden {r.Count(TermStatus.Forbidden)}.{end}");
+        sb.Append(Invariant, $"Segments with a forbidden term: {r.Forbidden.Select(f => f.Location).Distinct().Count()}.{end}");
+        sb.Append(Invariant, $"Inconsistent entries (found with more than one of their terms): {r.Entries.Count(e => e.Inconsistent)}.{end}");
+        if (r.Readiness is { } ready) sb.Append(Invariant, $"Readiness findings for the entries used: {ready.Findings.Count}.{end}");
+        sb.Append(NoSourceNote).Append(end);
+    }
+
+    private static string TargetTermText(TargetTermHit t)
+    {
+        var name = string.Join(" / ", t.Spellings);
+        var status = t.Status.ToString().ToLowerInvariant();
+        return t.Inflected == 0 ? $"{name} ({status}, {t.Exact})" : $"{name} ({status}, {t.Exact} as it is, {t.Inflected} inflected)";
+    }
+
     private static void Heading(StringBuilder sb, DocumentCheckResult r, bool markdown = false)
     {
         var end = markdown ? "  \n" : "\n";

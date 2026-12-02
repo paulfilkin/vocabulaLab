@@ -15,13 +15,13 @@ public static class DocumentTools
     internal static string? ReportFolder { get; set; }
 
     [McpServerTool(Name = "check_document", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Checks a document against a vocabula .ttb termbase.  Mode 'before' (a document being prepared for translation): which entries' source terms the document uses and in how many segments, as they are or inflected, the share of segments with at least one termbase term, each entry's preferred target term when a target language is given, and the termbase readiness findings for the entries used.  Documents: .docx, .xlsx, .pptx, .txt, HTML, XML, .sdlxliff and .tmx.  Mode 'after' (a translation, .sdlxliff or .tmx only, target language required): for each segment whose source has an entry's source term, whether the target used a preferred term as it is, inflected, an admitted term, or none (not used), the deprecated or superseded terms found, and the entries rendered by more than one target term.  Both return the headline figures and the path of a Markdown report.  Ask the person for the document's and the termbase's full paths when they haven't given them.  'Not used' means the term wasn't found, not that the translation is wrong.")]
+    [Description("Checks a document against a vocabula .ttb termbase.  Mode 'before' (a document being prepared for translation): which entries' source terms the document uses and in how many segments, as they are or inflected, the share of segments with at least one termbase term, each entry's preferred target term when a target language is given, and the termbase readiness findings for the entries used.  Documents: .docx, .xlsx, .pptx, .txt, HTML, XML, .sdlxliff and .tmx.  Mode 'after' (a translation, .sdlxliff or .tmx only, target language required): for each segment whose source has an entry's source term, whether the target used a preferred term as it is, inflected, an admitted term, or none (not used), the deprecated or superseded terms found, and the entries rendered by more than one target term.  Mode 'target_only' (a translation without its source; the document is in the target language, and the source language isn't needed): which of the termbase's terms in that language it uses, by status (preferred, admitted, forbidden), the forbidden terms with their segments, and the entries found with more than one of their terms; it can't say what the translation should have used.  Each returns the headline figures and the path of a Markdown report.  Ask the person for the document's and the termbase's full paths when they haven't given them.  'Not used' means the term wasn't found, not that the translation is wrong.")]
     public static string CheckDocument(
         [Description("Full path of the document.")] string document,
         [Description("Full path of the .ttb termbase.")] string termbase,
-        [Description("The document's source language: the termbase's language name (English), its locale (EN-GB) or a language code (en).")] string sourceLanguage,
-        [Description("The target language, named the same ways: optional for 'before' (gives each entry's preferred target term), required for 'after'.")] string? targetLanguage = null,
-        [Description("'before' (prepared for translation) or 'after' (a translation's segment pairs).  'target_only' isn't built yet.")] string mode = "before",
+        [Description("The source language: the termbase's language name (English), its locale (EN-GB) or a language code (en).  Required for 'before' and 'after'; not used for 'target_only'.")] string? sourceLanguage = null,
+        [Description("The target language, named the same ways: optional for 'before' (gives each entry's preferred target term), required for 'after' and 'target_only' (the translation's language).")] string? targetLanguage = null,
+        [Description("'before' (prepared for translation), 'after' (a translation's segment pairs) or 'target_only' (a translation without its source).")] string mode = "before",
         CancellationToken cancellationToken = default)
     {
         var checkMode = mode.Trim().ToLowerInvariant() switch
@@ -33,6 +33,13 @@ public static class DocumentTools
         };
         try
         {
+            if (checkMode == CheckMode.TargetOnly)
+            {
+                var only = TargetOnlyCheck.Run(document, termbase, targetLanguage, cancellationToken);
+                return Report.Summary(only, Report.Write(only, ReportFolder));
+            }
+            if (string.IsNullOrWhiteSpace(sourceLanguage))
+                throw new CheckException($"The {mode.Trim()} mode needs the source language: its name in the termbase (English), its locale (EN-GB) or a language code (en).");
             if (checkMode == CheckMode.After)
             {
                 var after = AfterCheck.Run(document, termbase, sourceLanguage, targetLanguage, cancellationToken);

@@ -1,0 +1,173 @@
+using System.Globalization;
+using Vocabula.Terminology.Exchange;
+using Vocabula.Terminology.Extraction;
+using Vocabula.Terminology.Model;
+using Vocabula.Terminology.Search.Stemming;
+using Vocabula.Terminology.Storage;
+
+namespace VocabulaLab.Checks;
+
+/// <summary>A target term's status, as vocabula's translation check reads it.</summary>
+public enum TermStatus
+{
+    Preferred,
+    /// <summary>Admitted, or no status.</summary>
+    Admitted,
+    /// <summary>Deprecated or superseded.</summary>
+    Forbidden,
+}
+
+/// <summary>One of an entry's terms found in the translation, with its other spellings, its status and its segments.</summary>
+public sealed record TargetTermHit(string Term, IReadOnlyList<string> Spellings, TermStatus Status, int Segments, int Exact, int Inflected);
+
+/// <summary>An entry whose terms the translation uses: the terms found and the segments any of them is in.</summary>
+public sealed record TargetEntry(int Entry, IReadOnlyList<TargetTermHit> Terms, int Segments)
+{
+    /// <summary>Found with more than one of its terms.</summary>
+    public bool Inconsistent => Terms.Count > 1;
+
+    /// <summary>The segments with one of its forbidden terms.</summary>
+    public int ForbiddenSegments { get; init; }
+}
+
+/// <summary>A forbidden term found: where, the segment's text, the entry and the term.</summary>
+public sealed record ForbiddenFinding(string Location, string Text, int Entry, string Term);
+
+/// <summary>A translation checked against a termbase without its source.</summary>
+public sealed record TargetOnlyResult(
+    string Document,
+    string Termbase,
+    string Language,
+    int SegmentsRead,
+    int Untranslated,
+    int SegmentsWithTerms,
+    int EntriesInTermbase,
+    IReadOnlyList<TargetEntry> Entries,
+    IReadOnlyList<ForbiddenFinding> Forbidden,
+    ReadinessReport? Readiness)
+{
+    /// <summary>The share of segments with at least one of the termbase's terms, 0 to 1.</summary>
+    public double Coverage => SegmentsRead == 0 ? 0 : (double)SegmentsWithTerms / SegmentsRead;
+
+    /// <summary>The segments counted for the terms of a status, summed over the terms found.</summary>
+    public int Count(TermStatus status) => Entries.SelectMany(e => e.Terms).Where(t => t.Status == status).Sum(t => t.Segments);
+}
+
+/// <summary>
+/// Checks a translation without its source: which of the termbase's terms in the document's language it uses, by their
+/// status (preferred, admitted, forbidden), found as before translation (<see cref="DocumentCheck"/>) with that
+/// language's stemmer.  Without the source, a term the translation should have used and didn't can't be counted.
+/// </summary>
+public static class TargetOnlyCheck
+{
+    public static TargetOnlyResult Run(string documentPath, string termbasePath, string? targetLanguage, CancellationToken cancel = default)
+    {
+        DocumentCheck.MustExist(documentPath, termbasePath);
+        if (string.IsNullOrWhiteSpace(targetLanguage))
+            throw new CheckException("The target_only mode needs the translation's language as the target language: its name in the termbase (German), its locale (DE-DE) or a language code (de).");
+
+        using var termbase = TtbTermbase.Open(termbasePath, readOnly: true);
+        var target = DocumentCheck.Language(termbase, targetLanguage);
+        var culture = DocumentCheck.CultureOf(target.Locale) ?? CultureInfo.InvariantCulture;
+        var stemmer = Stemmers.For(culture);
+
+        var (segments, untranslated) = Segments(documentPath, culture, target.Locale);
+        var texts = segments.Select(s => s.Text).ToList();
+        var postings = DocumentCheck.Index(texts, culture, stemmer);
+        var status = termbase.Definition.Fields.FirstOrDefault(f => DataCategories.OfField(f.Name) == DataCategories.AdministrativeStatus)?.Name;
+
+        var entries = new List<TargetEntry>();
+        var forbidden = new List<(int Segment, ForbiddenFinding Finding)>();
+        var covered = new HashSet<int>();
+        var ids = termbase.EntryIds();
+        foreach (var id in ids)
+        {
+            cancel.ThrowIfCancellationRequested();
+            if (termbase.GetEntry(id) is not { } entry) continue;
+            var statuses = Statuses(entry, target.Name, status);
+            if (statuses.Count == 0) continue;
+
+            var hits = new List<TargetTermHit>();
+            var inEntry = new HashSet<int>();
+            var forbiddenIn = new HashSet<int>();
+            foreach (var spellings in DocumentCheck.Spellings(statuses.Select(s => s.Term).ToList(), culture))
+            {
+                var (exact, inflected) = DocumentCheck.Find(spellings[0], texts, postings, culture, stemmer);
+                if (exact.Count + inflected.Count == 0) continue;
+                // Spellings of one term with different statuses: forbidden wins, then preferred.
+                var group = statuses.Where(s => spellings.Contains(s.Term)).Select(s => s.Status).ToList();
+                var termStatus = group.Contains(TermStatus.Forbidden) ? TermStatus.Forbidden
+                    : group.Contains(TermStatus.Preferred) ? TermStatus.Preferred : TermStatus.Admitted;
+                hits.Add(new TargetTermHit(spellings[0], spellings, termStatus, exact.Count + inflected.Count, exact.Count, inflected.Count));
+                inEntry.UnionWith(exact);
+                inEntry.UnionWith(inflected);
+                if (termStatus != TermStatus.Forbidden) continue;
+                foreach (var i in exact.Concat(inflected))
+                {
+                    forbiddenIn.Add(i);
+                    forbidden.Add((i, new ForbiddenFinding(segments[i].Location, segments[i].Text, id, spellings[0])));
+                }
+            }
+            if (hits.Count == 0) continue;
+            covered.UnionWith(inEntry);
+            entries.Add(new TargetEntry(id, hits, inEntry.Count) { ForbiddenSegments = forbiddenIn.Count });
+        }
+
+        var readiness = entries.Count == 0 ? null : termbase.CheckReadiness(entries.Select(e => e.Entry).ToHashSet(), cancel: cancel);
+        return new TargetOnlyResult(documentPath, termbasePath, DocumentCheck.Name(target), segments.Count, untranslated, covered.Count, ids.Count,
+            entries.OrderByDescending(e => e.Segments).ThenBy(e => e.Entry).ToList(),
+            forbidden.OrderBy(f => f.Segment).ThenBy(f => f.Finding.Entry).Select(f => f.Finding).ToList(), readiness);
+    }
+
+    /// <summary>
+    /// An entry's terms in a language with their status, as vocabula's translation check reads them
+    /// (<see cref="TranslationCheck.Item"/>): by the status field's meaning, a term without one admitted; without a
+    /// status field, or with no term's status set, the first term preferred and the rest admitted.
+    /// </summary>
+    internal static List<(string Term, TermStatus Status)> Statuses(Entry entry, string language, string? statusField)
+    {
+        var terms = entry.Language(language)?.Terms.Where(t => t.Text.Trim().Length > 0).ToList() ?? [];
+        string? Meaning(TermGroup t) => statusField is null ? null
+            : t.Fields.FirstOrDefault(f => f.Type == statusField)?.Value.Trim() is { Length: > 0 } v ? DataCategories.ToPicklist(DataCategories.AdministrativeStatus, v) : null;
+        var meanings = terms.Select(Meaning).ToList();
+        var result = new List<(string, TermStatus)>();
+        var anySet = meanings.Any(m => m is not null);
+        for (var i = 0; i < terms.Count; i++)
+        {
+            var text = terms[i].Text.Trim();
+            if (result.Any(r => r.Item1 == text)) continue;
+            var s = !anySet ? (i == 0 ? TermStatus.Preferred : TermStatus.Admitted)
+                : meanings[i] switch
+                {
+                    "preferredTerm-admn-sts" => TermStatus.Preferred,
+                    "deprecatedTerm-admn-sts" or "supersededTerm-admn-sts" => TermStatus.Forbidden,
+                    _ => TermStatus.Admitted,
+                };
+            result.Add((text, s));
+        }
+        return result;
+    }
+
+    /// <summary>The translation's segments with text, and how many SDLXLIFF segments have none.</summary>
+    private static (List<(string Location, string Text)>, int) Segments(string path, CultureInfo culture, string locale)
+    {
+        switch (SourceFiles.KindOf(path))
+        {
+            case SourceKind.Document:
+                return (DocumentReader.Read(path).Where(s => s.Source.Length > 0).Select(s => (s.Location, s.Source)).ToList(), 0);
+            case SourceKind.Tmx:
+                return (TmxReader.Read(path, DocumentCheck.TmxLanguage(path, culture), null).Where(s => s.Source.Length > 0).Select(s => (s.Location, s.Source)).ToList(), 0);
+            case SourceKind.Sdlxliff:
+                var (fileSource, fileTarget) = SdlxliffReader.Languages(path);
+                if (fileTarget is null || !AfterCheck.Matches(fileTarget, culture))
+                    throw new CheckException($"{Path.GetFileName(path)} is {fileSource} to {fileTarget ?? "no target language"}, not into {locale}.  Give the language the file is translated into.");
+                var all = SdlxliffReader.Read(path).Where(s => s.Source.Length > 0).ToList();
+                var translated = all.Where(s => !string.IsNullOrWhiteSpace(s.Target)).Select(s => (s.Location, s.Target!)).ToList();
+                if (translated.Count == 0)
+                    throw new CheckException($"{Path.GetFileName(path)} has no translated text.  The target_only mode checks a translation: give a translated file.");
+                return (translated, all.Count - translated.Count);
+            default:
+                throw new CheckException($"{Path.GetFileName(path)} isn't a document that can be read: .docx, .xlsx, .pptx, .txt, HTML, XML, .sdlxliff or .tmx.");
+        }
+    }
+}

@@ -15,10 +15,11 @@ itself and deterministically; the AI model only calls it and talks about the res
 - Logging only to standard error: standard output carries MCP.
 - `Vocabula.Terminology` by project reference to the vocabula checkout beside this one.
 
-## 3. Document check (`lab/Checks/DocumentCheck.cs`, `AfterCheck.cs`, `Report.cs`; tool `check_document`)
+## 3. Document check (`lab/Checks/DocumentCheck.cs`, `AfterCheck.cs`, `TargetOnlyCheck.cs`, `Report.cs`; tool `check_document`)
 
-Modes: `before` (a document prepared for translation) and `after` (a translated document, its segment pairs) are
-built; `target_only` (the translation alone) is refused as not built yet.
+Modes: `before` (a document prepared for translation), `after` (a translated document, its segment pairs) and
+`target_only` (the translation alone).  The tool's `sourceLanguage` is required for `before` and `after` and not used
+for `target_only`, whose document is in `targetLanguage`.
 
 **Before translation.**
 
@@ -67,12 +68,29 @@ built; `target_only` (the translation alone) is refused as not built yet.
   target, entry, source term, expected, outcome, found, forbidden) for the review workbook to come, and readiness on
   the entries used.
 
+**Target only** (`TargetOnlyCheck`).
+
+- **Inputs**: what `before` reads, in the target language (required): a document's text, an SDLXLIFF's targets (a file
+  translated into another language is refused; segments without a target are counted and left out; a file with none is
+  refused), a TMX's text in that language.
+- **Statuses**: each entry's terms in that language, as vocabula's translation check reads them (`Statuses`): the
+  status field's preferred; deprecated or superseded as forbidden; anything else admitted, a term without a status
+  included.  Without a status field, or with no term's status set, the first term is preferred and the rest admitted.
+  Entries without a source term count too.  Spellings with different statuses take forbidden, then preferred.
+- **Matching**: as before, in the target language (index, spellings, words as they are, its stemmer).
+- **Result**: segments read (and left out), segments with a term, entries used with each term found (status, segments
+  as it is and inflected), the forbidden findings (location, text, entry, term), entries found with more than one of
+  their terms (inconsistent), and readiness on the entries used.  Without the source, a term the translation should
+  have used and didn't can't be counted; the summary and report say so.
+
 **Report** (`Report`): `Summary` (the tool's answer: the headline figures, the 15 most used entries, the report's path),
 `Markdown` (every entry in a table, the readiness findings in sentences: `Describe`), `Write` (to
 `%LOCALAPPDATA%\vocabulaLab\reports\<document>_<yyyyMMdd-HHmmss>.md`, UTF-8 without a byte order mark).  After
 translation the summary gives the outcome counts and the 15 entries with the most to review (not used, admitted,
 forbidden, inconsistent); the Markdown has every entry's counts and renderings, the findings to review (Not used,
-Admitted, or a forbidden term; Used and Inflected are counted only), the inconsistent entries and readiness.
+Admitted, or a forbidden term; Used and Inflected are counted only), the inconsistent entries and readiness.  Target
+only, the summary gives the counts by status and the entries with a forbidden term or more than one term; the Markdown
+has every entry's terms by status, the forbidden terms with their segments, the inconsistent entries and readiness.
 
 **Errors**: `CheckException` (no file, not a `.ttb`, unknown language, a file kind not read, a mode not built, no
 target language or text after translation, a file in other languages) and
@@ -86,11 +104,14 @@ them; languages by name, locale and code, and an unknown one; refusals; TMX; the
 its errors.  (`AfterCheckTests`, on a termbase with a status field and SDLXLIFF and TMX files made there): each
 outcome, inflected forms and a compound split in two words, a forbidden term beside the outcome, an inconsistent
 entry, an entry that can't be checked, untranslated segments, TMX, the refusals, the report and the tool's summary.
-Both classes share one collection: `DocumentTools.ReportFolder` is static.
+(`TargetOnlyCheckTests`): each status and inflected forms, a term without a status, an entry without a source term, a
+termbase without a status field, forbidden terms and mixed terms, SDLXLIFF targets and TMX, the refusals, the report,
+and the tool without a source language.  The classes share one collection, as `DocumentTools.ReportFolder` is static,
+and `TestFiles` makes their SDLXLIFF files.
 
 ## 4. Not built yet
 
-- `target_only` mode, and an Excel report with category and severity columns for review.
+- An Excel report with category and severity columns for review.
 - Terms the document has that the termbase lacks (vocabula's extraction candidates).
 - `compare_translations` and `summarise_review`.
 - Studio projects, Trados Cloud and `.sdltb`.
