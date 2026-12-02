@@ -84,7 +84,7 @@ public static class Report
     }
 
     /// <summary>The after check's headline figures, and the entries with the most findings to review.</summary>
-    public static string Summary(AfterCheckResult r, string? reportPath, int top = 15)
+    public static string Summary(AfterCheckResult r, string? reportPath, int top = 15, string? workbookPath = null)
     {
         var sb = new StringBuilder();
         AfterHeading(sb, r);
@@ -96,6 +96,8 @@ public static class Report
             foreach (var e in review.Take(top)) sb.Append("- ").Append(AfterEntryLine(e)).Append('\n');
         }
         if (reportPath is not null) sb.Append(Invariant, $"\nThe full report: {reportPath}\n");
+        if (workbookPath is not null)
+            sb.Append(Invariant, $"The review workbook ({r.Findings.Count(ReviewWorkbook.ToReview)} findings; a person fills in the MQM category and severity in Excel, then summarise_review scores it): {workbookPath}\n");
         return sb.ToString();
     }
 
@@ -126,7 +128,7 @@ public static class Report
         }
 
         sb.Append("## Findings to review\n\n");
-        var findings = r.Findings.Where(f => f.Outcome is TermOutcome.NotUsed or TermOutcome.Admitted || f.Forbidden.Count > 0).ToList();
+        var findings = r.Findings.Where(ReviewWorkbook.ToReview).ToList();
         if (findings.Count == 0) sb.Append("None: every entry found was translated by a preferred term, with no forbidden term.\n\n");
         else
         {
@@ -423,6 +425,87 @@ public static class Report
         var text = s.Outcome is not { } o ? "untranslated" : s.Found is null ? OutcomeText(o) : $"{OutcomeText(o)}: {s.Found}";
         return s.Forbidden.Count == 0 ? text : $"{text}; forbidden: {string.Join(", ", s.Forbidden)}";
     }
+
+    private const string ScoreNote = "The score covers the terminology findings the after check listed for review, classified by a person; it isn't a score of the whole translation.";
+
+    /// <summary>Saves a review summary's Markdown report, named review_ and the workbook's name and the time; returns its path.</summary>
+    public static string Write(ReviewResult r, string? folder = null, DateTime? now = null) =>
+        Save("review_" + Path.GetFileName(r.Workbook), Markdown(r), folder, now);
+
+    /// <summary>The review's score, counts by severity and the rows still to classify.</summary>
+    public static string Summary(ReviewResult r, string? reportPath, int top = 15)
+    {
+        var sb = new StringBuilder();
+        ReviewHeading(sb, r, "\n");
+        if (r.Counts.Count > 0)
+        {
+            sb.Append("\nBy category and severity:\n");
+            foreach (var c in r.Counts) sb.Append("- ").Append(CountLine(c)).Append('\n');
+        }
+        if (r.Unclassified.Count > 0)
+        {
+            sb.Append(Invariant, $"\nStill to classify (of {r.Unclassified.Count}): {string.Join(", ", r.Unclassified.Take(top))}{(r.Unclassified.Count > top ? ", ..." : "")}\n");
+        }
+        sb.Append('\n').Append(ScoreNote).Append('\n');
+        if (reportPath is not null) sb.Append(Invariant, $"\nThe full report: {reportPath}\n");
+        return sb.ToString();
+    }
+
+    /// <summary>The whole review as Markdown: the score, the counts, the weights and the rows still to classify.</summary>
+    public static string Markdown(ReviewResult r)
+    {
+        var sb = new StringBuilder();
+        sb.Append(Invariant, $"# Terminology review: {Cell(Path.GetFileName(r.Workbook))}\n\n");
+        ReviewHeading(sb, r, "  \n");
+        sb.Append('\n').Append(ScoreNote).Append("\n\n");
+
+        sb.Append("## By category and severity\n\n");
+        if (r.Counts.Count == 0) sb.Append("No finding is classified yet.\n\n");
+        else
+        {
+            sb.Append("| Category | Severity | Findings | Penalty |\n|---|---|---|---|\n");
+            foreach (var c in r.Counts) sb.Append(Invariant, $"| {Cell(c.Category)} | {Cell(c.Severity)} | {c.Findings} | {c.Penalty:0.##} |\n");
+            sb.Append('\n');
+        }
+
+        sb.Append("## Severity weights\n\n| Severity | Weight |\n|---|---|\n");
+        foreach (var (name, weight) in r.Severities) sb.Append(Invariant, $"| {Cell(name)} | {weight:0.##} |\n");
+        sb.Append('\n');
+
+        if (r.Unclassified.Count > 0)
+        {
+            sb.Append("## Still to classify\n\n");
+            foreach (var u in r.Unclassified) sb.Append("- ").Append(Cell(u)).Append('\n');
+            sb.Append('\n');
+        }
+        return sb.ToString();
+    }
+
+    private static void ReviewHeading(StringBuilder sb, ReviewResult r, string end)
+    {
+        sb.Append(Invariant, $"Review workbook: {r.Workbook}{end}");
+        sb.Append(Invariant, $"Document: {r.Document}{end}");
+        sb.Append(Invariant, $"Termbase: {r.Termbase}{end}");
+        sb.Append(Invariant, $"Source language: {r.SourceLanguage}; target language: {r.TargetLanguage}{end}");
+        sb.Append(Invariant, $"Evaluation word count (source words of the translated segments): {r.Words}{end}");
+        sb.Append(Invariant, $"Findings: {r.Findings}; classified: {r.Classified}; still to classify: {r.Unclassified.Count}.{end}");
+        var severities = string.Join(", ", r.Severities.Where(s => s.Weight > 0).Select(s => $"{s.Name.ToLowerInvariant()} {r.Count(s.Name)}"));
+        sb.Append(Invariant, $"Errors by severity: {severities}.{end}");
+        sb.Append(Invariant, $"Penalty total: {r.Penalty:0.##}");
+        if (r.PerThousand is { } per) sb.Append(Invariant, $"; per 1,000 words: {per:0.##}");
+        sb.Append('.').Append(end);
+        if (r.Score is { } score)
+        {
+            sb.Append(Invariant, $"Quality score (MQM raw, 100 × (1 − penalty / words)): {score:0.##}");
+            if (r.PassThreshold is { } t) sb.Append(Invariant, $"; threshold {t:0.##}: {(r.Passed == true ? "pass" : "fail")}");
+            sb.Append('.').Append(end);
+        }
+        else sb.Append("No quality score: the evaluation word count is 0.").Append(end);
+        if (r.Unclassified.Count > 0) sb.Append("The score leaves out the findings still to classify.").Append(end);
+    }
+
+    private static string CountLine(ReviewCount c) =>
+        $"{c.Category}{(c.Severity.Length > 0 ? $", {c.Severity.ToLowerInvariant()}" : "")}: {c.Findings} (penalty {c.Penalty.ToString("0.##", Invariant)})";
 
     private static void Heading(StringBuilder sb, DocumentCheckResult r, bool markdown = false)
     {
