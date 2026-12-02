@@ -1,0 +1,272 @@
+# vocabulaLab help
+
+vocabulaLab checks documents and translations against a vocabula termbase (`.ttb`).  You ask vocabula's Assistant in
+your own words; the Assistant calls the Lab, and the Lab reads the files, counts what it finds and writes a report.
+
+This guide explains how it works, what each check does, what to ask, and how to read what comes back.  To install the
+Lab and connect it to vocabula, see `Installing vocabulaLab.md`.
+
+## 1. How it works
+
+vocabulaLab is an MCP server: a small program that vocabula's Assistant starts and whose tools it can call.  Three
+parts take part in every check:
+
+| Part | What it does |
+|---|---|
+| You | Ask for a check in your own words, naming the document and the termbase. |
+| The Assistant (the AI model) | Works out which tool to call and with what, calls it, and tells you what came back. |
+| vocabulaLab | Reads the termbase and the document, measures, and returns figures and the path of a full report. |
+
+The Lab measures; the model doesn't judge.  Every figure comes from the same rules each time: the same document and
+termbase always give the same result.  The model only chooses the tool, passes your paths and languages, and puts the
+answer into words.  When the model's summary and the report differ, the report is right.
+
+The Lab only reads.  It opens termbases read-only, changes no document, project or termbase, and writes its reports to
+a folder of its own.
+
+### The tools
+
+| Tool | Use it for |
+|---|---|
+| `check_document`, mode **before** | A document being prepared for translation: which termbase terms it uses, how often, and which frequent terms the termbase lacks. |
+| `check_document`, mode **after** | A translation: whether each segment used the termbase's preferred target term.  Also writes an Excel review workbook. |
+| `check_document`, mode **target only** | A translation without its source: which of the termbase's terms it uses, by status. |
+| `compare_translations` | Two translations of the same source, side by side: for example with and without the termbase, or human and machine. |
+| `list_studio_projects` | The Trados Studio projects on this computer, so you can pick one instead of typing a path. |
+| `summarise_review` | A review workbook a person has filled in: the counts, the penalties and the MQM quality score. |
+
+You don't need to name the tools.  Say what you want checked, and the Assistant picks the tool.
+
+## 2. Asking for a check
+
+A check needs three things:
+
+1. **The document**: its full path.  It can be a `.docx`, `.xlsx`, `.pptx`, `.txt`, HTML or XML file, an `.sdlxliff`
+   or `.tmx` file, or a Trados Studio project (`.sdlproj`), project package (`.sdlppx`) or return package (`.sdlrpx`).
+2. **The termbase**: the full path of a vocabula `.ttb` file.  Save an `.sdltb` as `.ttb` in vocabula first.
+3. **The languages**: the source language and, for most checks, the target language.
+
+Name a language the way the termbase does (English), by its locale (EN-GB) or by a language code (en).  A Studio
+project, package or `.sdlxliff` file names its own languages, so you can leave them out for those.  The target is
+taken from the file only when it has one target language.
+
+When you leave out a path, the Assistant asks for it.  When you want a Studio project and don't have the path, ask the
+Assistant to list your projects.
+
+Examples of requests:
+
+> Check C:\\Work\\Manual.docx against C:\\Work\\Termbases\\Products.ttb before translation, English to German.
+
+> Which of my Studio projects were created this month?  Check the newest one against Products.ttb after translation.
+
+> Does the French translation in C:\\Work\\Manual.docx.sdlxliff use the termbase's preferred terms?
+
+The examples in this guide use a made-up printer guide of six sentences, a small termbase (`Office.ttb`) with English,
+German and French entries, and a Studio project translated from it.
+
+## 3. Before translation
+
+Use it on a document before it goes for translation, to see how much of the termbase it uses and what the termbase
+lacks.
+
+> Check C:\\Examples\\vocabulaLab\\printer-guide.txt against the termbase C:\\Examples\\vocabulaLab\\Office.ttb before
+> translation, English to German.
+
+![The Assistant runs the before check on the printer guide](images/before.jpg)
+
+What comes back:
+
+- **Segments read** and the share with at least one termbase term (coverage).
+- **Entries used**: each entry whose source term is in the document, in how many segments, found as it is or inflected
+  ("printers" for "printer").  With a target language, each entry's preferred target term.
+- **Entries without a preferred target term**: entries a translator will find no answer in.
+- **Readiness findings** for the entries used: what the termbase is missing for them, such as definitions, or several
+  target terms with no status saying which to use.
+- **Terms not in the termbase**: word sequences that recur in the document and that no source term covers, most
+  frequent first.  These are found by frequency, not judged: some will be ordinary words ("paper", "closed").  Treat
+  them as a list to consider, not a list to add.  Ask for more or fewer ("list 50 candidates", or none).
+
+## 4. After translation
+
+Use it on a translation, as `.sdlxliff` or `.tmx` or a Studio project, to see whether the translator used the
+termbase.
+
+> Now check the translation in the Studio project C:\\Examples\\vocabulaLab\\Printer guide\\Printer guide.sdlproj
+> against the same termbase.
+
+![The Assistant runs the after check on the Studio project](images/after.jpg)
+
+For each segment whose source has an entry's source term, the target gets one outcome:
+
+| Outcome | Meaning |
+|---|---|
+| **Used** | A preferred target term is there as it is. |
+| **Inflected** | A preferred target term is there only in another form (Druckers for Drucker). |
+| **Admitted** | An admitted target term is there, and no preferred one. |
+| **Not used** | None of the entry's preferred or admitted terms is there. |
+
+Alongside the outcome, the check records any **deprecated or superseded** term found in the target, and lists
+**inconsistent entries**: those translated by more than one target term across the document.  Entries with no target
+term marked preferred can't be checked, and are listed with the reason.
+
+Segments without a translation are counted and left out.
+
+**Not used doesn't mean wrong.**  In the example, "ink cartridge" was translated as "Patrone" rather than
+"Tintenpatrone", and "paper tray" as "Papierkassette" rather than "Papierfach".  The check reports that the preferred
+term wasn't found; whether that is an error is for a person to decide.  The review workbook is for that.
+
+### The review workbook
+
+The after check also writes an Excel workbook beside the report, with one row for each finding to review: Not used,
+Admitted, or a forbidden term.  Used and Inflected are counted, not listed.
+
+![The review workbook's findings](images/workbook-review.jpg)
+
+A reviewer sets each row's **MQM category** and **severity** from the lists in columns K and L, and can add a note.
+
+![Choosing an MQM category](images/workbook-category.jpg)
+
+The categories are three kinds of terminology error, **Not an error** (the translation is fine as it is) and **Other
+(not terminology)**.  The severities are Neutral, Minor, Major and Critical.  The **Settings** sheet holds the
+document, the termbase, the languages, the evaluation word count, and each severity's weight, which you can change.
+
+![The workbook's Settings sheet](images/workbook-settings.jpg)
+
+Save the workbook and close it in Excel before asking for the summary.
+
+## 5. Summarising a review
+
+> A reviewer has filled in C:\\Examples\\vocabulaLab\\Printer guide review.xlsx.  Summarise that review and give me
+> the MQM score with a pass threshold of 95.
+
+![The Assistant summarises the filled-in review](images/summarise-review.jpg)
+
+What comes back:
+
+- the findings classified and those still to classify, with their rows;
+- the counts by category and severity;
+- the **penalty total**: each finding's severity weight added up (by default Neutral 0, Minor 1, Major 5,
+  Critical 25; Not an error scores nothing);
+- the **penalty per 1,000 words**;
+- the **MQM quality score**: 100 × (1 − penalty ÷ evaluation word count), where the word count is the source words of
+  the translated segments;
+- with a threshold, **pass** or **fail**.
+
+In the example, one Major (5) and one Minor (1) give a penalty of 6 in 64 words: 93.75 per 1,000 words and a score of
+90.63, which fails a threshold of 95.
+
+## 6. Target only
+
+Use it when you have a translation but not its source, to see which of the termbase's terms it uses and whether any
+are forbidden.
+
+> Check C:\\Examples\\vocabulaLab\\Printer guide\\de-DE\\printer-guide.txt.sdlxliff on its own, target only: which of
+> the termbase's German terms does it use?
+
+![The Assistant runs the target-only check](images/target-only.jpg)
+
+What comes back: the entries whose terms the translation uses, each term by status (preferred, admitted, forbidden),
+the forbidden terms with their segments, and the entries found with more than one of their terms.  Without the
+source, the check can't say which term the translation should have used where it used none.
+
+## 7. Comparing two translations
+
+Use it to compare two translations of the same source: with and without the termbase, a human and a machine
+translation, or two vendors.
+
+> Compare C:\\Work\\Manual_human.sdlxliff and C:\\Work\\Manual_mt.sdlxliff against Products.ttb, English to German.
+> Call them "human" and "machine".
+
+The Lab runs the after check on both, pairs the segments by their source text, and sets the two outcomes side by side
+for each segment and entry, with the totals for each translation.  Segments only one file has are listed, not
+compared.  The files can be `.sdlxliff` or `.tmx`, in any mix; Studio projects aren't compared yet.
+
+## 8. Studio projects
+
+Every mode of `check_document` takes a Studio project or package instead of a single file.  The Lab reads the
+project's files in the target language without Studio and without unpacking the package, checks them together, and
+gives totals for the project and figures for each file.  Files the project lists that aren't on this computer are
+named and left out.  A Trados Cloud project keeps its files online: open it in Studio first.
+
+> List my Studio projects.
+
+The Assistant shows the projects from each installed Studio version's projects list, newest first, and you choose one.
+To search a folder instead:
+
+> List the Studio projects under D:\\Projects\\2026.
+
+## 9. Reports
+
+Every check writes a Markdown report, and the after check a review workbook too, to:
+
+`%LOCALAPPDATA%\vocabulaLab\reports\`
+
+Each is named after the document and the time.  Paste the folder's path into File Explorer's address bar to open it.
+A Markdown file opens in any text editor, and reads better in one that shows Markdown, such as Visual Studio Code.
+
+The report has everything the Assistant's answer summarises, in full.  The start of the after report from the example:
+
+```
+Mode: after translation
+Document: C:\Examples\vocabulaLab\Printer guide\Printer guide.sdlproj
+Studio project: Printer guide (en-GB to de-DE); de-DE files read: 1.
+Termbase: C:\Examples\vocabulaLab\Office.ttb
+Source language: English (EN-GB)
+Target language: German (DE-DE)
+Segments read: 6; translated: 6; untranslated (left out): 0.
+Translated segments with at least one termbase term: 6 (100.0%).
+Entries used: 3 of 4; can't be checked (no preferred German (DE-DE) term): 0.
+Entries in segments: used 4, inflected 1, admitted 0, not used 2.
+```
+
+It goes on with a table per file, every entry used with its outcome counts and the target terms it was rendered by,
+the findings to review with their source and target text, the inconsistent entries, and the readiness findings.
+
+## 10. Reading the results
+
+- **Matching is by words.**  Case, accents, widths and dashes are folded as vocabula's search folds them.  A term
+  counts when its words are in the segment in order, whatever separates them (a space or a hyphen), or in another
+  form by the language's stemmer.  "Netz-Kabel" isn't "Netzkabel": one is two words, the other one.
+- **A segment counts once per entry**, however often the term is in it.
+- **Not used is not an error.**  It means the term wasn't found.  A synonym, a pronoun or a rephrasing all give Not
+  used.  A person decides, in the review workbook.
+- **Inflected** is counted apart from Used, as it may or may not be acceptable in your style guide.
+- **Statuses come from the termbase.**  The Lab reads each term's status field as vocabula's translation check does.
+  Without a status field, the first target term is preferred and the others admitted.
+- **Candidates aren't judged.**  The terms-not-in-the-termbase list is found by frequency.
+- **Readiness findings** are about the termbase, not the document: they say what the entries used are missing.
+
+## 11. Languages and regions
+
+- A language can be given as the termbase names it (English), as a locale (EN-GB) or as a code (en).  A code works
+  when only one of the termbase's languages has it.
+- A Studio project, package or `.sdlxliff` gives its own languages when you leave them out.  A project with more than
+  one target language needs the target given, except before translation, where the target is optional.
+- A file's languages match the termbase's by language, whatever the region: an en-GB document is checked against a
+  termbase whose English is EN-US.  When the regions differ, the answer and the report say so in a line, for example
+  "Regions differ: the document is en-GB to de-DE; the termbase has EN-US and DE-DE."
+- When the termbase has the file's own locale, that one is used.  When it has two of the language and neither is the
+  file's (an en-AU file against EN-GB and EN-US), the check stops and names the termbase's languages: give the one to
+  use.
+
+## 12. When something goes wrong
+
+The Lab stops with a sentence saying what to do.  The Assistant passes it on.
+
+| What you see | What to do |
+|---|---|
+| There is no document (or termbase) at … | Check the path.  Give the full path, with the drive. |
+| Only .ttb termbases can be checked | Open the `.sdltb` in vocabula and save it as `.ttb`. |
+| The termbase has no language '…', or more than one matches it | Give the language as the termbase names it, or its locale.  The message lists the termbase's languages. |
+| … needs the source (or target) language | Give it.  A `.txt`, Office file or TMX doesn't name its languages. |
+| … has more than one target language | Say which target language to check. |
+| The after mode reads translated segment pairs | Give an `.sdlxliff`, `.tmx` or Studio project, not a Word or text file. |
+| … has no target text | The file isn't translated yet.  Use the before check, or give the translated file. |
+| None of the project's files is on this computer | A Trados Cloud project: open it in Studio so its files are downloaded. |
+| The Assistant gives up waiting | A large document can take longer than the Assistant waits.  Raise "Wait for answers" in the server's settings in vocabula. |
+| The server doesn't start, or shows no tools | See `Installing vocabulaLab.md`: the .NET 10 runtime, the exe's path, and Unblock. |
+
+To report a problem, raise an issue in the repository and describe your files rather than attaching them.  Never
+attach customer termbases or documents.
+
+© multifarious

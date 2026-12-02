@@ -60,6 +60,9 @@ Termbases must be vocabula `.ttb` files.  Save an `.sdltb` as `.ttb` in vocabula
 A large document can take longer than the Assistant waits.  If it gives up, raise "Wait for answers" in the server's
 settings.
 
+`vocabulaLab Help.pdf`, in the zip beside the exe, explains each check, what to ask and how to read the results, with
+examples.
+
 ## 5. Where the results go
 
 Reports (Markdown) and review workbooks (Excel) go to `%LOCALAPPDATA%\vocabulaLab\reports\`, named after the document
