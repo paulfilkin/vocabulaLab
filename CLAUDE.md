@@ -41,6 +41,14 @@ dotnet test --project tests\VocabulaLab.Tests
 The build is clean: 0 warnings, 0 errors.  The server is `lab\bin\Debug\net10.0-windows\VocabulaLab.exe`; in vocabula,
 Settings › Assistant › MCP servers › Add, stdio, with that path as the command and no arguments.
 
+## Releases
+
+Not multifariousRelease: the Lab is private and never goes to the website.  A release is a version tag (`v0.1.0`) on
+`main`, pushed by name (`git push origin v0.1.0`) only when Paul asks.  `.github/workflows/release.yml` builds it
+against vocabula's `main`, publishes a framework-dependent single-file exe with the tag's version, and attaches the zip
+to a GitHub release, visible only to people with access.  Testers install from there: `Docs\Installing vocabulaLab.md`.
+The server reports the version in `lab/Program.cs` to clients, set by hand.
+
 ## Working rules for this project
 
 - Packages: `ModelContextProtocol` and `Microsoft.Extensions.Hosting`; for the tests `xunit.v3`,
