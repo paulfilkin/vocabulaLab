@@ -7,8 +7,10 @@ using Microsoft.Extensions.Logging;
 var builder = Host.CreateApplicationBuilder(args);
 builder.Logging.ClearProviders();
 builder.Logging.AddConsole(o => o.LogToStandardErrorThreshold = LogLevel.Trace);
+// The build's own version: release.yml sets it from the tag (v0.2.0 gives 0.2.0); a local build has the project's.
+var version = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
 builder.Services
-    .AddMcpServer(o => o.ServerInfo = new() { Name = "vocabulaLab", Version = "0.1.0" })
+    .AddMcpServer(o => o.ServerInfo = new() { Name = "vocabulaLab", Version = version })
     .WithStdioServerTransport()
     .WithToolsFromAssembly();
 await builder.Build().RunAsync();
