@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- vocabulaLab: a private MCP server (stdio) for terminology research on vocabula's termbases.  It reads .ttb
+       termbases and documents through vocabula's own library, and vocabula's Assistant (or any MCP client) calls its
+       tools. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>VocabulaLab</RootNamespace>
+    <AssemblyName>VocabulaLab</AssemblyName>
+    <PlatformTarget>x64</PlatformTarget>
+    <Product>vocabulaLab</Product>
+    <Company>multifarious</Company>
+    <Copyright>© multifarious</Copyright>
+    <Version>0.1.0</Version>
+    <!-- The library's .sdltb helper is built through its reference, not by a solution. -->
+    <OnlyReferenceAndBuildProjectsEnabledInSolutionConfiguration>false</OnlyReferenceAndBuildProjectsEnabledInSolutionConfiguration>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The official MCP C# SDK, and the host its stdio server runs in (agreed 2 December 2026). -->
+    <PackageReference Include="ModelContextProtocol" Version="2.4.0" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.15" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- vocabula's terminology library from the vocabula checkout beside this one: the termbase model and storage,
+         the document readers, the stemmers and the term matching. -->
+    <ProjectReference Include="..\..\Vocabula\terminology\Vocabula.Terminology.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="VocabulaLab.Tests" />
+  </ItemGroup>
+
+</Project>

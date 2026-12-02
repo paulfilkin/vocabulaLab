@@ -1,0 +1,60 @@
+# vocabulaLab - project instructions
+
+vocabulaLab is a private MCP server (stdio) for terminology research on vocabula's termbases.  vocabula's Assistant,
+or any MCP client, calls its tools; it reads `.ttb` termbases and documents through vocabula's own library and writes
+reports.  It is private: nothing about it goes into vocabula's public repository, issues or pull requests.
+
+Read `Docs/Design/TDD_vocabulaLab.md` before changing anything structural.  The research is in `Docs/Research/` (local
+only).  A `CLAUDE.local.md` beside this file, where there is one, adds instructions for this computer.
+
+## Constraints
+
+- No dependency on Trados Studio or MultiTerm, as for vocabula.
+- Read-only on termbases: `TtbTermbase.Open(path, readOnly: true)`.  Reports go to their own folder.
+- Standard output is MCP only.  Every log line goes to standard error (`Program.cs`); never write to the console.
+- Library code that belongs in vocabula goes there through vocabula's own issue and pull request, worded by
+  vocabula's behaviour alone.
+
+## Repository layout
+
+```
+/
+├─ vocabulaLab.sln
+├─ global.json              selects the Microsoft Testing Platform for dotnet test
+├─ lab/                     VocabulaLab.exe (.NET 10, x64): the MCP server
+│  ├─ Program.cs            the host, the stdio transport, logging to standard error
+│  ├─ Checks/               DocumentCheck (the check, no MCP), Report (summary, Markdown, readiness in words)
+│  └─ Tools/                DocumentTools: check_document
+├─ tests/VocabulaLab.Tests/ xUnit v3 tests on termbases and documents the tests make
+└─ Docs/Design/             TDD_vocabulaLab.md
+```
+
+It references `..\Vocabula\terminology\Vocabula.Terminology.csproj`: the vocabula checkout must sit beside this one.
+
+## Build
+
+```
+dotnet build vocabulaLab.sln -c Debug -v minimal --nologo
+dotnet test --project tests\VocabulaLab.Tests
+```
+
+The build is clean: 0 warnings, 0 errors.  The server is `lab\bin\Debug\net10.0-windows\VocabulaLab.exe`; in vocabula,
+Settings › MCP servers › Add, stdio, with that path as the command and no arguments.
+
+## Working rules for this project
+
+- Packages: `ModelContextProtocol` and `Microsoft.Extensions.Hosting`; for the tests `xunit.v3`,
+  `xunit.runner.visualstudio` and `Microsoft.NET.Test.Sdk`.  Ask before adding any other.
+- Tool names are snake_case; descriptions and results are English, for the model.  Parameters are camelCase (the SDK
+  takes them from the C# names).
+- Errors a person or model can act on are `CheckException` in the checks and `McpException` in the tools, with a
+  sentence saying what to do.
+- Test data is made by the tests.  No customer termbases or documents in the repository.
+
+## Things that will catch you out
+
+- **vocabula running.**  The library is built from the vocabula checkout; a vocabula build or a running VocabulaLab.exe
+  (started by vocabula's Assistant) locks files.  Stop the server in vocabula (switch it off in Settings › MCP servers)
+  before building.
+- **The .sdltb helper.**  The library's reference builds vocabula's `jet` project.  On 2 December 2026 the first build
+  failed once on a locked `jet\obj\Debug\net48\win-x86\Vocabula.Jet.exe` with nothing running; building again worked.
