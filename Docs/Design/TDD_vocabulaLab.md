@@ -33,7 +33,10 @@ and `target_only` (the translation alone) are refused as not built yet.
   counting), whole words (anywhere in scripts without spaces), and with the source language's Snowball stemmer for
   inflected forms.  Each segment is folded and its words stemmed once, into an index from word (stem) to segments; a
   term is tried only in segments holding all its words (every segment for an unspaced script).  A segment counts once
-  per term: exact when the term is there as it is, otherwise inflected.
+  per term: as it is when it has the term's words in order, whatever separates them (a space or a hyphen: `Contains`
+  with a stemmer that leaves words as they are), otherwise inflected.  An unspaced script is searched as it is.
+- **Spellings**: an entry's source terms with the same words after folding (MistJet and Mistjet, photo printer and
+  photo-printer) are one term, searched once and reported with all its spellings (`TermHit.Spellings`).
 - **Per entry** used: each source term found with its segments (exact, inflected), the segments any of its terms is in,
   and with a target language its preferred terms as the translation check takes them (`TranslationCheck.Item`: by the
   status field's meaning; without a status field the first target term), or a note: no target term, or none marked
@@ -51,7 +54,8 @@ the library's `SourceException` and `TermbaseException` become `McpException` wi
 as the tool's error.
 
 **Tests** (`DocumentCheckTests`): entries found as they are and inflected, synonyms in one entry, segment and entry
-counts and order; preferred targets and the no-target note; readiness on the entries used only, and none without
+counts and order; spellings that differ in case or separator as one term; the region finding with the language's own
+code; preferred targets and the no-target note; readiness on the entries used only, and none without
 them; languages by name, locale and code, and an unknown one; refusals; TMX; the report file; the tool's summary and
 its errors.
 

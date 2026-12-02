@@ -97,8 +97,11 @@ public static class Report
         return e.Preferred.Count > 0 ? $"{line} → {string.Join("; ", e.Preferred)}" : line;
     }
 
-    private static string TermText(TermHit t) =>
-        t.Inflected == 0 ? $"{t.Term} ({t.Exact})" : $"{t.Term} ({t.Exact} as it is, {t.Inflected} inflected)";
+    private static string TermText(TermHit t)
+    {
+        var name = string.Join(" / ", t.Spellings);
+        return t.Inflected == 0 ? $"{name} ({t.Exact})" : $"{name} ({t.Exact} as it is, {t.Inflected} inflected)";
+    }
 
     private static string Cell(string text) => text.Replace("|", "\\|", StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal);
 
@@ -111,7 +114,7 @@ public static class Report
         var values = f.Values.Length == 0 ? "" : string.Join(", ", f.Values);
         var what = f.Kind switch
         {
-            ReadinessKind.LanguageNoRegion => $"Language {f.Language} has no region (EN, not EN-GB).",
+            ReadinessKind.LanguageNoRegion => $"Language {f.Language} has the code {values}, without a country or region.",
             ReadinessKind.NoStatusField => "The termbase has no status field, so nothing marks preferred, admitted or forbidden terms.",
             ReadinessKind.NoDefinitionField => "The termbase has no definition field.",
             ReadinessKind.NoStatus => $"Term {term}{language}has no status.",
