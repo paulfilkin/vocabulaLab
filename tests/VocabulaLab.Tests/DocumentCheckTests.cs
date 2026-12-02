@@ -189,6 +189,60 @@ public sealed class DocumentCheckTests : IDisposable
         Assert.Throws<McpException>(() => DocumentTools.CheckDocument(Office(), _termbase, "en", mode: "sideways", cancellationToken: cancel));
     }
 
+    /// <summary>A termbase with spellings that differ in case or separator, and languages without a region (EN, DE).</summary>
+    private (string Path, int MistJet, int PhotoPrinter) Variants()
+    {
+        var path = Path.Combine(_folder, "Variants.ttb");
+        var def = new TermbaseDefinition { Name = "Variants" };
+        def.Languages.Add(new IndexDefinition("English", "EN"));
+        def.Languages.Add(new IndexDefinition("German", "DE"));
+        using var tb = TtbTermbase.Create(path, def);
+        int Add(params string[] en)
+        {
+            var e = Entry.New();
+            var lg = e.AddLanguage("English", "EN");
+            foreach (var t in en) lg.AddTerm(t);
+            return tb.AddEntry(e, "test");
+        }
+        return (path, Add("MistJet", "Mistjet"), Add("photo printer", "photo-printer"));
+    }
+
+    [Fact]
+    public void Spellings_that_differ_in_case_or_separator_are_one_term()
+    {
+        var (termbase, mistJet, photoPrinter) = Variants();
+        var document = Document("variants.txt",
+            "MistJet technology keeps the nozzles clean.",
+            "This photo printer prints borderless.",
+            "The photo-printer is quiet.",
+            "Both photo printers are in stock.");
+
+        var r = Run(document, termbase, "English", null);
+
+        var jet = r.Entries.Single(e => e.Entry == mistJet).Terms.Single();
+        Assert.Equal(["MistJet", "Mistjet"], jet.Spellings);
+        Assert.Equal((1, 1, 0), (jet.Segments, jet.Exact, jet.Inflected));
+
+        var photo = r.Entries.Single(e => e.Entry == photoPrinter).Terms.Single();
+        Assert.Equal(["photo printer", "photo-printer"], photo.Spellings);
+        Assert.Equal((3, 2, 1), (photo.Segments, photo.Exact, photo.Inflected));
+
+        var text = Report.Markdown(r);
+        Assert.Contains("MistJet / Mistjet (1)", text);
+        Assert.Contains("photo printer / photo-printer (2 as it is, 1 inflected)", text);
+    }
+
+    [Fact]
+    public void The_region_finding_names_the_languages_own_code()
+    {
+        var (termbase, _, _) = Variants();
+        var r = Run(Document("jet.txt", "MistJet inside."), termbase, "English", null);
+
+        var text = Report.Markdown(r);
+        Assert.Contains("Language English has the code EN, without a country or region.", text);
+        Assert.Contains("Language German has the code DE, without a country or region.", text);
+    }
+
     public void Dispose()
     {
         SqliteConnection.ClearAllPools();

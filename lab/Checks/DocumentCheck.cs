@@ -22,8 +22,12 @@ public enum CheckMode
 /// <summary>A check that can't be run, with a sentence for the model or the person saying why.</summary>
 public sealed class CheckException(string message) : Exception(message);
 
-/// <summary>One source term of an entry found in the document: the segments it is in, as it is or inflected.</summary>
-public sealed record TermHit(string Term, int Segments, int Exact, int Inflected);
+/// <summary>
+/// One source term of an entry found in the document, with its other spellings in the entry (the same words after
+/// folding, such as MistJet and Mistjet, or photo printer and photo-printer): the segments it is in, as it is or
+/// inflected.  <see cref="Term"/> is the first spelling.
+/// </summary>
+public sealed record TermHit(string Term, IReadOnlyList<string> Spellings, int Segments, int Exact, int Inflected);
 
 /// <summary>
 /// An entry whose source terms the document uses: the terms found, the segments any of them is in, and, when a target
@@ -88,11 +92,11 @@ public static class DocumentCheck
             if (terms is null || terms.Count == 0) continue;
             var hits = new List<TermHit>();
             var inEntry = new HashSet<int>();
-            foreach (var term in terms)
+            foreach (var spellings in Spellings(terms, culture))
             {
-                var (exact, inflected) = Find(term, segments, postings, culture, stemmer);
+                var (exact, inflected) = Find(spellings[0], segments, postings, culture, stemmer);
                 if (exact.Count + inflected.Count == 0) continue;
-                hits.Add(new TermHit(term, exact.Count + inflected.Count, exact.Count, inflected.Count));
+                hits.Add(new TermHit(spellings[0], spellings, exact.Count + inflected.Count, exact.Count, inflected.Count));
                 inEntry.UnionWith(exact);
                 inEntry.UnionWith(inflected);
             }
@@ -173,14 +177,38 @@ public static class DocumentCheck
         return TermKey.Words(folded).Select(w => folded.Substring(w.Start, w.Length)).Select(w => stemmer?.Stem(w) ?? w);
     }
 
-    /// <summary>The segments a term is in as it is, and those it is in only inflected.</summary>
+    /// <summary>
+    /// An entry's terms grouped by their words after folding, in the entry's order: spellings that differ only in
+    /// case, widths or what separates the words are one group, searched once.
+    /// </summary>
+    private static List<List<string>> Spellings(IReadOnlyList<string> terms, CultureInfo culture)
+    {
+        var groups = new List<List<string>>();
+        var byWords = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (var term in terms)
+        {
+            var words = Words(term, culture, null).ToList();
+            var key = words.Count == 0 ? TermKey.Fold(term, culture, matchAccents: true, compact: false).Text.Trim() : string.Join(' ', words);
+            if (byWords.TryGetValue(key, out var group)) { group.Add(term); continue; }
+            byWords[key] = group = [term];
+            groups.Add(group);
+        }
+        return groups;
+    }
+
+    /// <summary>
+    /// The segments a term is in as it is (its words in order, whatever separates them), and those it is in only
+    /// inflected (by the language's stemmer).  Scripts written without spaces are searched as they are.
+    /// </summary>
     private static (List<int> Exact, List<int> Inflected) Find(string term, IReadOnlyList<string> segments,
         Dictionary<string, HashSet<int>> postings, CultureInfo culture, Stemmer? stemmer)
     {
         var key = TermKey.Fold(term, culture, matchAccents: true, compact: false).Text.Trim();
         var words = Words(term, culture, stemmer).Distinct().ToList();
+        var unspaced = TermKey.HasUnspacedScript(key);
+        var asItIs = words.Count == 0 || unspaced ? null : SameWords.Instance;
         IEnumerable<int> candidates;
-        if (words.Count == 0 || TermKey.HasUnspacedScript(key)) candidates = Enumerable.Range(0, segments.Count);
+        if (words.Count == 0 || unspaced) candidates = Enumerable.Range(0, segments.Count);
         else
         {
             HashSet<int>? common = null;
@@ -196,10 +224,20 @@ public static class DocumentCheck
         var inflected = new List<int>();
         foreach (var i in candidates)
         {
-            if (TranslationCheck.Contains(segments[i], term, culture, null) is not null) exact.Add(i);
+            if (TranslationCheck.Contains(segments[i], term, culture, asItIs) is not null) exact.Add(i);
             else if (stemmer is not null && TranslationCheck.Contains(segments[i], term, culture, stemmer) is not null) inflected.Add(i);
         }
         return (exact, inflected);
+    }
+
+    /// <summary>
+    /// A "stemmer" that leaves each word as it is, so <see cref="TranslationCheck.Contains"/> matches a term's words in
+    /// order whatever separates them (a space or a hyphen), without inflected forms.
+    /// </summary>
+    private sealed class SameWords : Stemmer
+    {
+        public static readonly SameWords Instance = new();
+        public override string Stem(string word) => word;
     }
 
     /// <summary>An entry's preferred target terms (as the translation check takes them), or why it has none.</summary>
