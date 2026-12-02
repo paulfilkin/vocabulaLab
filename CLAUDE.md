@@ -47,7 +47,7 @@ Not multifariousRelease: the Lab is private and never goes to the website.  A re
 `main`, pushed by name (`git push origin v0.1.0`) only when Paul asks.  `.github/workflows/release.yml` builds it
 against vocabula's `main`, publishes a framework-dependent single-file exe with the tag's version, and attaches the zip
 to a GitHub release, visible only to people with access.  Testers install from there: `Docs\Installing vocabulaLab.md`.
-The server reports the version in `lab/Program.cs` to clients, set by hand.
+The server reports its exe's version to clients, so a release reports the tag's number; nothing is set by hand.
 
 ## Working rules for this project
 
