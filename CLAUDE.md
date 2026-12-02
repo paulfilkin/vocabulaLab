@@ -23,8 +23,8 @@ only).  A `CLAUDE.local.md` beside this file, where there is one, adds instructi
 ├─ global.json              selects the Microsoft Testing Platform for dotnet test
 ├─ lab/                     VocabulaLab.exe (.NET 10, x64): the MCP server
 │  ├─ Program.cs            the host, the stdio transport, logging to standard error
-│  ├─ Checks/               DocumentCheck (before), AfterCheck (after), TargetOnlyCheck, CompareCheck; no MCP.  Report (summary, Markdown, readiness in words)
-│  └─ Tools/                DocumentTools: check_document; CompareTools: compare_translations
+│  ├─ Checks/               DocumentCheck (before), AfterCheck (after), TargetOnlyCheck, CompareCheck, ReviewWorkbook (.xlsx), ReviewSummary (MQM score); no MCP.  Report (summary, Markdown, readiness in words)
+│  └─ Tools/                DocumentTools: check_document; CompareTools: compare_translations; ReviewTools: summarise_review
 ├─ tests/VocabulaLab.Tests/ xUnit v3 tests on termbases and documents the tests make
 └─ Docs/Design/             TDD_vocabulaLab.md
 ```

@@ -65,7 +65,7 @@ for `target_only`, whose document is in `targetLanguage`.
   counts; more than one is inconsistent, preferred synonyms included.
 - **Result**: segments read and untranslated, translated segments with a term (coverage), entries used (most segments
   first) with their outcome counts, forbidden segments and renderings, every segment-entry finding (location, source,
-  target, entry, source term, expected, outcome, found, forbidden, the pair's place) for the review workbook to come,
+  target, entry, source term, expected, outcome, found, forbidden, the pair's place) for the review workbook (section 5),
   every pair read (location, source, translated: `Pairs`), and readiness on the entries used.
 
 **Target only** (`TargetOnlyCheck`).
@@ -137,8 +137,42 @@ Two translations of one source (with and without the termbase or a reference, hu
 the ranks on each side, Used and Inflected as one rank, a repeated sentence, an untranslated segment, per-entry counts
 and an entry that can't be checked, the labels and the report, the tool and an error.
 
-## 5. Not built yet
+## 5. Review workbook and scoring (`lab/Checks/ReviewWorkbook.cs`, `ReviewSummary.cs`, `Report.cs`; tool `summarise_review`)
 
-- An Excel report with category and severity columns for review, and `summarise_review`.
+The after check's findings for a person to classify in Excel, and their MQM score.  The model never fills in a
+category or severity; the tool's description says so.
+
+- **Workbook** (`ReviewWorkbook.Write`, Open XML SDK, from vocabula's library): `check_document` in the after mode
+  writes it beside the Markdown report, with the same name and `.xlsx`, and the summary gives its path and the number of
+  findings.  The **Review** sheet has one row per finding to review (`ToReview`: Not used, Admitted, or a forbidden
+  term): Segment, Entry, Source term, Source, Target, Expected, Found, Outcome, Forbidden, then MQM category, Severity
+  and Note for the person; a bold frozen header, a filter, column widths, Source and Target wrapped.  The category and
+  severity cells pick from lists (data validation on the defined names `MqmCategories` and `MqmSeverities`).
+- **Settings** sheet: A1 the marker `vocabulaLab review workbook`, B1 the version (1); the document, termbase and
+  languages; the evaluation word count (`Words`: the source words, `TermKey.Words`, of the translated segments); the
+  categories (MQM's three Core terminology types, "Not an error", "Other (not terminology)"); the severities and their
+  weights, MQM's sample model: Neutral 0, Minor 1, Major 5, Critical 25.  A person can change the weights there.
+- **Reading** (`ReviewSummary.Run`): the file opened shared, as Excel locks it for writing only; cells as shared
+  strings, inline strings or numbers; the Review columns found by their headers and the Settings values by their labels
+  in column A.  A row with a segment or entry is a finding.  Without a category, or without a severity (except "Not an
+  error"), it is still to classify and left out of the score.  Refused: no file, not a workbook, no marker, a lost
+  column or list, a weight that isn't a number, a category or severity not in the lists (naming the row), a threshold
+  outside 0 to 100.
+- **Score**: each classified finding's penalty is its severity's weight, "Not an error" none.  The penalty total, per
+  1,000 words (× 1000 / word count), and MQM's raw quality score 100 × (1 − penalty / word count); with a threshold,
+  pass at or above it.  The summary gives the error counts by severity, Critical included.  The score covers only the
+  findings listed for review, not the whole translation; the summary and report say so.
+- **Report**: `Summary` (the figures, the counts by category and severity, the rows still to classify, the report's
+  path), `Markdown` (the same with the weights), written as `review_<workbook>_<yyyyMMdd-HHmmss>.md`.
+- **Tool**: `summarise_review(workbook, passThreshold)` (`lab/Tools/ReviewTools.cs`), writing to the same folder as
+  `check_document`.
+
+**Tests** (`ReviewTests`, the cells filled in through shared strings and numbers as Excel saves them): the rows, header,
+lists and defined names, and the SDK's validator; the score, per 1,000 words, pass and fail; rows still to classify;
+an edited weight; the refusals; the report; both tools.
+
+## 6. Not built yet
+
+- A review workbook for `compare_translations`, and suggested categories for the person to confirm.
 - Terms the document has that the termbase lacks (vocabula's extraction candidates).
 - Studio projects, Trados Cloud and `.sdltb`.
