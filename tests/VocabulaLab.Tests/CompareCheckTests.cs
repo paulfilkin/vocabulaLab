@@ -1,0 +1,190 @@
+using System.Security;
+using Microsoft.Data.Sqlite;
+using ModelContextProtocol;
+using Vocabula.Terminology.Definition;
+using Vocabula.Terminology.Model;
+using Vocabula.Terminology.Storage;
+using VocabulaLab.Checks;
+using VocabulaLab.Tools;
+using Xunit;
+
+namespace VocabulaLab.Tests;
+
+/// <summary>compare_translations: a translation that applies the termbase against one that doesn't, made here.</summary>
+[Collection("DocumentTools")] // DocumentTools.ReportFolder is shared: these classes don't run side by side.
+public sealed class CompareCheckTests : IDisposable
+{
+    private readonly string _folder = Path.Combine(Path.GetTempPath(), "VocabulaLabTests", Guid.NewGuid().ToString("N"));
+    private readonly string _termbase;
+    private readonly int _printer, _cable, _tray, _toner;
+
+    public CompareCheckTests()
+    {
+        Directory.CreateDirectory(_folder);
+        _termbase = Path.Combine(_folder, "Office.ttb");
+        var def = new TermbaseDefinition { Name = "Office" };
+        def.Languages.Add(new IndexDefinition("English", "EN-GB"));
+        def.Languages.Add(new IndexDefinition("German", "DE-DE"));
+        var status = new FieldDefinition { Name = "Status", Type = FieldType.Picklist };
+        status.Picklist.AddRange(["preferred", "admitted", "deprecated"]);
+        def.Fields.Add(status);
+        using var tb = TtbTermbase.Create(_termbase, def);
+        _printer = Add(tb, "printer", ("Drucker", "preferred"), ("Printer", "deprecated"));
+        _cable = Add(tb, "power cable", ("Netzkabel", "preferred"), ("Stromkabel", "admitted"));
+        _tray = Add(tb, "paper tray", ("Papierfach", "preferred"));
+        _toner = Add(tb, "toner", ("Toner", "admitted"));
+    }
+
+    private static int Add(TtbTermbase tb, string en, params (string Term, string Status)[] de)
+    {
+        var e = Entry.New();
+        e.AddLanguage("English", "EN-GB").AddTerm(en);
+        var german = e.AddLanguage("German", "DE-DE");
+        foreach (var (term, status) in de) german.AddTerm(term).AddField("Status", status);
+        return tb.AddEntry(e, "test");
+    }
+
+    /// <summary>Applies the termbase; one segment untranslated, one only here.</summary>
+    private string WithTermbase() => TestFiles.Sdlxliff(_folder, "with.sdlxliff", "en-GB", "de-DE",
+        ("The printer is ready.", "Der Drucker ist bereit."),
+        ("Connect the power cable.", "Schließen Sie das Netzkabel an."),
+        ("Open the paper tray.", "Öffnen Sie das Papierfach."),
+        ("The printer is ready.", "Der Drucker ist bereit."),
+        ("Add toner.", "Toner nachfüllen."),
+        ("Only in the first.", "Nur im ersten."),
+        ("The power cable is long.", null),
+        ("Check the power cable.", "Prüfen Sie das Netzkabel."));
+
+    /// <summary>Doesn't apply it, as TMX; one segment only here.</summary>
+    private string WithoutTermbase()
+    {
+        (string, string)[] units =
+        [
+            ("The printer is ready.", "Der Printer ist bereit."),
+            ("Connect the power cable.", "Schließen Sie das Stromkabel an."),
+            ("Open the paper tray.", "Öffnen Sie das Papierfach."),
+            ("The printer is ready.", "Der Drucker ist bereit."),
+            ("Add toner.", "Toner nachfüllen."),
+            ("The power cable is long.", "Das Netzkabel ist lang."),
+            ("Check the power cable.", "Prüfen Sie den Zustand des Netzkabels."),
+            ("Only in the second.", "Nur im zweiten."),
+        ];
+        var tus = string.Concat(units.Select(u =>
+            $"<tu><tuv xml:lang=\"en-GB\"><seg>{SecurityElement.Escape(u.Item1)}</seg></tuv><tuv xml:lang=\"de-DE\"><seg>{SecurityElement.Escape(u.Item2)}</seg></tuv></tu>\n"));
+        var path = Path.Combine(_folder, "without.tmx");
+        File.WriteAllText(path, $"""
+            <?xml version="1.0" encoding="UTF-8"?>
+            <tmx version="1.4"><header srclang="en-GB" datatype="plaintext" segtype="sentence" adminlang="en" creationtool="test" creationtoolversion="1" o-tmf="test"/>
+            <body>
+            {tus}</body></tmx>
+            """);
+        return path;
+    }
+
+    private CompareResult Run(string? firstLabel = null, string? secondLabel = null) =>
+        CompareCheck.Run(WithTermbase(), WithoutTermbase(), _termbase, "en", "de", firstLabel, secondLabel, TestContext.Current.CancellationToken);
+
+    private static CompareFinding Finding(CompareResult r, string firstLocation, int entry) =>
+        r.Findings.Single(f => f.FirstLocation == firstLocation && f.Entry == entry);
+
+    [Fact]
+    public void Compares_a_termbase_applied_translation_with_one_without()
+    {
+        var r = Run();
+
+        Assert.Equal(7, r.Paired);
+        Assert.Equal(["6"], r.OnlyInFirst);
+        Assert.Single(r.OnlyInSecond);
+        Assert.Equal(6, r.Findings.Count);
+        Assert.Equal(3, r.Findings.Count(f => f.Differs));
+        Assert.Equal((2, 1), (r.Findings.Count(f => f.Closer == 1), r.Findings.Count(f => f.Closer == 2)));
+        Assert.Equal(new SideCounts(5, 0, 0, 0, 1, 0), r.FirstTotals);
+        Assert.Equal(new SideCounts(3, 1, 1, 1, 0, 1), r.SecondTotals);
+    }
+
+    [Fact]
+    public void Ranks_the_outcomes_on_each_side()
+    {
+        var r = Run();
+
+        var printer = Finding(r, "1", _printer);
+        Assert.Equal((TermOutcome.Used, TermOutcome.NotUsed), (printer.First.Outcome, printer.Second.Outcome));
+        Assert.Equal(["Printer"], printer.Second.Forbidden);
+        Assert.Equal(1, printer.Closer);
+        Assert.Equal(1, Finding(r, "2", _cable).Closer);
+        Assert.False(Finding(r, "3", _tray).Differs);
+    }
+
+    [Fact]
+    public void Used_and_inflected_are_the_same_rank()
+    {
+        var f = Finding(Run(), "8", _cable);
+        Assert.Equal((TermOutcome.Used, TermOutcome.Inflected), (f.First.Outcome, f.Second.Outcome));
+        Assert.False(f.Differs);
+    }
+
+    [Fact]
+    public void A_repeated_sentence_pairs_first_with_first()
+    {
+        var r = Run();
+
+        Assert.True(Finding(r, "1", _printer).Differs);
+        Assert.False(Finding(r, "4", _printer).Differs);
+        Assert.NotEqual(Finding(r, "1", _printer).SecondLocation, Finding(r, "4", _printer).SecondLocation);
+    }
+
+    [Fact]
+    public void An_untranslated_segment_counts_on_its_side()
+    {
+        var f = Finding(Run(), "7", _cable);
+        Assert.Null(f.First.Outcome);
+        Assert.Equal(TermOutcome.Used, f.Second.Outcome);
+        Assert.Equal(2, f.Closer);
+    }
+
+    [Fact]
+    public void Lists_entries_that_cant_be_checked_and_counts_per_entry()
+    {
+        var r = Run();
+
+        Assert.Equal(_toner, Assert.Single(r.Unchecked).Entry);
+        var cable = r.Entries.Single(e => e.Entry == _cable);
+        Assert.Equal((3, 2, 1, 1), (cable.Segments, cable.Differing, cable.FirstCloser, cable.SecondCloser));
+        Assert.Equal(_cable, r.Entries[0].Entry);
+    }
+
+    [Fact]
+    public void The_report_names_the_translations()
+    {
+        var r = Run("with termbase", "without termbase");
+        var path = Report.Write(r, Path.Combine(_folder, "reports"), new DateTime(2026, 12, 2, 18, 0, 0));
+
+        Assert.Equal("compare_with_20261202-180000.md", Path.GetFileName(path));
+        var text = File.ReadAllText(path);
+        Assert.Contains("| | with termbase | without termbase |", text);
+        Assert.Contains("| Used | 5 | 3 |", text);
+        Assert.Contains("not used; forbidden: Printer", text);
+        Assert.Contains("Only in with termbase: 6", text);
+        Assert.Contains("not a judgement of the translation", text);
+        Assert.Equal(("with.sdlxliff", "without.tmx"), (Run().FirstLabel, Run().SecondLabel));
+    }
+
+    [Fact]
+    public void The_tool_returns_the_summary_and_its_errors()
+    {
+        DocumentTools.ReportFolder = Path.Combine(_folder, "tool");
+        var cancel = TestContext.Current.CancellationToken;
+        var text = CompareTools.CompareTranslations(WithTermbase(), WithoutTermbase(), _termbase, "en", "de", "with termbase", "without termbase", cancel);
+
+        Assert.Contains("Totals over the paired segments (with termbase / without termbase):", text);
+        Assert.Contains("- Used: 5 / 3", text);
+        Assert.Contains("The full report: " + DocumentTools.ReportFolder, text);
+        Assert.Throws<McpException>(() => CompareTools.CompareTranslations(WithTermbase(), WithoutTermbase(), _termbase, "en", "fr", cancellationToken: cancel));
+    }
+
+    public void Dispose()
+    {
+        SqliteConnection.ClearAllPools();
+        try { Directory.Delete(_folder, recursive: true); } catch (IOException) { }
+    }
+}
