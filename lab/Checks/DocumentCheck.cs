@@ -35,6 +35,13 @@ public sealed record TermHit(string Term, IReadOnlyList<string> Spellings, int S
 /// </summary>
 public sealed record EntryUse(int Entry, IReadOnlyList<TermHit> Terms, int Segments, IReadOnlyList<string> Preferred, string? TargetNote);
 
+/// <summary>
+/// A term candidate the document uses that no entry's source term covers (vocabula's extraction): as it is shown, its
+/// forms in the text, its occurrences, segments and files, and the first segment it is in.
+/// </summary>
+public sealed record MissingTerm(string Term, IReadOnlyList<string> Forms, int Occurrences, int Segments, int Files,
+    string SampleFile, string SampleLocation, string Sample);
+
 /// <summary>A document checked against a termbase.</summary>
 public sealed record DocumentCheckResult(
     CheckMode Mode,
@@ -52,6 +59,13 @@ public sealed record DocumentCheckResult(
 {
     /// <summary>The share of segments with at least one of the termbase's terms, 0 to 1.</summary>
     public double Coverage => SegmentsRead == 0 ? 0 : (double)SegmentsWithTerms / SegmentsRead;
+
+    /// <summary>The most frequent candidates the termbase lacks, up to the cap; null when the cap was 0.</summary>
+    public IReadOnlyList<MissingTerm>? Missing { get; init; }
+
+    /// <summary>The candidates extraction found, and those the termbase's source terms already cover.</summary>
+    public int CandidatesFound { get; init; }
+    public int CandidatesKnown { get; init; }
 }
 
 /// <summary>
@@ -64,10 +78,12 @@ public sealed record DocumentCheckResult(
 public static class DocumentCheck
 {
     public static DocumentCheckResult Run(string documentPath, string termbasePath, string sourceLanguage, string? targetLanguage,
-        CheckMode mode = CheckMode.Before, CancellationToken cancel = default)
+        CheckMode mode = CheckMode.Before, CancellationToken cancel = default, int candidates = DefaultCandidates)
     {
         if (mode != CheckMode.Before)
             throw new CheckException($"The {mode} mode has its own check: AfterCheck or TargetOnlyCheck.");
+        if (candidates < 0)
+            throw new CheckException("The number of missing terms to list can't be negative: give 0 to leave them out, or a number such as 30.");
         MustExist(documentPath, termbasePath);
 
         using var termbase = TtbTermbase.Open(termbasePath, readOnly: true);
@@ -114,9 +130,36 @@ public static class DocumentCheck
         var readiness = entries.Count == 0 ? null : termbase.CheckReadiness(entries.Select(e => e.Entry).ToHashSet(), cancel: cancel);
         var files = read.Select((s, i) => (s.Document, i)).GroupBy(x => x.Document, StringComparer.Ordinal)
             .Select(g => new FileFigures(g.Key, g.Count(), g.Count(x => covered.Contains(x.i)))).ToList();
-        return new DocumentCheckResult(mode, documentPath, termbasePath, Name(source), target is null ? null : Name(target),
+        var result = new DocumentCheckResult(mode, documentPath, termbasePath, Name(source), target is null ? null : Name(target),
             segments.Count, covered.Count, ids.Count, entries.OrderByDescending(e => e.Segments).ThenBy(e => e.Entry).ToList(), readiness,
             project, files);
+        return candidates == 0 ? result : Candidates(result, read, termbase, source, culture, candidates, cancel);
+    }
+
+    /// <summary>How many missing terms the before check lists unless told otherwise.</summary>
+    public const int DefaultCandidates = 30;
+
+    /// <summary>
+    /// The document's term candidates (vocabula's extraction, its defaults) that no source term covers
+    /// (<see cref="CandidateExtractor.MarkKnown"/>: the candidate folded, or its words in another form in the same
+    /// order), most occurrences first, then segments, then C-value.
+    /// </summary>
+    private static DocumentCheckResult Candidates(DocumentCheckResult result, List<SourceSegment> read, TtbTermbase termbase,
+        TermIndex source, CultureInfo culture, int cap, CancellationToken cancel)
+    {
+        if (read.Count == 0) return result with { Missing = [] };
+        var found = CandidateExtractor.Extract(read, culture, cancel: cancel);
+        CandidateExtractor.MarkKnown(found, termbase.TermList(source.Id).SearchIndex(matchAccents: true));
+        var missing = found.Where(c => c.Known is null)
+            .OrderByDescending(c => c.Frequency).ThenByDescending(c => c.Segments).ThenByDescending(c => c.CValue).ThenBy(c => c.Text, StringComparer.Ordinal)
+            .Take(cap)
+            .Select(c =>
+            {
+                var sample = read[c.Occurrences.Min(o => o.Segment)];
+                return new MissingTerm(c.Text, c.Forms.Select(f => f.Form).ToList(), c.Frequency, c.Segments, c.Documents,
+                    sample.Document, sample.Location, sample.Source);
+            }).ToList();
+        return result with { Missing = missing, CandidatesFound = found.Count, CandidatesKnown = found.Count(c => c.Known is not null) };
     }
 
     /// <summary>Refuses a document or termbase that isn't there, and a termbase that isn't a .ttb.</summary>

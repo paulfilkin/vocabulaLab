@@ -190,6 +190,61 @@ public sealed class DocumentCheckTests : IDisposable
         Assert.Throws<McpException>(() => DocumentTools.CheckDocument(Office(), _termbase, "en", mode: "sideways", cancellationToken: cancel));
     }
 
+    /// <summary>
+    /// Candidates: power button (4 times) and paper tray (3) aren't in the termbase; printer and printers are (as it is
+    /// and inflected), and so are toner cartridges (inflected, toner cartridge).
+    /// </summary>
+    private string Manual() => Document("manual.txt",
+        "Open the paper tray before you switch the printer on.",
+        "The paper tray holds 100 sheets.",
+        "Close the paper tray and use the power button.",
+        "Both printers have a power button.",
+        "Press the power button for five seconds.",
+        "The printer is quiet.",
+        "The power button glows.",
+        "Keep spare toner cartridges.",
+        "Recycle old toner cartridges.");
+
+    [Fact]
+    public void Lists_the_terms_the_termbase_lacks_most_frequent_first()
+    {
+        var r = Run(Manual(), _termbase, "en", null);
+
+        Assert.Equal(["power button", "paper tray"], r.Missing!.Select(m => m.Term));
+        var button = r.Missing![0];
+        Assert.Equal((4, 4, 1), (button.Occurrences, button.Segments, button.Files));
+        Assert.Equal(("manual.txt", "3", "Close the paper tray and use the power button."), (button.SampleFile, button.SampleLocation, button.Sample));
+        Assert.Equal(2, r.CandidatesKnown);
+        Assert.Equal(r.CandidatesFound, r.CandidatesKnown + 2);
+        Assert.DoesNotContain(r.Missing!, m => m.Forms.Any(f => f.Contains("printer", StringComparison.OrdinalIgnoreCase) || f.Contains("toner", StringComparison.OrdinalIgnoreCase)));
+    }
+
+    [Fact]
+    public void The_cap_limits_the_missing_terms_and_0_leaves_them_out()
+    {
+        var cancel = TestContext.Current.CancellationToken;
+        Assert.Equal(["power button"], DocumentCheck.Run(Manual(), _termbase, "en", null, cancel: cancel, candidates: 1).Missing!.Select(m => m.Term));
+        var none = DocumentCheck.Run(Manual(), _termbase, "en", null, cancel: cancel, candidates: 0);
+        Assert.Null(none.Missing);
+        Assert.DoesNotContain("Terms not in the termbase", Report.Markdown(none));
+        Assert.Contains("can't be negative", Assert.Throws<CheckException>(() => DocumentCheck.Run(Manual(), _termbase, "en", null, cancel: cancel, candidates: -1)).Message);
+        Assert.Throws<McpException>(() => DocumentTools.CheckDocument(Manual(), _termbase, "en", candidates: -1, cancellationToken: cancel));
+    }
+
+    [Fact]
+    public void The_report_lists_the_missing_terms()
+    {
+        var r = Run(Manual(), _termbase, "en", null);
+
+        var text = Report.Markdown(r);
+        Assert.Contains("## Terms not in the termbase", text);
+        Assert.Contains("already in the termbase: 2; not in it: 2.", text);
+        Assert.Contains("| power button | power button | 4 | 4 | 3: Close the paper tray and use the power button. |", text);
+        Assert.Contains("not judged", text);
+        var summary = Report.Summary(r, null);
+        Assert.Contains("- power button: 4 occurrences in 4 segments", summary);
+    }
+
     /// <summary>A termbase with spellings that differ in case or separator, and languages without a region (EN, DE).</summary>
     private (string Path, int MistJet, int PhotoPrinter) Variants()
     {

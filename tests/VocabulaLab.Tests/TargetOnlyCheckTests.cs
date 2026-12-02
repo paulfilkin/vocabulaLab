@@ -187,7 +187,7 @@ public sealed class TargetOnlyCheckTests : IDisposable
 
         Assert.Contains("Mode: target only", text);
         Assert.Contains("The full report: " + DocumentTools.ReportFolder, text);
-        Assert.Throws<McpException>(() => DocumentTools.CheckDocument(Translation(), _termbase, null, "de", "before", cancel));
+        Assert.Throws<McpException>(() => DocumentTools.CheckDocument(Translation(), _termbase, null, "de", "before", cancellationToken: cancel));
     }
 
     public void Dispose()

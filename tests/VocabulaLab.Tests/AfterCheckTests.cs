@@ -182,12 +182,12 @@ public sealed class AfterCheckTests : IDisposable
     {
         DocumentTools.ReportFolder = Path.Combine(_folder, "tool");
         var cancel = TestContext.Current.CancellationToken;
-        var text = DocumentTools.CheckDocument(Manual(), _termbase, "en", "de", "after", cancel);
+        var text = DocumentTools.CheckDocument(Manual(), _termbase, "en", "de", "after", cancellationToken: cancel);
 
         Assert.Contains("Mode: after translation", text);
         Assert.Contains("untranslated (left out): 1", text);
         Assert.Contains("The full report: " + DocumentTools.ReportFolder, text);
-        Assert.Throws<McpException>(() => DocumentTools.CheckDocument(Manual(), _termbase, "en", null, "after", cancel));
+        Assert.Throws<McpException>(() => DocumentTools.CheckDocument(Manual(), _termbase, "en", null, "after", cancellationToken: cancel));
     }
 
     public void Dispose()

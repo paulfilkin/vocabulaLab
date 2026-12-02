@@ -10,7 +10,7 @@ This repository is private.  Please don't share its code, releases or reports ou
 
 | Tool | What it does |
 |---|---|
-| `check_document`, mode `before` | A document being prepared for translation: which termbase entries its source terms use and in how many segments, as they are or inflected, the share of segments with a termbase term, each entry's preferred target term, and the termbase's readiness for the entries used.  Reads `.docx`, `.xlsx`, `.pptx`, `.txt`, HTML, XML, `.sdlxliff` and `.tmx`. |
+| `check_document`, mode `before` | A document being prepared for translation: which termbase entries its source terms use and in how many segments, as they are or inflected, the share of segments with a termbase term, each entry's preferred target term, the termbase's readiness for the entries used, and the frequent terms the termbase lacks.  Reads `.docx`, `.xlsx`, `.pptx`, `.txt`, HTML, XML, `.sdlxliff` and `.tmx`. |
 | `check_document`, mode `after` | A translation (`.sdlxliff` or `.tmx`): for each segment whose source has an entry's term, whether the target used the preferred term (as it is or inflected), an admitted term or none, any deprecated term, and the entries translated in more than one way.  Also writes an Excel review workbook of the findings. |
 | `check_document`, mode `target_only` | A translation without its source: the termbase's terms it uses by status (preferred, admitted, forbidden), and the entries found with more than one of their terms. |
 | `compare_translations` | Two translations of one source, for example with and without the termbase, or human and machine: the after check on both, segment by segment, with the totals side by side. |

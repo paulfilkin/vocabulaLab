@@ -35,9 +35,25 @@ public static class Report
             sb.Append(Invariant, $"\nMost used entries (of {r.Entries.Count}):\n");
             foreach (var e in r.Entries.Take(top)) sb.Append("- ").Append(EntryLine(e)).Append('\n');
         }
+        if (r.Missing is { } missing)
+        {
+            sb.Append('\n').Append(CandidateCounts(r)).Append('\n');
+            if (missing.Count > 0)
+            {
+                sb.Append(Invariant, $"Terms not in the termbase, most frequent first (of {missing.Count} listed):\n");
+                foreach (var m in missing.Take(top))
+                    sb.Append(Invariant, $"- {m.Term}: {m.Occurrences} occurrences in {Segments(m.Segments)}{(r.Project is null ? "" : $" of {m.Files} file{(m.Files == 1 ? "" : "s")}")}\n");
+            }
+            sb.Append(CandidateNote).Append('\n');
+        }
         if (reportPath is not null) sb.Append(Invariant, $"\nThe full report: {reportPath}\n");
         return sb.ToString();
     }
+
+    private const string CandidateNote = "Candidates are found by frequency (word sequences that recur), not judged: some won't be terms.";
+
+    private static string CandidateCounts(DocumentCheckResult r) =>
+        $"Candidate terms in the document: {r.CandidatesFound.ToString(Invariant)}; already in the termbase: {r.CandidatesKnown.ToString(Invariant)}; not in it: {(r.CandidatesFound - r.CandidatesKnown).ToString(Invariant)}.";
 
     /// <summary>The whole check as Markdown.</summary>
     public static string Markdown(DocumentCheckResult r)
@@ -67,6 +83,26 @@ public static class Report
                 sb.Append('\n');
             }
             sb.Append('\n');
+        }
+
+        if (r.Missing is { } missing)
+        {
+            sb.Append("## Terms not in the termbase\n\n").Append(CandidateCounts(r)).Append("  \n").Append(CandidateNote).Append("\n\n");
+            if (missing.Count == 0) sb.Append("None: every candidate is in the termbase.\n\n");
+            else
+            {
+                var project = r.Project is not null;
+                sb.Append("| Term | Forms | Occurrences | Segments |").Append(project ? " Files |" : "").Append(" First segment |\n")
+                    .Append("|---|---|---|---|").Append(project ? "---|" : "").Append("---|\n");
+                foreach (var m in missing)
+                {
+                    var where = project ? $"{m.SampleFile} {m.SampleLocation}" : m.SampleLocation;
+                    sb.Append(Invariant, $"| {Cell(m.Term)} | {Cell(string.Join("; ", m.Forms))} | {m.Occurrences} | {m.Segments} |")
+                        .Append(project ? $" {m.Files.ToString(Invariant)} |" : "")
+                        .Append(Invariant, $" {Cell(where)}: {Cell(m.Sample)} |\n");
+                }
+                sb.Append('\n');
+            }
         }
 
         if (r.Readiness is { } ready)
