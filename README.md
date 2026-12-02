@@ -1,19 +1,62 @@
 # vocabulaLab
 
-<!-- One line on what it is for. -->
+A private MCP server for terminology research on vocabula's termbases.  vocabula's Assistant, or any MCP client, calls
+its tools to check documents and translations against a `.ttb` termbase and write reports.  The server measures; the
+AI model only calls it and passes on what it finds.
+
+This repository is private.  Please don't share its code, releases or reports outside the people invited to it.
+
+## What it does
+
+| Tool | What it does |
+|---|---|
+| `check_document`, mode `before` | A document being prepared for translation: which termbase entries its source terms use and in how many segments, as they are or inflected, the share of segments with a termbase term, each entry's preferred target term, and the termbase's readiness for the entries used.  Reads `.docx`, `.xlsx`, `.pptx`, `.txt`, HTML, XML, `.sdlxliff` and `.tmx`. |
+| `check_document`, mode `after` | A translation (`.sdlxliff` or `.tmx`): for each segment whose source has an entry's term, whether the target used the preferred term (as it is or inflected), an admitted term or none, any deprecated term, and the entries translated in more than one way.  Also writes an Excel review workbook of the findings. |
+| `check_document`, mode `target_only` | A translation without its source: the termbase's terms it uses by status (preferred, admitted, forbidden), and the entries found with more than one of their terms. |
+| `compare_translations` | Two translations of one source, for example with and without the termbase, or human and machine: the after check on both, segment by segment, with the totals side by side. |
+| `summarise_review` | A review workbook a person has filled in (an MQM category and severity for each finding): the counts, the penalty total, the penalty per 1,000 words and the MQM quality score, with pass or fail against a threshold. |
+
+Each tool returns the headline figures to the Assistant and writes a full Markdown report, and the after mode a review
+workbook, to `%LOCALAPPDATA%\vocabulaLab\reports\`.  The tools only read termbases and documents; they change nothing.
 
 ## Requirements
 
-<!-- What someone needs installed to build and run it. -->
+- Windows x64.
+- vocabula 0.1.2 or later, whose Assistant can use MCP servers.
+- The .NET 10 Runtime for Windows x64 (the .NET Desktop Runtime 10 includes it).
+
+To build it from source: the .NET 10 SDK, and the vocabula repository (`paulfilkin/vocabula`) checked out beside this
+one, as `..\Vocabula`.
 
 ## Running it
 
-<!-- The command, the shortcut or the installer. -->
+Testers install a release: `Docs\Installing vocabulaLab.md`.
+
+From source:
+
+```
+dotnet build vocabulaLab.sln -c Debug -v minimal --nologo
+dotnet test --project tests\VocabulaLab.Tests
+```
+
+The server is `lab\bin\Debug\net10.0-windows\VocabulaLab.exe`.  In vocabula, Settings › Assistant › MCP servers › Add,
+connect by "A command on this computer (stdio)", with that path as the command and no arguments.  Switch the server off in vocabula before building again, or
+the build can't replace the exe.
 
 ## Layout
 
-<!-- One line per top-level folder. -->
+| Folder | What it holds |
+|---|---|
+| `lab\` | The server: `Program.cs` (the host), `Checks\` (the checks, the reports and the review workbook), `Tools\` (the MCP tools). |
+| `tests\VocabulaLab.Tests\` | xUnit tests, on termbases and documents the tests make. |
+| `Docs\` | `Design\TDD_vocabulaLab.md` (how it works), this repository's guides. |
+| `.github\` | Issue forms, the pull request template, CI and the release workflow. |
 
 ## Working on it
 
-How changes get in, and the commands for each step: `CONTRIBUTING.md` and `Docs\Working with Git.md`.
+How changes get in, and the commands for each step: `CONTRIBUTING.md` and `Docs\Working with Git.md`.  Read
+`Docs\Design\TDD_vocabulaLab.md` before changing anything structural, and `CLAUDE.md` for the project's rules.
+
+Problems and ideas go in an issue, from the forms.  Don't attach customer termbases or documents.
+
+© multifarious

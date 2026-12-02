@@ -1,0 +1,75 @@
+# Installing vocabulaLab
+
+vocabulaLab runs inside vocabula: the Assistant starts it and calls its tools when you ask it to check a document or a
+translation against a termbase.  This guide installs a release and connects it.
+
+## 1. What you need
+
+- Windows x64.
+- vocabula 0.1.2 or later.
+- The .NET 10 Runtime for Windows x64.  The .NET Desktop Runtime 10 includes it.  If you aren't sure, install it from
+  Microsoft's .NET download page; installing it again does no harm.
+- Access to the vocabulaLab repository on GitHub.  The repository's owner sends the invitation; accept it from the email or from
+  github.com/notifications.
+
+## 2. Download and unpack
+
+1. Open the repository's Releases page: https://github.com/paulfilkin/vocabulaLab/releases
+2. Under the newest release, download `vocabulaLab-v<version>.zip`.
+3. Unpack it to a folder of your own, for example `%LOCALAPPDATA%\Programs\vocabulaLab`.  Keep the files together:
+   `VocabulaLab.exe` needs the files beside it.
+
+Windows may say the files came from the internet.  If vocabula can't start the server later, right-click the zip,
+choose Properties, tick Unblock, and unpack it again.
+
+## 3. Add it to vocabula
+
+1. In vocabula, open Settings › Assistant › MCP servers and choose Add.
+2. Name: `vocabulaLab`.
+3. Connects by: A command on this computer (stdio).
+4. Command: the full path of `VocabulaLab.exe`, for example
+   `C:\Users\<you>\AppData\Local\Programs\vocabulaLab\VocabulaLab.exe`.
+5. Leave Arguments, Start in folder and Environment empty.
+6. Make sure "On: connect and offer its tools" is ticked, and save.
+
+The server's status should read "Connected, 3 tools".
+
+## 4. Check it works
+
+Ask the Assistant, with your own paths:
+
+> Check C:\Work\Manual.docx against C:\Work\Termbases\Products.ttb before translation, from English to German.
+
+The Assistant answers with the headline figures and the path of the full report.  Give full paths to the document
+and the termbase; the Assistant asks for them when you leave them out.
+
+The other checks, in your own words:
+
+- **After translation**: a translated `.sdlxliff` or `.tmx`, with the source and target languages.  This also writes
+  an Excel review workbook.
+- **Target only**: a translation without its source, with its language.
+- **Compare two translations** of the same source, for example with and without the termbase.
+- **Summarise a review**: a review workbook after you have filled in each finding's MQM category and severity in
+  Excel.  Ask for a pass threshold, such as 99, if you want pass or fail.
+
+Termbases must be vocabula `.ttb` files.  Save an `.sdltb` as `.ttb` in vocabula first.  The Lab only reads them.
+
+A large document can take longer than the Assistant waits.  If it gives up, raise "Wait for answers" in the server's
+settings.
+
+## 5. Where the results go
+
+Reports (Markdown) and review workbooks (Excel) go to `%LOCALAPPDATA%\vocabulaLab\reports\`, named after the document
+and the time.  Paste that path into File Explorer's address bar to open the folder.
+
+## 6. Updating
+
+1. In vocabula, switch the server off: untick "On" in its settings.
+2. Download the new release and unpack it over the old files.
+3. Tick "On" again.
+
+## 7. Reporting a problem
+
+Raise an issue in the repository with the Bug or Feature form: what you asked, what you expected and what happened.
+Describe your files rather than attaching them, and never attach customer termbases or documents.  A report from
+`%LOCALAPPDATA%\vocabulaLab\reports\` helps when it holds no customer text.

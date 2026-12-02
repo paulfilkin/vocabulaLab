@@ -15,9 +15,24 @@ jobs:
     name: Build and publish the release
     runs-on: windows-latest
     timeout-minutes: 20
+    # vocabulaLab references vocabula's terminology library at ..\Vocabula\terminology, so both repositories are
+    # checked out side by side, as in CI, and every command runs in vocabulaLab's folder.
+    defaults:
+      run:
+        working-directory: vocabulaLab
     steps:
       - name: Check out
         uses: actions/checkout@v7
+        with:
+          path: vocabulaLab
+
+      # The public vocabula repository's main branch, as CI builds against.
+      - name: Check out vocabula beside it
+        uses: actions/checkout@v7
+        with:
+          repository: paulfilkin/vocabula
+          ref: main
+          path: Vocabula
 
       - name: Set up .NET
         uses: actions/setup-dotnet@v6
