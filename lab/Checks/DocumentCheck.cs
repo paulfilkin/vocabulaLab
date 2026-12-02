@@ -8,14 +8,14 @@ using Vocabula.Terminology.Storage;
 
 namespace VocabulaLab.Checks;
 
-/// <summary>What the document is being checked for.  <see cref="TargetOnly"/> isn't built yet.</summary>
+/// <summary>What the document is being checked for.</summary>
 public enum CheckMode
 {
     /// <summary>A document being prepared for translation: its source text against the termbase.</summary>
     Before,
     /// <summary>A translated document: whether its translations use the termbase's terms (<see cref="AfterCheck"/>).</summary>
     After,
-    /// <summary>A translated document without its source: the target text alone (not built yet).</summary>
+    /// <summary>A translated document without its source: the target text alone (<see cref="TargetOnlyCheck"/>).</summary>
     TargetOnly,
 }
 
@@ -64,10 +64,8 @@ public static class DocumentCheck
     public static DocumentCheckResult Run(string documentPath, string termbasePath, string sourceLanguage, string? targetLanguage,
         CheckMode mode = CheckMode.Before, CancellationToken cancel = default)
     {
-        if (mode == CheckMode.After)
-            throw new CheckException("The after mode is AfterCheck.Run.");
         if (mode != CheckMode.Before)
-            throw new CheckException($"The {mode} mode isn't built yet; only before and after translation are.");
+            throw new CheckException($"The {mode} mode has its own check: AfterCheck or TargetOnlyCheck.");
         MustExist(documentPath, termbasePath);
 
         using var termbase = TtbTermbase.Open(termbasePath, readOnly: true);

@@ -189,7 +189,7 @@ public static class AfterCheck
         || (stemmer is not null && TranslationCheck.Contains(text, term, culture, stemmer) is not null);
 
     /// <summary>A file's language code against the termbase's: the same culture, or the same language where either has no region.</summary>
-    private static bool Matches(string code, CultureInfo culture)
+    internal static bool Matches(string code, CultureInfo culture)
     {
         if (DocumentCheck.CultureOf(code) is not { } c) return false;
         if (string.Equals(c.Name, culture.Name, StringComparison.OrdinalIgnoreCase)) return true;
