@@ -1,0 +1,42 @@
+{
+  "conventionVersion": 1,
+  "setUp": "2026-12-02",
+  "language": "dotnet",
+  "options": {
+    "releaseWorkflow": true,
+    "codeQl": false,
+    "discussions": false,
+    "reviewRequired": true
+  },
+  "board": {
+    "owner": "paulfilkin",
+    "number": 14
+  },
+  "selfTestCommand": "",
+  "requiredCheck": "Build and test",
+  "notAvailable": [
+    "Ruleset",
+    "CodeOwners",
+    "PushProtection",
+    "CodeScanning"
+  ],
+  "answers": {
+    "description": "",
+    "projectFile": "lab\\VocabulaLab.csproj",
+    "testProject": "tests\\VocabulaLab.Tests\\VocabulaLab.Tests.csproj",
+    "buildCommand": "",
+    "testCommand": "",
+    "checklist": [
+      "one-issue",
+      "builds",
+      "tests",
+      "docs",
+      "no-secrets",
+      "no-packages",
+      "style"
+    ],
+    "behindLimit": 10,
+    "topics": []
+  },
+  "hasAnswers": true
+}
