@@ -8,12 +8,12 @@ using Vocabula.Terminology.Storage;
 
 namespace VocabulaLab.Checks;
 
-/// <summary>What the document is being checked for.  Only <see cref="Before"/> is built so far.</summary>
+/// <summary>What the document is being checked for.  <see cref="TargetOnly"/> isn't built yet.</summary>
 public enum CheckMode
 {
     /// <summary>A document being prepared for translation: its source text against the termbase.</summary>
     Before,
-    /// <summary>A translated document: whether its translations use the termbase's terms (not built yet).</summary>
+    /// <summary>A translated document: whether its translations use the termbase's terms (<see cref="AfterCheck"/>).</summary>
     After,
     /// <summary>A translated document without its source: the target text alone (not built yet).</summary>
     TargetOnly,
@@ -64,12 +64,11 @@ public static class DocumentCheck
     public static DocumentCheckResult Run(string documentPath, string termbasePath, string sourceLanguage, string? targetLanguage,
         CheckMode mode = CheckMode.Before, CancellationToken cancel = default)
     {
+        if (mode == CheckMode.After)
+            throw new CheckException("The after mode is AfterCheck.Run.");
         if (mode != CheckMode.Before)
-            throw new CheckException($"The {mode} mode isn't built yet; only before translation is.");
-        if (!File.Exists(documentPath)) throw new CheckException($"There is no document at {documentPath}.");
-        if (!File.Exists(termbasePath)) throw new CheckException($"There is no termbase at {termbasePath}.");
-        if (!string.Equals(Path.GetExtension(termbasePath), ".ttb", StringComparison.OrdinalIgnoreCase))
-            throw new CheckException("Only .ttb termbases can be checked; save an .sdltb as .ttb in vocabula first.");
+            throw new CheckException($"The {mode} mode isn't built yet; only before and after translation are.");
+        MustExist(documentPath, termbasePath);
 
         using var termbase = TtbTermbase.Open(termbasePath, readOnly: true);
         var source = Language(termbase, sourceLanguage);
@@ -111,7 +110,16 @@ public static class DocumentCheck
             segments.Count, covered.Count, ids.Count, entries.OrderByDescending(e => e.Segments).ThenBy(e => e.Entry).ToList(), readiness);
     }
 
-    private static string Name(TermIndex index) => $"{index.Name} ({index.Locale})";
+    /// <summary>Refuses a document or termbase that isn't there, and a termbase that isn't a .ttb.</summary>
+    internal static void MustExist(string documentPath, string termbasePath)
+    {
+        if (!File.Exists(documentPath)) throw new CheckException($"There is no document at {documentPath}.");
+        if (!File.Exists(termbasePath)) throw new CheckException($"There is no termbase at {termbasePath}.");
+        if (!string.Equals(Path.GetExtension(termbasePath), ".ttb", StringComparison.OrdinalIgnoreCase))
+            throw new CheckException("Only .ttb termbases can be checked; save an .sdltb as .ttb in vocabula first.");
+    }
+
+    internal static string Name(TermIndex index) => $"{index.Name} ({index.Locale})";
 
     /// <summary>
     /// The termbase's language named by its index name, its locale (EN-GB), or a language code (en) when only one of its
@@ -134,7 +142,7 @@ public static class DocumentCheck
         throw new CheckException($"The termbase has no language '{language}', or more than one matches it.  Its languages: {all}.");
     }
 
-    private static CultureInfo? CultureOf(string code)
+    internal static CultureInfo? CultureOf(string code)
     {
         if (MultiTermLocales.ToCulture(code) is { } c) return c;
         try { return CultureInfo.GetCultureInfo(code); }
@@ -150,16 +158,17 @@ public static class DocumentCheck
         _ => throw new CheckException($"{Path.GetFileName(path)} isn't a document that can be read: .docx, .xlsx, .pptx, .txt, HTML, XML, .sdlxliff or .tmx."),
     };
 
-    private static string TmxLanguage(string path, CultureInfo source)
+    /// <summary>The TMX file's spelling of a language, by culture name and then by language.</summary>
+    internal static string TmxLanguage(string path, CultureInfo language)
     {
         var languages = TmxReader.Languages(path);
-        return languages.FirstOrDefault(l => string.Equals(l, source.Name, StringComparison.OrdinalIgnoreCase))
-            ?? languages.FirstOrDefault(l => CultureOf(l)?.TwoLetterISOLanguageName == source.TwoLetterISOLanguageName)
-            ?? throw new CheckException($"The TMX file has no {source.Name} text.  Its languages: {string.Join(", ", languages)}.");
+        return languages.FirstOrDefault(l => string.Equals(l, language.Name, StringComparison.OrdinalIgnoreCase))
+            ?? languages.FirstOrDefault(l => CultureOf(l)?.TwoLetterISOLanguageName == language.TwoLetterISOLanguageName)
+            ?? throw new CheckException($"The TMX file has no {language.Name} text.  Its languages: {string.Join(", ", languages)}.");
     }
 
     /// <summary>Which segments hold each word, folded as searching folds it and stemmed where the language has a stemmer.</summary>
-    private static Dictionary<string, HashSet<int>> Index(IReadOnlyList<string> segments, CultureInfo culture, Stemmer? stemmer)
+    internal static Dictionary<string, HashSet<int>> Index(IReadOnlyList<string> segments, CultureInfo culture, Stemmer? stemmer)
     {
         var postings = new Dictionary<string, HashSet<int>>(StringComparer.Ordinal);
         for (var i = 0; i < segments.Count; i++)
@@ -181,14 +190,13 @@ public static class DocumentCheck
     /// An entry's terms grouped by their words after folding, in the entry's order: spellings that differ only in
     /// case, widths or what separates the words are one group, searched once.
     /// </summary>
-    private static List<List<string>> Spellings(IReadOnlyList<string> terms, CultureInfo culture)
+    internal static List<List<string>> Spellings(IReadOnlyList<string> terms, CultureInfo culture)
     {
         var groups = new List<List<string>>();
         var byWords = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         foreach (var term in terms)
         {
-            var words = Words(term, culture, null).ToList();
-            var key = words.Count == 0 ? TermKey.Fold(term, culture, matchAccents: true, compact: false).Text.Trim() : string.Join(' ', words);
+            var key = WordsKey(term, culture);
             if (byWords.TryGetValue(key, out var group)) { group.Add(term); continue; }
             byWords[key] = group = [term];
             groups.Add(group);
@@ -196,19 +204,35 @@ public static class DocumentCheck
         return groups;
     }
 
+    /// <summary>A term's words after folding, joined by spaces: the same for spellings that differ only in case, widths or separators.</summary>
+    internal static string WordsKey(string term, CultureInfo culture)
+    {
+        var words = Words(term, culture, null).ToList();
+        return words.Count == 0 ? TermKey.Fold(term, culture, matchAccents: true, compact: false).Text.Trim() : string.Join(' ', words);
+    }
+
+    /// <summary>
+    /// The stemmer that finds a term as it is: its words in order, whatever separates them, or null (an exact search)
+    /// for a term in a script written without spaces or with no words.
+    /// </summary>
+    internal static Stemmer? AsItIs(string term, CultureInfo culture)
+    {
+        var key = TermKey.Fold(term, culture, matchAccents: true, compact: false).Text.Trim();
+        return TermKey.HasUnspacedScript(key) || TermKey.Words(key).Count == 0 ? null : SameWords.Instance;
+    }
+
     /// <summary>
     /// The segments a term is in as it is (its words in order, whatever separates them), and those it is in only
     /// inflected (by the language's stemmer).  Scripts written without spaces are searched as they are.
     /// </summary>
-    private static (List<int> Exact, List<int> Inflected) Find(string term, IReadOnlyList<string> segments,
+    internal static (List<int> Exact, List<int> Inflected) Find(string term, IReadOnlyList<string> segments,
         Dictionary<string, HashSet<int>> postings, CultureInfo culture, Stemmer? stemmer)
     {
         var key = TermKey.Fold(term, culture, matchAccents: true, compact: false).Text.Trim();
         var words = Words(term, culture, stemmer).Distinct().ToList();
-        var unspaced = TermKey.HasUnspacedScript(key);
-        var asItIs = words.Count == 0 || unspaced ? null : SameWords.Instance;
+        var asItIs = AsItIs(term, culture);
         IEnumerable<int> candidates;
-        if (words.Count == 0 || unspaced) candidates = Enumerable.Range(0, segments.Count);
+        if (words.Count == 0 || TermKey.HasUnspacedScript(key)) candidates = Enumerable.Range(0, segments.Count);
         else
         {
             HashSet<int>? common = null;
@@ -241,7 +265,7 @@ public static class DocumentCheck
     }
 
     /// <summary>An entry's preferred target terms (as the translation check takes them), or why it has none.</summary>
-    private static (IReadOnlyList<string>, string?) Targets(Vocabula.Terminology.Model.Entry entry, string source, string target, string? statusField)
+    internal static (IReadOnlyList<string>, string?) Targets(Vocabula.Terminology.Model.Entry entry, string source, string target, string? statusField)
     {
         if (TranslationCheck.Item(entry, source, target, statusField, null) is { } item) return (item.Preferred, null);
         var any = entry.Language(target)?.Terms.Any(t => t.Text.Trim().Length > 0) == true;

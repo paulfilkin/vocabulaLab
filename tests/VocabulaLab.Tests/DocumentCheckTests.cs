@@ -10,6 +10,7 @@ using Xunit;
 namespace VocabulaLab.Tests;
 
 /// <summary>check_document before translation, on a termbase and documents made here.</summary>
+[Collection("DocumentTools")] // DocumentTools.ReportFolder is shared: these classes don't run side by side.
 public sealed class DocumentCheckTests : IDisposable
 {
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "VocabulaLabTests", Guid.NewGuid().ToString("N"));
