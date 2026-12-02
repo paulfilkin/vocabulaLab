@@ -68,15 +68,138 @@ public static class Report
     }
 
     /// <summary>Saves the Markdown report in a folder, named by the document and the time; returns its path.</summary>
-    public static string Write(DocumentCheckResult r, string? folder = null, DateTime? now = null)
+    public static string Write(DocumentCheckResult r, string? folder = null, DateTime? now = null) => Save(r.Document, Markdown(r), folder, now);
+
+    /// <inheritdoc cref="Write(DocumentCheckResult, string?, DateTime?)"/>
+    public static string Write(AfterCheckResult r, string? folder = null, DateTime? now = null) => Save(r.Document, Markdown(r), folder, now);
+
+    private static string Save(string document, string markdown, string? folder, DateTime? now)
     {
         folder ??= DefaultFolder;
         Directory.CreateDirectory(folder);
         var stamp = (now ?? DateTime.Now).ToString("yyyyMMdd-HHmmss", Invariant);
-        var path = Path.Combine(folder, $"{Path.GetFileNameWithoutExtension(r.Document)}_{stamp}.md");
-        File.WriteAllText(path, Markdown(r), new UTF8Encoding(false));
+        var path = Path.Combine(folder, $"{Path.GetFileNameWithoutExtension(document)}_{stamp}.md");
+        File.WriteAllText(path, markdown, new UTF8Encoding(false));
         return path;
     }
+
+    /// <summary>The after check's headline figures, and the entries with the most findings to review.</summary>
+    public static string Summary(AfterCheckResult r, string? reportPath, int top = 15)
+    {
+        var sb = new StringBuilder();
+        AfterHeading(sb, r);
+        Outcomes(sb, r, "\n");
+        var review = ToReview(r).ToList();
+        if (review.Count > 0)
+        {
+            sb.Append(Invariant, $"\nEntries to review (of {review.Count}):\n");
+            foreach (var e in review.Take(top)) sb.Append("- ").Append(AfterEntryLine(e)).Append('\n');
+        }
+        if (reportPath is not null) sb.Append(Invariant, $"\nThe full report: {reportPath}\n");
+        return sb.ToString();
+    }
+
+    /// <summary>The whole after check as Markdown: every entry, the findings to review, the inconsistent entries, readiness.</summary>
+    public static string Markdown(AfterCheckResult r)
+    {
+        var sb = new StringBuilder();
+        sb.Append(Invariant, $"# Document check: {Path.GetFileName(r.Document)}\n\n");
+        AfterHeading(sb, r, markdown: true);
+        Outcomes(sb, r, "  \n");
+        sb.Append('\n');
+
+        sb.Append("## Entries used\n\n");
+        if (r.Entries.Count == 0) sb.Append("None of the termbase's source terms is in the translated segments.\n\n");
+        else
+        {
+            sb.Append("| Entry | Source terms | Preferred target | Segments | Used | Inflected | Admitted | Not used | Forbidden | Rendered by |\n");
+            sb.Append("|---|---|---|---|---|---|---|---|---|---|\n");
+            foreach (var e in r.Entries)
+            {
+                var terms = Cell(string.Join("; ", e.SourceTerms));
+                if (e.Unchecked is not null)
+                    sb.Append(Invariant, $"| {e.Entry} | {terms} | ({Cell(e.Unchecked)}) | {e.Segments} | | | | | | |\n");
+                else
+                    sb.Append(Invariant, $"| {e.Entry} | {terms} | {Cell(string.Join("; ", e.Preferred))} | {e.Segments} | {e.Used} | {e.Inflected} | {e.Admitted} | {e.NotUsed} | {e.ForbiddenSegments} | {Cell(Renderings(e))} |\n");
+            }
+            sb.Append('\n');
+        }
+
+        sb.Append("## Findings to review\n\n");
+        var findings = r.Findings.Where(f => f.Outcome is TermOutcome.NotUsed or TermOutcome.Admitted || f.Forbidden.Count > 0).ToList();
+        if (findings.Count == 0) sb.Append("None: every entry found was translated by a preferred term, with no forbidden term.\n\n");
+        else
+        {
+            sb.Append("| Segment | Entry | Outcome | Expected | Found | Forbidden | Source | Target |\n|---|---|---|---|---|---|---|---|\n");
+            foreach (var f in findings)
+                sb.Append(Invariant, $"| {Cell(f.Location)} | {f.Entry} | {OutcomeText(f.Outcome)} | {Cell(string.Join("; ", f.Expected))} | {Cell(f.Found ?? "")} | {Cell(string.Join("; ", f.Forbidden))} | {Cell(f.Source)} | {Cell(f.Target)} |\n");
+            sb.Append('\n');
+        }
+
+        var inconsistent = r.Entries.Where(e => e.Inconsistent).ToList();
+        if (inconsistent.Count > 0)
+        {
+            sb.Append("## Inconsistent entries\n\n");
+            foreach (var e in inconsistent) sb.Append(Invariant, $"- Entry {e.Entry} ({Cell(string.Join("; ", e.SourceTerms))}): {Cell(Renderings(e))}.\n");
+            sb.Append('\n');
+        }
+
+        if (r.Readiness is { } ready)
+        {
+            sb.Append("## Readiness of the entries used\n\n");
+            if (ready.Findings.Count == 0) sb.Append("No findings.\n");
+            foreach (var f in ready.Findings) sb.Append("- ").Append(Cell(Describe(f))).Append('\n');
+            sb.Append('\n');
+        }
+        return sb.ToString();
+    }
+
+    private static void AfterHeading(StringBuilder sb, AfterCheckResult r, bool markdown = false)
+    {
+        var end = markdown ? "  \n" : "\n";
+        sb.Append(Invariant, $"Mode: after translation{end}");
+        sb.Append(Invariant, $"Document: {r.Document}{end}");
+        sb.Append(Invariant, $"Termbase: {r.Termbase}{end}");
+        sb.Append(Invariant, $"Source language: {r.SourceLanguage}{end}");
+        sb.Append(Invariant, $"Target language: {r.TargetLanguage}{end}");
+        sb.Append(Invariant, $"Segments read: {r.SegmentsRead}; translated: {r.Translated}; untranslated (left out): {r.Untranslated}.{end}");
+        sb.Append(Invariant, $"Translated segments with at least one termbase term: {r.SegmentsWithTerms} ({r.Coverage * 100:0.0}%).{end}");
+    }
+
+    private static void Outcomes(StringBuilder sb, AfterCheckResult r, string end)
+    {
+        var cannotCheck = r.Entries.Count(e => e.Unchecked is not null);
+        sb.Append(Invariant, $"Entries used: {r.Entries.Count} of {r.EntriesInTermbase}; can't be checked (no preferred {r.TargetLanguage} term): {cannotCheck}.{end}");
+        sb.Append(Invariant, $"Entries in segments: used {r.Count(TermOutcome.Used)}, inflected {r.Count(TermOutcome.Inflected)}, admitted {r.Count(TermOutcome.Admitted)}, not used {r.Count(TermOutcome.NotUsed)}.{end}");
+        sb.Append(Invariant, $"Segments with a forbidden term: {r.Findings.Where(f => f.Forbidden.Count > 0).Select(f => f.Location).Distinct().Count()}.{end}");
+        sb.Append(Invariant, $"Inconsistent entries (more than one target term): {r.Entries.Count(e => e.Inconsistent)}.{end}");
+        if (r.Readiness is { } ready) sb.Append(Invariant, $"Readiness findings for the entries used: {ready.Findings.Count}.{end}");
+    }
+
+    /// <summary>Entries with something to review, the most first: not used, admitted, forbidden, inconsistent.</summary>
+    private static IEnumerable<AfterEntry> ToReview(AfterCheckResult r) => r.Entries
+        .Where(e => e.Unchecked is null && (e.NotUsed + e.Admitted + e.ForbiddenSegments > 0 || e.Inconsistent))
+        .OrderByDescending(e => e.NotUsed + e.Admitted + e.ForbiddenSegments).ThenByDescending(e => e.Segments).ThenBy(e => e.Entry);
+
+    private static string AfterEntryLine(AfterEntry e)
+    {
+        var parts = new List<string>();
+        if (e.NotUsed > 0) parts.Add($"not used {e.NotUsed}");
+        if (e.Admitted > 0) parts.Add($"admitted {e.Admitted}");
+        if (e.ForbiddenSegments > 0) parts.Add($"forbidden in {e.ForbiddenSegments}");
+        if (e.Inconsistent) parts.Add($"rendered by {Renderings(e)}");
+        return $"entry {e.Entry}, {e.Segments} segment{(e.Segments == 1 ? "" : "s")}: {string.Join("; ", e.SourceTerms)} → {string.Join("; ", e.Preferred)}: {string.Join(", ", parts)}";
+    }
+
+    private static string Renderings(AfterEntry e) => string.Join(", ", e.Renderings.Select(x => $"{x.Term} ({x.Segments})"));
+
+    private static string OutcomeText(TermOutcome o) => o switch
+    {
+        TermOutcome.Used => "used",
+        TermOutcome.Inflected => "inflected",
+        TermOutcome.Admitted => "admitted",
+        _ => "not used",
+    };
 
     private static void Heading(StringBuilder sb, DocumentCheckResult r, bool markdown = false)
     {

@@ -15,10 +15,10 @@ itself and deterministically; the AI model only calls it and talks about the res
 - Logging only to standard error: standard output carries MCP.
 - `Vocabula.Terminology` by project reference to the vocabula checkout beside this one.
 
-## 3. Document check (`lab/Checks/DocumentCheck.cs`, `Report.cs`; tool `check_document`)
+## 3. Document check (`lab/Checks/DocumentCheck.cs`, `AfterCheck.cs`, `Report.cs`; tool `check_document`)
 
-Modes: `before` (a document prepared for translation) is built; `after` (a translated document, its segment pairs)
-and `target_only` (the translation alone) are refused as not built yet.
+Modes: `before` (a document prepared for translation) and `after` (a translated document, its segment pairs) are
+built; `target_only` (the translation alone) is refused as not built yet.
 
 **Before translation.**
 
@@ -45,11 +45,37 @@ and `target_only` (the translation alone) are refused as not built yet.
 - **Result**: segments read, segments with at least one term (coverage), entries in the termbase, entries used (most
   segments first), the readiness report.
 
+**After translation** (`AfterCheck`).
+
+- **Inputs**: as before, with the target language required.  `.sdlxliff` and `.tmx` only (segment pairs); an SDLXLIFF
+  whose languages (`SdlxliffReader.Languages`) aren't the source and target asked for is refused, naming the file's;
+  a TMX's two languages are found as before (`TmxLanguage`).
+- **Segments**: pairs with a source; those without target text are counted as untranslated and left out.  A file with
+  no target text is refused.
+- **Source side**: as before (index, spellings, `Find`); a segment counts an entry once.
+- **Target side**, per segment and entry, by `TranslationCheck.Item`'s target terms (the status field's preferred,
+  admitted, and deprecated or superseded), in the target language's culture and stemmer, in this order: **Used** (a
+  preferred term's words in order, whatever separates them), **Inflected** (a preferred term only by the stemmer),
+  **Admitted**, otherwise **Not used**.  The deprecated and superseded terms found are recorded alongside.  "Not used"
+  says the term wasn't found, not that the translation is wrong.
+- **Can't be checked**: an entry without a preferred target term (`Item` null: no target term, or none marked
+  preferred) is listed with the reason and left out of the outcomes.
+- **Consistency**: the target terms each entry was rendered by (grouped by their words after folding), with segment
+  counts; more than one is inconsistent, preferred synonyms included.
+- **Result**: segments read and untranslated, translated segments with a term (coverage), entries used (most segments
+  first) with their outcome counts, forbidden segments and renderings, every segment-entry finding (location, source,
+  target, entry, source term, expected, outcome, found, forbidden) for the review workbook to come, and readiness on
+  the entries used.
+
 **Report** (`Report`): `Summary` (the tool's answer: the headline figures, the 15 most used entries, the report's path),
 `Markdown` (every entry in a table, the readiness findings in sentences: `Describe`), `Write` (to
-`%LOCALAPPDATA%\vocabulaLab\reports\<document>_<yyyyMMdd-HHmmss>.md`, UTF-8 without a byte order mark).
+`%LOCALAPPDATA%\vocabulaLab\reports\<document>_<yyyyMMdd-HHmmss>.md`, UTF-8 without a byte order mark).  After
+translation the summary gives the outcome counts and the 15 entries with the most to review (not used, admitted,
+forbidden, inconsistent); the Markdown has every entry's counts and renderings, the findings to review (Not used,
+Admitted, or a forbidden term; Used and Inflected are counted only), the inconsistent entries and readiness.
 
-**Errors**: `CheckException` (no file, not a `.ttb`, unknown language, a file kind not read, a mode not built) and
+**Errors**: `CheckException` (no file, not a `.ttb`, unknown language, a file kind not read, a mode not built, no
+target language or text after translation, a file in other languages) and
 the library's `SourceException` and `TermbaseException` become `McpException` with a sentence, so the client shows it
 as the tool's error.
 
@@ -57,11 +83,14 @@ as the tool's error.
 counts and order; spellings that differ in case or separator as one term; the region finding with the language's own
 code; preferred targets and the no-target note; readiness on the entries used only, and none without
 them; languages by name, locale and code, and an unknown one; refusals; TMX; the report file; the tool's summary and
-its errors.
+its errors.  (`AfterCheckTests`, on a termbase with a status field and SDLXLIFF and TMX files made there): each
+outcome, inflected forms and a compound split in two words, a forbidden term beside the outcome, an inconsistent
+entry, an entry that can't be checked, untranslated segments, TMX, the refusals, the report and the tool's summary.
+Both classes share one collection: `DocumentTools.ReportFolder` is static.
 
 ## 4. Not built yet
 
-- `after` and `target_only` modes, and an Excel report with category and severity columns for review.
+- `target_only` mode, and an Excel report with category and severity columns for review.
 - Terms the document has that the termbase lacks (vocabula's extraction candidates).
 - `compare_translations` and `summarise_review`.
 - Studio projects, Trados Cloud and `.sdltb`.
