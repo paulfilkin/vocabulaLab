@@ -71,11 +71,12 @@ public static class TargetOnlyCheck
     public static TargetOnlyResult Run(string documentPath, string termbasePath, string? targetLanguage, CancellationToken cancel = default)
     {
         DocumentCheck.MustExist(documentPath, termbasePath);
-        if (string.IsNullOrWhiteSpace(targetLanguage))
-            throw new CheckException("The target_only mode needs the translation's language as the target language: its name in the termbase (German), its locale (DE-DE) or a language code (de).");
+        // A Studio project or an SDLXLIFF file names its target language, so it can be left out for one.
+        var targetAsked = Inputs.TargetOf(documentPath, targetLanguage,
+            "The target_only mode needs the translation's language as the target language: its name in the termbase (German), its locale (DE-DE) or a language code (de).")!;
 
         using var termbase = TtbTermbase.Open(termbasePath, readOnly: true);
-        var target = DocumentCheck.Language(termbase, targetLanguage);
+        var target = DocumentCheck.Language(termbase, targetAsked);
         var culture = DocumentCheck.CultureOf(target.Locale) ?? CultureInfo.InvariantCulture;
         var stemmer = Stemmers.For(culture);
 

@@ -95,19 +95,22 @@ public sealed record AfterCheckResult(
 /// </summary>
 public static class AfterCheck
 {
-    public static AfterCheckResult Run(string documentPath, string termbasePath, string sourceLanguage, string? targetLanguage,
+    public static AfterCheckResult Run(string documentPath, string termbasePath, string? sourceLanguage, string? targetLanguage,
         CancellationToken cancel = default)
     {
         DocumentCheck.MustExist(documentPath, termbasePath);
-        if (string.IsNullOrWhiteSpace(targetLanguage))
-            throw new CheckException("The after mode needs the target language: its name in the termbase (German), its locale (DE-DE) or a language code (de).");
         var kind = SourceFiles.KindOf(documentPath);
         if (kind is not (SourceKind.Sdlxliff or SourceKind.Tmx) && !Inputs.IsProject(documentPath))
             throw new CheckException($"The after mode reads translated segment pairs: give an .sdlxliff or .tmx file or a Studio project (.sdlproj, .sdlppx, .sdlrpx), not {Path.GetFileName(documentPath)}.");
+        // A Studio project or an SDLXLIFF file names its languages, so either can be left out for one.
+        var sourceAsked = Inputs.SourceOf(documentPath, sourceLanguage,
+            "The after mode needs the source language: its name in the termbase (English), its locale (EN-GB) or a language code (en).");
+        var targetAsked = Inputs.TargetOf(documentPath, targetLanguage,
+            "The after mode needs the target language: its name in the termbase (German), its locale (DE-DE) or a language code (de).")!;
 
         using var termbase = TtbTermbase.Open(termbasePath, readOnly: true);
-        var source = DocumentCheck.Language(termbase, sourceLanguage);
-        var target = DocumentCheck.Language(termbase, targetLanguage);
+        var source = DocumentCheck.Language(termbase, sourceAsked);
+        var target = DocumentCheck.Language(termbase, targetAsked);
         var sourceCulture = DocumentCheck.CultureOf(source.Locale) ?? CultureInfo.InvariantCulture;
         var targetCulture = DocumentCheck.CultureOf(target.Locale) ?? CultureInfo.InvariantCulture;
         var sourceStemmer = Stemmers.For(sourceCulture);

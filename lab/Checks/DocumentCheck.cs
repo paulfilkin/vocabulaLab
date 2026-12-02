@@ -77,7 +77,7 @@ public sealed record DocumentCheckResult(
 /// </summary>
 public static class DocumentCheck
 {
-    public static DocumentCheckResult Run(string documentPath, string termbasePath, string sourceLanguage, string? targetLanguage,
+    public static DocumentCheckResult Run(string documentPath, string termbasePath, string? sourceLanguage, string? targetLanguage,
         CheckMode mode = CheckMode.Before, CancellationToken cancel = default, int candidates = DefaultCandidates)
     {
         if (mode != CheckMode.Before)
@@ -85,10 +85,16 @@ public static class DocumentCheck
         if (candidates < 0)
             throw new CheckException("The number of missing terms to list can't be negative: give 0 to leave them out, or a number such as 30.");
         MustExist(documentPath, termbasePath);
+        // A Studio project or an SDLXLIFF file names its languages, so either can be left out for one.
+        var sourceAsked = Inputs.SourceOf(documentPath, sourceLanguage,
+            "The before mode needs the source language: its name in the termbase (English), its locale (EN-GB) or a language code (en).");
+        var targetAsked = Inputs.TargetOf(documentPath, targetLanguage, refusal: null);
 
         using var termbase = TtbTermbase.Open(termbasePath, readOnly: true);
-        var source = Language(termbase, sourceLanguage);
-        var target = targetLanguage is null ? null : Language(termbase, targetLanguage);
+        var source = Language(termbase, sourceAsked);
+        // The target is optional here: one taken from the input that the termbase lacks is left out, as if not given.
+        var target = targetAsked is null ? null
+            : string.IsNullOrWhiteSpace(targetLanguage) ? TryLanguage(termbase, targetAsked) : Language(termbase, targetAsked);
         var culture = CultureOf(source.Locale) ?? CultureInfo.InvariantCulture;
         var stemmer = Stemmers.For(culture);
 
@@ -192,6 +198,13 @@ public static class DocumentCheck
         }
         var all = string.Join(", ", termbase.Indexes.Select(Name));
         throw new CheckException($"The termbase has no language '{language}', or more than one matches it.  Its languages: {all}.");
+    }
+
+    /// <summary>The termbase's index for a language, as <see cref="Language"/> finds it, or null when there is none.</summary>
+    internal static TermIndex? TryLanguage(TtbTermbase termbase, string language)
+    {
+        try { return Language(termbase, language); }
+        catch (CheckException) { return null; }
     }
 
     internal static CultureInfo? CultureOf(string code)
