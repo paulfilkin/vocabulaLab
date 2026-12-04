@@ -4,7 +4,8 @@ vocabulaLab checks documents and translations against a vocabula termbase (`.ttb
 your own words; the Assistant calls the Lab, and the Lab reads the files, counts what it finds and writes a report.
 
 This guide explains how it works, what each check does, what to ask, and how to read what comes back.  To install the
-Lab and connect it to vocabula, see `Installing vocabulaLab.md`.
+Lab and connect it to vocabula, see the install guide, `Installing vocabulaLab.pdf`, in the release zip beside this
+one.
 
 ## 1. How it works
 
@@ -264,7 +265,7 @@ The Lab stops with a sentence saying what to do.  The Assistant passes it on.
 | … has no target text | The file isn't translated yet.  Use the before check, or give the translated file. |
 | None of the project's files is on this computer | A Trados Cloud project: open it in Studio so its files are downloaded. |
 | The Assistant gives up waiting | A large document can take longer than the Assistant waits.  Raise "Wait for answers" in the server's settings in vocabula. |
-| The server doesn't start, or shows no tools | See `Installing vocabulaLab.md`: the .NET 10 runtime, the exe's path, and Unblock. |
+| The server doesn't start, or shows no tools | See the install guide, `Installing vocabulaLab.pdf`: the .NET 10 runtime, the exe's path, and Unblock. |
 
 To report a problem, raise an issue in the repository and describe your files rather than attaching them.  Never
 attach customer termbases or documents.

@@ -16,11 +16,12 @@ translation against a termbase.  This guide installs a release and connects it.
 
 1. Open the repository's Releases page: https://github.com/paulfilkin/vocabulaLab/releases
 2. Under the newest release, download `vocabulaLab-v<version>.zip`.
-3. Unpack it to a folder of your own, for example `%LOCALAPPDATA%\Programs\vocabulaLab`.  Keep the files together:
-   `VocabulaLab.exe` needs the files beside it.
+3. Right-click the zip, choose Properties, tick Unblock and choose OK.  Windows marks files from the internet, and
+   without this vocabula may not be able to start the server.
+4. Unpack it to a folder of your own, for example `%LOCALAPPDATA%\Programs\vocabulaLab`.  Keep the files together:
+   `VocabulaLab.exe` needs `e_sqlite3.dll` beside it.  The zip also has this guide and `vocabulaLab Help.pdf`.
 
-Windows may say the files came from the internet.  If vocabula can't start the server later, right-click the zip,
-choose Properties, tick Unblock, and unpack it again.
+If there is no Unblock box in Properties, the zip isn't marked and there is nothing to do.
 
 ## 3. Add it to vocabula
 
@@ -71,7 +72,7 @@ and the time.  Paste that path into File Explorer's address bar to open the fold
 ## 6. Updating
 
 1. In vocabula, switch the server off: untick "On" in its settings.
-2. Download the new release and unpack it over the old files.
+2. Download the new release, unblock it as in section 2, and unpack it over the old files.
 3. Tick "On" again.
 
 ## 7. Reporting a problem
