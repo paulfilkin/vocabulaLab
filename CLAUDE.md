@@ -20,13 +20,20 @@ only).  A `CLAUDE.local.md` beside this file, where there is one, adds instructi
 ```
 /
 ├─ vocabulaLab.sln
+├─ README.md
 ├─ global.json              selects the Microsoft Testing Platform for dotnet test
 ├─ lab/                     VocabulaLab.exe (.NET 10, x64): the MCP server
 │  ├─ Program.cs            the host, the stdio transport, logging to standard error
 │  ├─ Checks/               DocumentCheck (before), AfterCheck (after), TargetOnlyCheck, CompareCheck, ReviewWorkbook (.xlsx), ReviewSummary (MQM score), Inputs (Studio projects); no MCP.  Report (summary, Markdown, readiness in words)
 │  └─ Tools/                DocumentTools: check_document; CompareTools: compare_translations; ReviewTools: summarise_review; ProjectTools: list_studio_projects
 ├─ tests/VocabulaLab.Tests/ xUnit v3 tests on termbases and documents the tests make
-└─ Docs/Design/             TDD_vocabulaLab.md
+└─ Docs/
+   ├─ Design/               TDD_vocabulaLab.md
+   ├─ Help/                 vocabulaLab Help.md and .pdf; images/ (screenshots of vocabula's Assistant on made-up
+   │                        printer-guide data); help.css; build-pdf.ps1, which remakes both PDFs
+   ├─ Installing vocabulaLab.md and .pdf    the testers' install guide
+   ├─ Working with Git.md
+   └─ Research/, Build_Progress/            local only (ignored)
 ```
 
 It references `..\Vocabula\terminology\Vocabula.Terminology.csproj`: the vocabula checkout must sit beside this one.
@@ -46,8 +53,12 @@ Settings › Assistant › MCP servers › Add, stdio, with that path as the com
 Not multifariousRelease: the Lab is private and never goes to the website.  A release is a version tag (`v0.1.0`) on
 `main`, pushed by name (`git push origin v0.1.0`) only when Paul asks.  `.github/workflows/release.yml` builds it
 against vocabula's `main`, publishes a framework-dependent single-file exe with the tag's version, and attaches the zip
-to a GitHub release, visible only to people with access.  Testers install from there: `Docs\Installing vocabulaLab.md`.
+to a GitHub release, visible only to people with access.  The zip holds `VocabulaLab.exe`, `e_sqlite3.dll`,
+`Installing vocabulaLab.pdf` and `vocabulaLab Help.pdf`.  Testers install from there: `Docs\Installing vocabulaLab.md`.
 The server reports its exe's version to clients, so a release reports the tag's number; nothing is set by hand.
+
+`release.yml` takes the PDFs as they are committed.  When the help or the install guide changes, run
+`.\Docs\Help\build-pdf.ps1` (it needs Pandoc and Microsoft Edge) and commit the PDF with its Markdown.
 
 ## Working rules for this project
 
@@ -66,3 +77,6 @@ The server reports its exe's version to clients, so a release reports the tag's 
   before building.
 - **The .sdltb helper.**  The library's reference builds vocabula's `jet` project.  On 2 December 2026 the first build
   failed once on a locked `jet\obj\Debug\net48\win-x86\Vocabula.Jet.exe` with nothing running; building again worked.
+- **Both PDFs remade.**  `build-pdf.ps1` always remakes the help's and the install guide's PDFs, and one whose Markdown
+  hasn't changed still comes out with different bytes.  Commit only the PDF whose Markdown changed and revert the
+  other (`git checkout -- <pdf>`).
