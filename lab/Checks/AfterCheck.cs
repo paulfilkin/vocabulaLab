@@ -27,8 +27,8 @@ public enum TermOutcome
 public sealed record AfterFinding(string Location, string Source, string Target, int Entry, string SourceTerm,
     IReadOnlyList<string> Expected, TermOutcome Outcome, string? Found, IReadOnlyList<string> Forbidden, int Segment, string File);
 
-/// <summary>A segment pair as read: where it is, its source, whether it has target text, and its file.</summary>
-public sealed record SegmentPair(string Location, string Source, bool Translated, string File);
+/// <summary>A segment pair as read: where it is, its source, whether it has target text, its file and its target text.</summary>
+public sealed record SegmentPair(string Location, string Source, bool Translated, string File, string? Target = null);
 
 /// <summary>A file's figures after translation: its segments, the untranslated ones, those with a term, the outcomes and the segments with a forbidden term.</summary>
 public sealed record AfterFile(string File, int Segments, int Untranslated, int WithTerms, int Used, int Inflected, int Admitted, int NotUsed, int Forbidden);
@@ -210,7 +210,7 @@ public static class AfterCheck
             pairs.Count - translated.Count, covered.Count, ids.Count,
             entries.OrderByDescending(e => e.Segments).ThenBy(e => e.Entry).ToList(),
             findings.OrderBy(f => f.Segment).ThenBy(f => f.Finding.Entry).Select(f => f.Finding).ToList(), readiness,
-            pairs.Select(s => new SegmentPair(s.Location, s.Source, !string.IsNullOrWhiteSpace(s.Target), s.Document)).ToList(), project) { Regions = regions };
+            pairs.Select(s => new SegmentPair(s.Location, s.Source, !string.IsNullOrWhiteSpace(s.Target), s.Document, s.Target)).ToList(), project) { Regions = regions };
     }
 
     /// <summary>The outcome in one target text, and the target term found: preferred as it is, preferred inflected, admitted.</summary>

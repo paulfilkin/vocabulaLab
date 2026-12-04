@@ -384,7 +384,7 @@ public static class Report
         Save("compare_" + Path.GetFileName(r.First), Markdown(r), folder, now);
 
     /// <summary>The comparison's totals side by side, and the entries that differ most.</summary>
-    public static string Summary(CompareResult r, string? reportPath, int top = 15)
+    public static string Summary(CompareResult r, string? reportPath, int top = 15, string? workbookPath = null)
     {
         var sb = new StringBuilder();
         CompareHeading(sb, r, "\n");
@@ -403,6 +403,11 @@ public static class Report
                 sb.Append(Invariant, $"- entry {e.Entry}: {string.Join("; ", e.SourceTerms)} → {string.Join("; ", e.Preferred)}: {e.Differing} of {e.Segments} segment{(e.Segments == 1 ? "" : "s")} differ; closer: {r.FirstLabel} {e.FirstCloser}, {r.SecondLabel} {e.SecondCloser}\n");
         }
         sb.Append('\n').Append(CloserNote).Append('\n');
+        if (workbookPath is not null)
+        {
+            var segments = CompareWorkbook.ToReview(r).Count;
+            sb.Append(Invariant, $"\nThe blind review workbook ({segments} segment{(segments == 1 ? "" : "s")} translated in both, each version called A or B at random; a person sets the MQM category and severity of every error in Excel, without opening this report, which names the translations; then summarise_review unblinds and scores it): {workbookPath}\n");
+        }
         if (reportPath is not null) sb.Append(Invariant, $"\nThe full report: {reportPath}\n");
         return sb.ToString();
     }
@@ -616,6 +621,106 @@ public static class Report
         }
         else sb.Append("No quality score: the evaluation word count is 0.").Append(end);
         if (r.Unclassified.Count > 0) sb.Append("The score leaves out the findings still to classify.").Append(end);
+    }
+
+    private const string CompareScoreNote = "The scores are a person's review of whole segments, blind to which translation is which.  The difference is the second translation's penalty minus the first's per segment: below 0, the second has fewer or lighter errors.  When the confidence interval includes 0, the review doesn't show a difference.";
+
+    /// <summary>Saves a comparison review's Markdown report, named review_ and the workbook's name and the time; returns its path.</summary>
+    public static string Write(CompareReviewResult r, string? folder = null, DateTime? now = null) =>
+        Save("review_" + Path.GetFileName(r.Workbook), Markdown(r), folder, now);
+
+    /// <summary>The comparison review's figures for both translations, the difference, the dimensions and the rows still to classify.</summary>
+    public static string Summary(CompareReviewResult r, string? reportPath, int top = 15)
+    {
+        var sb = new StringBuilder();
+        CompareReviewHeading(sb, r, "\n");
+        if (r.Dimensions.Count > 0)
+        {
+            sb.Append(Invariant, $"\nBy dimension ({r.First.Label} / {r.Second.Label}):\n");
+            foreach (var d in r.Dimensions)
+                sb.Append(Invariant, $"- {d.Dimension}: errors {d.FirstErrors} / {d.SecondErrors}, penalty {d.FirstPenalty:0.##} / {d.SecondPenalty:0.##}\n");
+        }
+        if (r.Unclassified.Count > 0)
+            sb.Append(Invariant, $"\nStill to classify (of {r.Unclassified.Count}): {string.Join(", ", r.Unclassified.Take(top))}{(r.Unclassified.Count > top ? ", ..." : "")}\n");
+        sb.Append('\n').Append(CompareScoreNote).Append('\n');
+        if (reportPath is not null) sb.Append(Invariant, $"\nThe full report: {reportPath}\n");
+        return sb.ToString();
+    }
+
+    /// <summary>The comparison review as Markdown: the figures side by side, the dimensions, the counts, the weights and the rows still to classify.</summary>
+    public static string Markdown(CompareReviewResult r)
+    {
+        var sb = new StringBuilder();
+        sb.Append(Invariant, $"# Blind comparison review: {Cell(r.First.Label)} and {Cell(r.Second.Label)}\n\n");
+        CompareReviewHeading(sb, r, "  \n");
+        sb.Append('\n').Append(CompareScoreNote).Append("\n\n");
+
+        sb.Append("## By dimension\n\n");
+        if (r.Dimensions.Count == 0) sb.Append("No errors in the scored segments.\n\n");
+        else
+        {
+            sb.Append(Invariant, $"| Dimension | Errors: {Cell(r.First.Label)} | Errors: {Cell(r.Second.Label)} | Penalty: {Cell(r.First.Label)} | Penalty: {Cell(r.Second.Label)} |\n|---|---|---|---|---|\n");
+            foreach (var d in r.Dimensions) sb.Append(Invariant, $"| {Cell(d.Dimension)} | {d.FirstErrors} | {d.SecondErrors} | {d.FirstPenalty:0.##} | {d.SecondPenalty:0.##} |\n");
+            sb.Append('\n');
+        }
+
+        foreach (var side in new[] { r.First, r.Second })
+        {
+            sb.Append(Invariant, $"## {Cell(side.Label)}: by category and severity\n\n");
+            if (side.Counts.Count == 0) sb.Append("No errors.\n\n");
+            else
+            {
+                sb.Append("| Category | Severity | Errors | Penalty |\n|---|---|---|---|\n");
+                foreach (var c in side.Counts) sb.Append(Invariant, $"| {Cell(c.Category)} | {Cell(c.Severity)} | {c.Findings} | {c.Penalty:0.##} |\n");
+                sb.Append('\n');
+            }
+        }
+
+        sb.Append("## Severity weights\n\n| Severity | Weight |\n|---|---|\n");
+        foreach (var (name, weight) in r.Severities) sb.Append(Invariant, $"| {Cell(name)} | {weight:0.##} |\n");
+        sb.Append('\n');
+
+        if (r.Unclassified.Count > 0)
+        {
+            sb.Append("## Still to classify\n\n");
+            foreach (var u in r.Unclassified) sb.Append("- ").Append(Cell(u)).Append('\n');
+            sb.Append('\n');
+        }
+        return sb.ToString();
+    }
+
+    private static void CompareReviewHeading(StringBuilder sb, CompareReviewResult r, string end)
+    {
+        string Score(ReviewSide s) => r.Score(s) is { } x ? x.ToString("0.##", Invariant) : "n/a";
+        string PerThousand(ReviewSide s) => r.PerThousand(s) is { } x ? x.ToString("0.##", Invariant) : "n/a";
+        sb.Append(Invariant, $"Review workbook: {r.Workbook}{end}");
+        sb.Append(Invariant, $"First: {r.First.Label} ({r.First.File}){end}");
+        sb.Append(Invariant, $"Second: {r.Second.Label} ({r.Second.File}){end}");
+        sb.Append(Invariant, $"Termbase: {r.Termbase}{end}");
+        sb.Append(Invariant, $"Source language: {r.SourceLanguage}; target language: {r.TargetLanguage}{end}");
+        sb.Append(Invariant, $"Segments: {r.Segments}; scored: {r.Scored}; still to classify: {r.Unclassified.Count}.{end}");
+        sb.Append(Invariant, $"Evaluation word count (source words of the scored segments): {r.Words}{end}");
+        sb.Append(Invariant, $"Figures below: {r.First.Label} / {r.Second.Label}.{end}");
+        sb.Append(Invariant, $"Errors: {r.First.Errors} / {r.Second.Errors}");
+        foreach (var (name, weight) in r.Severities.Where(s => s.Weight > 0))
+            sb.Append(Invariant, $"; {name.ToLowerInvariant()} {r.First.Count(name)} / {r.Second.Count(name)}");
+        sb.Append('.').Append(end);
+        sb.Append(Invariant, $"Penalty total: {r.First.Penalty:0.##} / {r.Second.Penalty:0.##}; per 1,000 words: {PerThousand(r.First)} / {PerThousand(r.Second)}.{end}");
+        sb.Append(Invariant, $"Quality score (MQM raw, 100 × (1 − penalty / words)): {Score(r.First)} / {Score(r.Second)}");
+        if (r.Score(r.First) is { } a && r.Score(r.Second) is { } b) sb.Append(Invariant, $" ({b - a:+0.##;-0.##;0} points)");
+        if (r.PassThreshold is { } t)
+            sb.Append(Invariant, $"; threshold {t:0.##}: {(r.Passed(r.First) == true ? "pass" : "fail")} / {(r.Passed(r.Second) == true ? "pass" : "fail")}");
+        sb.Append('.').Append(end);
+        sb.Append(Invariant, $"Segments where {r.Second.Label} is better: {r.Better}; worse: {r.Worse}; the same: {r.Same}.{end}");
+        if (r.MeanDifference is { } mean && r.Interval is { } ci)
+            sb.Append(Invariant, $"Mean penalty difference per segment ({r.Second.Label} minus {r.First.Label}): {mean:+0.###;-0.###;0}; 95% confidence interval {ci.Low:+0.###;-0.###;0} to {ci.High:+0.###;-0.###;0} (bootstrap, {CompareReview.Resamples:N0} resamples).{end}");
+        sb.Append(r.SignTest is { } p
+            ? string.Create(Invariant, $"Sign test, better against worse: p = {p:0.####}.{end}")
+            : $"Sign test: no segment differs.{end}");
+        sb.Append(r.PreferredShare(true) is { } pa && r.PreferredShare(false) is { } pb
+            ? string.Create(Invariant, $"Preferred term, from the term check over every compared segment: {pa * 100:0.0}% / {pb * 100:0.0}% ({r.TermPairs} segment and entry pairs).{end}")
+            : $"Preferred term: no termbase terms in the compared segments.{end}");
+        if (r.Unclassified.Count > 0) sb.Append("The scores leave out the segments still to classify.").Append(end);
     }
 
     private static string CountLine(ReviewCount c) =>

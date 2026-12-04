@@ -79,6 +79,12 @@ public sealed record TermEffect(int Compared, int UntranslatedFirst, int Untrans
 public sealed record CompareEntry(int Entry, IReadOnlyList<string> SourceTerms, IReadOnlyList<string> Preferred, int Segments,
     SideCounts First, SideCounts Second, int Differing, int FirstCloser, int SecondCloser);
 
+/// <summary>A paired segment: both locations, the source, and each side's target (null when untranslated there).</summary>
+public sealed record ComparePair(string FirstLocation, string SecondLocation, string Source, string? FirstTarget, string? SecondTarget)
+{
+    public bool Translated => !string.IsNullOrWhiteSpace(FirstTarget) && !string.IsNullOrWhiteSpace(SecondTarget);
+}
+
 /// <summary>Two translations of one source checked against a termbase and compared segment by segment.</summary>
 public sealed record CompareResult(
     string First,
@@ -94,7 +100,8 @@ public sealed record CompareResult(
     IReadOnlyList<CompareEntry> Entries,
     IReadOnlyList<CompareFinding> Findings,
     IReadOnlyList<AfterEntry> Unchecked,
-    ReadinessReport? Readiness)
+    ReadinessReport? Readiness,
+    IReadOnlyList<ComparePair> Pairs)
 {
     public SideCounts FirstTotals => SideCounts.Of(Findings.Select(f => f.First));
     public SideCounts SecondTotals => SideCounts.Of(Findings.Select(f => f.Second));
@@ -178,8 +185,10 @@ public static class CompareCheck
             using var termbase = TtbTermbase.Open(termbasePath, readOnly: true);
             readiness = termbase.CheckReadiness(used, cancel: cancel);
         }
+        var paired = pairs.OrderBy(p => p.A).Select(p => new ComparePair(a.Pairs[p.A].Location, b.Pairs[p.B].Location, a.Pairs[p.A].Source,
+            a.Pairs[p.A].Target, b.Pairs[p.B].Target)).ToList();
         return new CompareResult(first, second, labelA, labelB, termbasePath, a.SourceLanguage, a.TargetLanguage, pairs.Count,
-            onlyInFirst, onlyInSecond, entries, findings, uncheckedEntries, readiness);
+            onlyInFirst, onlyInSecond, entries, findings, uncheckedEntries, readiness, paired);
     }
 
     /// <summary>A side from its after-check finding; none means the segment is untranslated there.</summary>

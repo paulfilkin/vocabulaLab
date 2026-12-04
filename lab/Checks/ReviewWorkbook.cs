@@ -42,7 +42,7 @@ public static class ReviewWorkbook
     public const string CategoriesLabel = "MQM categories";
     public const string SeveritiesLabel = "Severity";
 
-    private const uint Bold = 1, Wrap = 2;
+    internal const uint Bold = 1, Wrap = 2;
 
     private static string CategoryColumn => ColumnName(Array.IndexOf(Columns, "MQM category"));
     private static string SeverityColumn => ColumnName(Array.IndexOf(Columns, "Severity"));
@@ -127,7 +127,7 @@ public static class ReviewWorkbook
         _ => "not used",
     };
 
-    private static DataValidation ListOf(string range, string name) => new()
+    internal static DataValidation ListOf(string range, string name) => new()
     {
         Type = DataValidationValues.List,
         AllowBlank = true,
@@ -136,10 +136,10 @@ public static class ReviewWorkbook
         Formula1 = new Formula1(name),
     };
 
-    private static IEnumerable<Column> Widths(int[] widths) =>
+    internal static IEnumerable<Column> Widths(int[] widths) =>
         widths.Select((w, i) => new Column { Min = (uint)(i + 1), Max = (uint)(i + 1), Width = w, CustomWidth = true });
 
-    private static Row Row(uint index, IEnumerable<Cell> cells)
+    internal static Row Row(uint index, IEnumerable<Cell> cells)
     {
         var row = new Row { RowIndex = index };
         var column = 0;
@@ -158,13 +158,13 @@ public static class ReviewWorkbook
         return name;
     }
 
-    private static Cell Text(string text, uint style = 0) =>
+    internal static Cell Text(string text, uint style = 0) =>
         new(new InlineString(new Text(text) { Space = SpaceProcessingModeValues.Preserve })) { DataType = CellValues.InlineString, StyleIndex = style };
 
-    private static Cell Number(int value) => new(new CellValue(value)) { DataType = CellValues.Number };
+    internal static Cell Number(int value) => new(new CellValue(value)) { DataType = CellValues.Number };
 
     /// <summary>Default, bold, and wrapped at the top.</summary>
-    private static Stylesheet Styles() => new(
+    internal static Stylesheet Styles() => new(
         new Fonts(new Font(), new Font(new Bold())) { Count = 2 },
         new Fills(new Fill(new PatternFill { PatternType = PatternValues.None }), new Fill(new PatternFill { PatternType = PatternValues.Gray125 })) { Count = 2 },
         new Borders(new Border()) { Count = 1 },
