@@ -41,6 +41,40 @@ public sealed record SideCounts(int Used, int Inflected, int Admitted, int NotUs
     }
 }
 
+/// <summary>
+/// One side's rates over the pairs translated on both sides, 0 to 1: the preferred term (as it is or inflected),
+/// accepted (preferred or admitted), a forbidden term, and the entries found with only one target term among the
+/// entries found.  Null when there is nothing to divide by.
+/// </summary>
+public sealed record SideRates(double? Preferred, double? Accepted, double? Forbidden, double? Consistent)
+{
+    internal static SideRates Of(IReadOnlyList<CompareFinding> pairs, Func<CompareFinding, CompareSide> side)
+    {
+        double? Share(Func<CompareSide, bool> test) => pairs.Count == 0 ? null : (double)pairs.Count(p => test(side(p))) / pairs.Count;
+        var found = pairs.Where(p => side(p).Found is not null).GroupBy(p => p.Entry)
+            .Select(g => g.Select(p => side(p).Found!).Distinct(StringComparer.OrdinalIgnoreCase).Count()).ToList();
+        return new SideRates(
+            Share(s => s.Rank == 3),
+            Share(s => s.Rank >= 2),
+            Share(s => s.Forbidden.Count > 0),
+            found.Count == 0 ? null : (double)found.Count(n => n == 1) / found.Count);
+    }
+}
+
+/// <summary>
+/// The termbase's effect, the first translation being the baseline: both sides' rates over the pairs translated on
+/// both sides, and how many of those pairs the second improved, made worse or left the same.  Pairs untranslated on
+/// either side are left out and counted.
+/// </summary>
+public sealed record TermEffect(int Compared, int UntranslatedFirst, int UntranslatedSecond, SideRates First, SideRates Second,
+    int Improved, int Worse, int Same)
+{
+    public int Net => Improved - Worse;
+
+    /// <summary>The second rate minus the first, in percentage points; null when either is.</summary>
+    public static double? Points(double? first, double? second) => first is null || second is null ? null : (second - first) * 100;
+}
+
 /// <summary>An entry in the paired segments: its terms, both sides' counts, and how many segments differ and which side is closer.</summary>
 public sealed record CompareEntry(int Entry, IReadOnlyList<string> SourceTerms, IReadOnlyList<string> Preferred, int Segments,
     SideCounts First, SideCounts Second, int Differing, int FirstCloser, int SecondCloser);
@@ -64,6 +98,18 @@ public sealed record CompareResult(
 {
     public SideCounts FirstTotals => SideCounts.Of(Findings.Select(f => f.First));
     public SideCounts SecondTotals => SideCounts.Of(Findings.Select(f => f.Second));
+
+    /// <summary>The termbase's effect, the first translation being the baseline.</summary>
+    public TermEffect Effect
+    {
+        get
+        {
+            var both = Findings.Where(f => f.First.Outcome is not null && f.Second.Outcome is not null).ToList();
+            return new TermEffect(both.Count, Findings.Count(f => f.First.Outcome is null), Findings.Count(f => f.Second.Outcome is null),
+                SideRates.Of(both, f => f.First), SideRates.Of(both, f => f.Second),
+                both.Count(f => f.Closer == 2), both.Count(f => f.Closer == 1), both.Count(f => !f.Differs));
+        }
+    }
 
     /// <summary>Entries found with more than one target term on a side.</summary>
     public int Inconsistent(bool first) => Findings.GroupBy(f => f.Entry)

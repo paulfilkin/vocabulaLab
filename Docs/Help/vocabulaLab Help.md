@@ -32,7 +32,7 @@ a folder of its own.
 | `check_document`, mode **before** | A document being prepared for translation: which termbase terms it uses, how often, and which frequent terms the termbase lacks. |
 | `check_document`, mode **after** | A translation: whether each segment used the termbase's preferred target term.  Also writes an Excel review workbook. |
 | `check_document`, mode **target only** | A translation without its source: which of the termbase's terms it uses, by status. |
-| `compare_translations` | Two translations of the same source, side by side: for example with and without the termbase, or human and machine. |
+| `compare_translations` | Two translations of the same source, side by side: for example with and without the termbase, or human and machine, with the termbase's effect in percentage points. |
 | `list_studio_projects` | The Trados Studio projects on this computer, so you can pick one instead of typing a path. |
 | `summarise_review` | A review workbook a person has filled in: the counts, the penalties and the MQM quality score. |
 
@@ -181,6 +181,30 @@ translation, or two vendors.
 The Lab runs the after check on both, pairs the segments by their source text, and sets the two outcomes side by side
 for each segment and entry, with the totals for each translation.  Segments only one file has are listed, not
 compared.  The files can be `.sdlxliff` or `.tmx`, in any mix; Studio projects aren't compared yet.
+
+The first translation is the baseline.  To measure what the termbase did, for example for a machine or LLM
+translation made with and without it, give the one made without the termbase first:
+
+> Compare C:\\Examples\\vocabulaLab\\printer-guide-plain.tmx and C:\\Examples\\vocabulaLab\\printer-guide-terms.tmx
+> against C:\\Examples\\vocabulaLab\\Office.ttb, English to German.  Call them "without termbase" and "with termbase".
+
+![The Assistant compares the printer guide translated without and with the termbase](images/compare.jpg)
+
+The result opens with the terminology effect, over the segment and entry pairs translated in both files:
+
+- **Preferred term**: the share with the preferred term, as it is or inflected.
+- **Preferred or admitted**: the share with an acceptable term.
+- **With a forbidden term**: the share with a deprecated or superseded term.  Here a fall is the improvement.
+- **Consistent entries**: the share of the entries found that were translated with only one term.
+
+Each figure is given for both translations, with the change from the first to the second in percentage points.  Below
+them, the pairs the second translation improved, made worse or left the same, and the net.  Pairs untranslated in
+either file are left out and counted.  The figures come from the term statuses in the termbase.  They measure
+terminology only, not the quality of the translation.
+
+The report has the same figures as a table, before the totals, the entries and the segments that differ:
+
+![The report's terminology effect](images/compare-report.jpg)
 
 ## 8. Studio projects
 
