@@ -165,7 +165,8 @@ Two translations of one source (with and without the termbase or a reference, hu
   report's path), `Markdown` (the terminology effect table with the change in points, the totals table, every entry, the segments that differ with both targets, the unpaired segments, the entries that can't
   be checked, readiness), written as `compare_<first file>_<yyyyMMdd-HHmmss>.md`.
 - **Tool**: `compare_translations(first, second, termbase, sourceLanguage, targetLanguage, firstLabel, secondLabel)`
-  (`lab/Tools/CompareTools.cs`), writing to the same folder as `check_document` (`DocumentTools.ReportFolder`).
+  (`lab/Tools/CompareTools.cs`), writing to the same folder as `check_document` (`DocumentTools.ReportFolder`), and the
+  blind review workbook beside the report (section 5).
 
 **Tests** (`CompareCheckTests`, an SDLXLIFF that applies the termbase against a TMX that doesn't): totals and pairing,
 the ranks on each side, Used and Inflected as one rank, a repeated sentence, an untranslated segment, per-entry counts
@@ -173,7 +174,7 @@ and an entry that can't be checked, the labels and the report, the tool and an e
 pairs translated on both sides, the improved, worse and same pairs both ways round, no terms (no rates), and the effect
 in the report and summary.
 
-## 5. Review workbook and scoring (`lab/Checks/ReviewWorkbook.cs`, `ReviewSummary.cs`, `Report.cs`; tool `summarise_review`)
+## 5. Review workbook and scoring (`lab/Checks/ReviewWorkbook.cs`, `ReviewSummary.cs`, `CompareWorkbook.cs`, `CompareReview.cs`, `Report.cs`; tool `summarise_review`)
 
 The after check's findings for a person to classify in Excel, and their MQM score.  The model never fills in a
 category or severity; the tool's description says so.
@@ -207,6 +208,51 @@ category or severity; the tool's description says so.
 **Tests** (`ReviewTests`, the cells filled in through shared strings and numbers as Excel saves them): the rows, header,
 lists and defined names, and the SDK's validator; the score, per 1,000 words, pass and fail; rows still to classify;
 an edited weight; a workbook without the File column; the refusals; the report; both tools.
+
+### Blind comparison review (#40)
+
+A person's review of two translations' whole segments, blind to which is which, scored per translation with the
+difference and its uncertainty.  It answers whether the termbase made the rest of the translation better or worse,
+which the term statuses can't.
+
+- **Workbook** (`CompareWorkbook.Write`): `compare_translations` writes it beside its report, `.xlsx` for `.md`, and
+  the summary gives its path, saying not to open the report first, as it names the translations.  The **Review** sheet
+  has each segment translated in both files (`CompareResult.Pairs`, which keeps both targets), numbered from 1: Segment,
+  Source, Termbase terms (each entry's source terms in the segment and its preferred terms, the same for both
+  versions), Version, Target, Category 1 to 3 and Severity 1 to 3, Note.  The two versions are rows A and B, which
+  translation is A chosen at random per segment; versions the same have one row, Version "Same", whose errors count for
+  both.  Untranslated and unpaired segments aren't listed.
+- **Key** sheet, very hidden (Excel's menus can't show it): the seed; the first and second translations' labels and
+  paths; per segment, which translation A is (`first`, `second`, `same`), both locations, the source words, the
+  segment and entry pairs and each side's pairs with the preferred term (rank 3).  The same seed gives the same choice
+  of A and B; the tool takes a random one.
+- **Settings** sheet: the marker `vocabulaLab comparison review workbook`, version 1; both translations, the termbase
+  and languages; the source words of every segment listed; MQM Core's error types by dimension
+  ("Accuracy: omission") and "Not an error"; the severity weights as in the after check's workbook.
+- **Reading** (`CompareReview.Run`, sharing `ReviewSummary`'s reading): `summarise_review` sends a workbook with this
+  marker here (`ReviewSummary.IsComparison`).  A row is classified when it has at least one category and every slot
+  with a category other than "Not an error" has a severity, and a severity has a category.  A segment is scored when
+  all its rows (one for Same, else A and B) are there and classified; otherwise it is listed as still to classify, with
+  its open rows, and left out of everything, its words included.  A category or severity not in the lists is refused,
+  naming the row.
+- **Score**: per translation over the scored segments, the errors by category and severity, the penalty, per 1,000
+  words and the MQM raw quality score, the word count being the scored segments' source words; with a threshold, pass
+  or fail each.  Per scored segment the difference d is the second's penalty minus the first's: the segments where the
+  second is better (d < 0), worse and the same; the mean of d with a 95% percentile bootstrap confidence interval
+  (10,000 resamples with replacement, seed 1, so the same review gives the same interval); the exact two-sided sign
+  test on better against worse, ties left out (binomial with p ½, summed in logs).  Per dimension (a category's text
+  before its colon), both sides' errors and penalty.  The preferred-term shares from the Key, over every segment
+  listed.  The summary and report say the review is blind and of whole segments, what the sign of d means, and that an
+  interval including 0 shows no difference.
+- **Report**: `Summary` (the figures side by side, the dimensions, the segments still to classify, the report's
+  path), `Markdown` (also each side's categories and severities and the weights), written as
+  `review_<workbook>_<yyyyMMdd-HHmmss>.md`.
+
+**Tests** (`CompareReviewTests`, two SDLXLIFF files with a segment the same in both and one untranslated in one): the
+rows, Same and A and B against the key, the very hidden key, the lists and the SDK's validator; the same seed; the
+scores, the difference, the interval's bounds, the dimensions and the preferred shares; the same score whichever way the
+blinding falls; segments not fully classified; the sign test and bootstrap against values worked out by hand; a
+category not in the list; the report; both tools.
 
 ## 6. Studio projects (`lab/Checks/Inputs.cs`; tool `list_studio_projects`)
 
@@ -252,8 +298,11 @@ preferred over another region, and two regions neither exact refused.
 
 ## 7. Not built yet
 
-- A review workbook for `compare_translations`, comparing two Studio projects, and suggested categories for the person
-  to confirm.
+- Comparing two Studio projects, and suggested categories for the person to confirm.
 - Comparing two scored review workbooks: the MQM figures of a translation with and without the termbase side by side.
+- A second reviewer of the blind comparison workbook and their agreement (Cohen's kappa).
+- Several runs and conditions (no terminology, the full glossary, each segment's terms with inflection examples), the
+  Lab translating through the model services itself, keys as environment variables in its MCP server entry (#40).
+- Automatic scores beside the review: chrF against a reference, imported COMET scores.
 - Missing terms after translation or target only, found by the model, or with the person's stop words.
 - Trados Cloud and `.sdltb`.

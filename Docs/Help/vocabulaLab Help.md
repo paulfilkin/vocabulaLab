@@ -32,9 +32,9 @@ a folder of its own.
 | `check_document`, mode **before** | A document being prepared for translation: which termbase terms it uses, how often, and which frequent terms the termbase lacks. |
 | `check_document`, mode **after** | A translation: whether each segment used the termbase's preferred target term.  Also writes an Excel review workbook. |
 | `check_document`, mode **target only** | A translation without its source: which of the termbase's terms it uses, by status. |
-| `compare_translations` | Two translations of the same source, side by side: for example with and without the termbase, or human and machine, with the termbase's effect in percentage points. |
+| `compare_translations` | Two translations of the same source, side by side: for example with and without the termbase, or human and machine, with the termbase's effect in percentage points.  Also writes a blind review workbook. |
 | `list_studio_projects` | The Trados Studio projects on this computer, so you can pick one instead of typing a path. |
-| `summarise_review` | A review workbook a person has filled in: the counts, the penalties and the MQM quality score. |
+| `summarise_review` | A review workbook a person has filled in: the counts, the penalties and the MQM quality score.  For a blind comparison, both translations and the difference. |
 
 You don't need to name the tools.  Say what you want checked, and the Assistant picks the tool.
 
@@ -206,6 +206,43 @@ The report has the same figures as a table, before the totals, the entries and t
 
 ![The report's terminology effect](images/compare-report.jpg)
 
+### The blind review
+
+The term figures say whether the translation used the termbase's terms, not whether the rest of it got better or
+worse.  For that, the comparison also writes a review workbook beside its report, with the same name and `.xlsx`.  A
+person reviews every segment translated in both files, without knowing which translation is which:
+
+- **Review** sheet: each segment's source, the termbase's terms in it with their preferred terms, and its two
+  translations as rows **A** and **B**.  Which translation is A is chosen at random for each segment.  Where both
+  translations are the same, there is one row, marked **Same**, and its errors count for both.
+- For each row, the reviewer picks up to three errors, each an MQM category ("Accuracy: omission", "Linguistic
+  conventions: grammar" and so on) and a severity.  A version without errors gets **Not an error**.  More than three
+  errors go in the Note.
+- **Settings** sheet: the categories and the severity weights, which can be changed as in the after check's workbook.
+- The key to A and B is on a sheet Excel doesn't show.  Give the reviewer the workbook only: the Markdown report names
+  the translations.
+
+When the review is done, ask for a summary as for the after check's workbook:
+
+> The review of that comparison's workbook is done.  Summarise it.
+
+The comparison's answer gives the workbook's path, in the reports folder (section 9), if you need it later.
+
+`summarise_review` reveals which translation each A and B was, and gives for each translation the errors by dimension
+and severity, the penalty, the penalty per 1,000 words and the MQM quality score.  Then the second translation against
+the first:
+
+- the segments where the second is better, worse and the same;
+- the mean difference in penalty per segment, the second's minus the first's, with a 95% confidence interval.  Below 0,
+  the second has fewer or lighter errors.  When the interval includes 0, the review doesn't show a difference;
+- a sign test: how likely a split of better and worse segments at least that uneven would be if neither translation
+  were better.  A small p, such as below 0.05, means the split is unlikely to be chance;
+- the errors and penalty in each dimension, to see where a change came from, for example fewer terminology errors
+  and more grammar errors;
+- the preferred-term shares from the term check, beside the review.
+
+Segments with a row not yet classified are listed and left out of the figures.
+
 ## 8. Studio projects
 
 Every mode of `check_document` takes a Studio project or package instead of a single file.  The Lab reads the
@@ -222,7 +259,7 @@ To search a folder instead:
 
 ## 9. Reports
 
-Every check writes a Markdown report, and the after check a review workbook too, to:
+Every check writes a Markdown report, and the after check and the comparison a review workbook too, to:
 
 `%LOCALAPPDATA%\vocabulaLab\reports\`
 
