@@ -148,21 +148,30 @@ Two translations of one source (with and without the termbase or a reference, hu
   entry differ when the ranks differ or a forbidden term is on one side only; the side with the higher rank, or without
   the forbidden term, is closer to the termbase.  That is counted from the term statuses, not a judgement of quality;
   the summary and report say so.
+- **Effect** (`CompareResult.Effect`, `TermEffect`, `SideRates`): the first translation is the baseline; the tool's
+  description asks for the one without the termbase first.  Over the pairs translated on both sides, each side's
+  rates: the preferred term (rank 3), preferred or admitted (rank 2 or more), a forbidden term, and the entries found
+  with only one target term among the entries found.  Each rate is null when there is nothing to divide by.  The
+  change is the second rate minus the first in percentage points (`TermEffect.Points`).  The pairs the second
+  improved (closer: second), made worse (closer: first) or left the same, and the net.  Pairs untranslated on either
+  side are left out of all of it and counted for each side: an empty target isn't a terminology choice.
 - **Result**: pairs, the unpaired locations, every paired segment and entry with both sides (outcome, term found,
   forbidden terms, target), per entry both sides' counts and how many segments differ and which side is closer, the
   entries that can't be checked, and readiness on the entries used (the termbase opened again).  Totals are over the
   paired segments only.
 - **Labels**: optional names for the two translations; the file names otherwise, with "first" and "second" added when
   they are the same.
-- **Report**: `Summary` (the totals side by side, the 15 entries that differ most, the report's path), `Markdown` (the
-  totals table, every entry, the segments that differ with both targets, the unpaired segments, the entries that can't
+- **Report**: `Summary` (the terminology effect, the totals side by side, the 15 entries that differ most, the
+  report's path), `Markdown` (the terminology effect table with the change in points, the totals table, every entry, the segments that differ with both targets, the unpaired segments, the entries that can't
   be checked, readiness), written as `compare_<first file>_<yyyyMMdd-HHmmss>.md`.
 - **Tool**: `compare_translations(first, second, termbase, sourceLanguage, targetLanguage, firstLabel, secondLabel)`
   (`lab/Tools/CompareTools.cs`), writing to the same folder as `check_document` (`DocumentTools.ReportFolder`).
 
 **Tests** (`CompareCheckTests`, an SDLXLIFF that applies the termbase against a TMX that doesn't): totals and pairing,
 the ranks on each side, Used and Inflected as one rank, a repeated sentence, an untranslated segment, per-entry counts
-and an entry that can't be checked, the labels and the report, the tool and an error.
+and an entry that can't be checked, the labels and the report, the tool and an error; the effect's rates over the
+pairs translated on both sides, the improved, worse and same pairs both ways round, no terms (no rates), and the effect
+in the report and summary.
 
 ## 5. Review workbook and scoring (`lab/Checks/ReviewWorkbook.cs`, `ReviewSummary.cs`, `Report.cs`; tool `summarise_review`)
 
@@ -245,5 +254,6 @@ preferred over another region, and two regions neither exact refused.
 
 - A review workbook for `compare_translations`, comparing two Studio projects, and suggested categories for the person
   to confirm.
+- Comparing two scored review workbooks: the MQM figures of a translation with and without the termbase side by side.
 - Missing terms after translation or target only, found by the model, or with the person's stop words.
 - Trados Cloud and `.sdltb`.

@@ -377,7 +377,7 @@ public static class Report
         return t.Inflected == 0 ? $"{name} ({status}, {t.Exact})" : $"{name} ({status}, {t.Exact} as it is, {t.Inflected} inflected)";
     }
 
-    private const string CloserNote = "Closer to the termbase is counted from the term statuses (preferred, admitted, none, forbidden), not a judgement of the translation.";
+    private const string CloserNote = "Closer to the termbase and the terminology effect are counted from the term statuses (preferred, admitted, none, forbidden), not a judgement of the translation.";
 
     /// <summary>Saves a comparison's Markdown report, named compare_ and the first file's name and the time; returns its path.</summary>
     public static string Write(CompareResult r, string? folder = null, DateTime? now = null) =>
@@ -388,6 +388,10 @@ public static class Report
     {
         var sb = new StringBuilder();
         CompareHeading(sb, r, "\n");
+        var effect = r.Effect;
+        sb.Append(Invariant, $"\n{EffectHeading(r, effect)}:\n");
+        foreach (var (name, x, y) in EffectRows(effect)) sb.Append(Invariant, $"- {name}: {Rate(x)} / {Rate(y)} ({Change(x, y)})\n");
+        sb.Append(Invariant, $"- {EffectPairs(effect)}\n");
         var (a, b) = (r.FirstTotals, r.SecondTotals);
         sb.Append(Invariant, $"\nTotals over the paired segments ({r.FirstLabel} / {r.SecondLabel}):\n");
         foreach (var (name, x, y) in TotalRows(r, a, b)) sb.Append(Invariant, $"- {name}: {x} / {y}\n");
@@ -410,6 +414,12 @@ public static class Report
         sb.Append(Invariant, $"# Translation comparison: {Cell(r.FirstLabel)} and {Cell(r.SecondLabel)}\n\n");
         CompareHeading(sb, r, "  \n");
         sb.Append('\n').Append(CloserNote).Append("\n\n");
+
+        var effect = r.Effect;
+        sb.Append("## Terminology effect\n\n").Append(EffectHeading(r, effect)).Append(".\n\n");
+        sb.Append(Invariant, $"| | {Cell(r.FirstLabel)} | {Cell(r.SecondLabel)} | Change |\n|---|---|---|---|\n");
+        foreach (var (name, x, y) in EffectRows(effect)) sb.Append(Invariant, $"| {name} | {Rate(x)} | {Rate(y)} | {Change(x, y)} |\n");
+        sb.Append('\n').Append(EffectPairs(effect)).Append("\n\n");
 
         var (a, b) = (r.FirstTotals, r.SecondTotals);
         sb.Append("## Totals over the paired segments\n\n");
@@ -480,6 +490,26 @@ public static class Report
         sb.Append(Invariant, $"Segment and entry pairs: {r.Findings.Count}; differing: {differing} (closer to the termbase: {r.FirstLabel} {r.Findings.Count(f => f.Closer == 1)}, {r.SecondLabel} {r.Findings.Count(f => f.Closer == 2)}).{end}");
         if (r.Unchecked.Count > 0) sb.Append(Invariant, $"Entries that can't be checked (no preferred target term): {r.Unchecked.Count}.{end}");
     }
+
+    /// <summary>What the effect figures compare and over which pairs.</summary>
+    private static string EffectHeading(CompareResult r, TermEffect e) => string.Create(Invariant,
+        $"Terminology effect, {r.SecondLabel} against {r.FirstLabel} ({r.FirstLabel} / {r.SecondLabel}), over the {e.Compared} segment and entry pair{(e.Compared == 1 ? "" : "s")} translated on both sides; left out as untranslated: {r.FirstLabel} {e.UntranslatedFirst}, {r.SecondLabel} {e.UntranslatedSecond}");
+
+    private static IEnumerable<(string, double?, double?)> EffectRows(TermEffect e) =>
+    [
+        ("Preferred term", e.First.Preferred, e.Second.Preferred),
+        ("Preferred or admitted", e.First.Accepted, e.Second.Accepted),
+        ("With a forbidden term", e.First.Forbidden, e.Second.Forbidden),
+        ("Consistent entries", e.First.Consistent, e.Second.Consistent),
+    ];
+
+    private static string EffectPairs(TermEffect e) => string.Create(Invariant,
+        $"Pairs improved: {e.Improved}; worse: {e.Worse}; the same: {e.Same}; net {e.Net:+0;-0;0}.");
+
+    private static string Rate(double? rate) => rate is { } x ? string.Create(Invariant, $"{x * 100:0.0}%") : "n/a";
+
+    private static string Change(double? first, double? second) =>
+        TermEffect.Points(first, second) is { } p ? string.Create(Invariant, $"{p:+0.0;-0.0;0.0} points") : "n/a";
 
     private static IEnumerable<(string, int, int)> TotalRows(CompareResult r, SideCounts a, SideCounts b) =>
     [

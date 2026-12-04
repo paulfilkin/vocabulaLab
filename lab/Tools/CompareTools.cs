@@ -12,15 +12,15 @@ namespace VocabulaLab.Tools;
 public static class CompareTools
 {
     [McpServerTool(Name = "compare_translations", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Compares two translations of one source (.sdlxliff or .tmx, in any mix) against a vocabula .ttb termbase: for example with and without the termbase or a reference, or a human and a machine translation.  Runs the after check on both, pairs the segments by source text (segments without a partner are listed, not compared), and for each paired segment and entry whose source term is in it, sets the two outcomes side by side: preferred term used (as it is or inflected), admitted term, none (not used), untranslated, and any deprecated or superseded term.  Returns the totals side by side, the entries that differ most and the path of a Markdown report with every differing segment.  'Closer to the termbase' is counted from the term statuses, not a judgement of the translation.  Ask the person for the files' and the termbase's full paths when they haven't given them.")]
+    [Description("Compares two translations of one source (.sdlxliff or .tmx, in any mix) against a vocabula .ttb termbase: for example with and without the termbase or a reference, or a human and a machine translation.  Runs the after check on both, pairs the segments by source text (segments without a partner are listed, not compared), and for each paired segment and entry whose source term is in it, sets the two outcomes side by side: preferred term used (as it is or inflected), admitted term, none (not used), untranslated, and any deprecated or superseded term.  The first translation is the baseline: to measure what the termbase did, give the translation made without it first and the one made with it second.  Returns the terminology effect (over the pairs translated on both sides, each side's share with the preferred term, with the preferred or an admitted term, with a forbidden term, and of entries found with only one target term, with the change from the first to the second in percentage points, and how many pairs the second improved, made worse or left the same), the totals side by side, the entries that differ most and the path of a Markdown report with every differing segment.  'Closer to the termbase' and the effect are counted from the term statuses, not a judgement of the translation.  Ask the person for the files' and the termbase's full paths when they haven't given them.")]
     public static string CompareTranslations(
-        [Description("Full path of the first translation.")] string first,
+        [Description("Full path of the first translation, the baseline: the one made without the termbase when measuring its effect.")] string first,
         [Description("Full path of the second translation of the same source.")] string second,
         [Description("Full path of the .ttb termbase.")] string termbase,
         [Description("The source language: the termbase's language name (English), its locale (EN-GB) or a language code (en).")] string sourceLanguage,
         [Description("The target language, named the same ways.")] string targetLanguage,
-        [Description("Optional name for the first translation in the report, such as 'with termbase' or 'human'.  The file name otherwise.")] string? firstLabel = null,
-        [Description("Optional name for the second translation, such as 'without termbase' or 'machine'.")] string? secondLabel = null,
+        [Description("Optional name for the first translation in the report, such as 'without termbase' or 'human'.  The file name otherwise.")] string? firstLabel = null,
+        [Description("Optional name for the second translation, such as 'with termbase' or 'machine'.")] string? secondLabel = null,
         CancellationToken cancellationToken = default)
     {
         try

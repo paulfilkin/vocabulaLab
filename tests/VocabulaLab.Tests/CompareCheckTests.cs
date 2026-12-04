@@ -169,6 +169,65 @@ public sealed class CompareCheckTests : IDisposable
         Assert.Equal(("with.sdlxliff", "without.tmx"), (Run().FirstLabel, Run().SecondLabel));
     }
 
+    /// <summary>The baseline first: the translation without the termbase, then the one with it.</summary>
+    private CompareResult RunBaseline() =>
+        CompareCheck.Run(WithoutTermbase(), WithTermbase(), _termbase, "en", "de", "without termbase", "with termbase", TestContext.Current.CancellationToken);
+
+    [Fact]
+    public void The_effect_gives_each_sides_rates_over_the_pairs_translated_on_both()
+    {
+        var e = RunBaseline().Effect;
+
+        Assert.Equal((5, 0, 1), (e.Compared, e.UntranslatedFirst, e.UntranslatedSecond));
+        Assert.Equal(0.6, e.First.Preferred!.Value, 6);
+        Assert.Equal(0.8, e.First.Accepted!.Value, 6);
+        Assert.Equal(0.2, e.First.Forbidden!.Value, 6);
+        Assert.Equal(2.0 / 3, e.First.Consistent!.Value, 6);
+        Assert.Equal(new SideRates(1, 1, 0, 1), e.Second);
+    }
+
+    [Fact]
+    public void The_effect_counts_the_pairs_improved_worse_and_the_same()
+    {
+        var e = RunBaseline().Effect;
+        Assert.Equal((2, 0, 3, 2), (e.Improved, e.Worse, e.Same, e.Net));
+        Assert.Equal(40.0, TermEffect.Points(e.First.Preferred, e.Second.Preferred)!.Value, 6);
+        Assert.Equal(-20.0, TermEffect.Points(e.First.Forbidden, e.Second.Forbidden)!.Value, 6);
+
+        var reversed = Run().Effect;
+        Assert.Equal((0, 2, 3, -2), (reversed.Improved, reversed.Worse, reversed.Same, reversed.Net));
+        Assert.Equal(-40.0, TermEffect.Points(reversed.First.Preferred, reversed.Second.Preferred)!.Value, 6);
+    }
+
+    [Fact]
+    public void The_effect_without_terms_has_no_rates()
+    {
+        var first = TestFiles.Sdlxliff(_folder, "plain1.sdlxliff", "en-GB", "de-DE", ("Good morning.", "Guten Morgen."));
+        var second = TestFiles.Sdlxliff(_folder, "plain2.sdlxliff", "en-GB", "de-DE", ("Good morning.", "Hallo."));
+        var r = CompareCheck.Run(first, second, _termbase, "en", "de", cancel: TestContext.Current.CancellationToken);
+
+        Assert.Equal(new TermEffect(0, 0, 0, new SideRates(null, null, null, null), new SideRates(null, null, null, null), 0, 0, 0), r.Effect);
+        Assert.Contains("- Preferred term: n/a / n/a (n/a)", Report.Summary(r, null));
+    }
+
+    [Fact]
+    public void The_report_and_summary_give_the_effect()
+    {
+        var r = RunBaseline();
+        var text = Report.Markdown(r);
+        var summary = Report.Summary(r, null);
+
+        Assert.Contains("## Terminology effect", text);
+        Assert.Contains("with termbase against without termbase", text);
+        Assert.Contains("left out as untranslated: without termbase 0, with termbase 1", text);
+        Assert.Contains("| Preferred term | 60.0% | 100.0% | +40.0 points |", text);
+        Assert.Contains("| With a forbidden term | 20.0% | 0.0% | -20.0 points |", text);
+        Assert.Contains("| Consistent entries | 66.7% | 100.0% | +33.3 points |", text);
+        Assert.Contains("Pairs improved: 2; worse: 0; the same: 3; net +2.", text);
+        Assert.Contains("- Preferred or admitted: 80.0% / 100.0% (+20.0 points)", summary);
+        Assert.True(summary.IndexOf("Terminology effect", StringComparison.Ordinal) < summary.IndexOf("Totals over", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void The_tool_returns_the_summary_and_its_errors()
     {
