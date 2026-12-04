@@ -185,8 +185,10 @@ compared.  The files can be `.sdlxliff` or `.tmx`, in any mix; Studio projects a
 The first translation is the baseline.  To measure what the termbase did, for example for a machine or LLM
 translation made with and without it, give the one made without the termbase first:
 
-> Compare C:\\Work\\Manual_plain.sdlxliff and C:\\Work\\Manual_terms.sdlxliff against Products.ttb, English to
-> German.  Call them "without termbase" and "with termbase".
+> Compare C:\\Examples\\vocabulaLab\\printer-guide-plain.tmx and C:\\Examples\\vocabulaLab\\printer-guide-terms.tmx
+> against C:\\Examples\\vocabulaLab\\Office.ttb, English to German.  Call them "without termbase" and "with termbase".
+
+![The Assistant compares the printer guide translated without and with the termbase](images/compare.jpg)
 
 The result opens with the terminology effect, over the segment and entry pairs translated in both files:
 
@@ -199,6 +201,10 @@ Each figure is given for both translations, with the change from the first to th
 them, the pairs the second translation improved, made worse or left the same, and the net.  Pairs untranslated in
 either file are left out and counted.  The figures come from the term statuses in the termbase.  They measure
 terminology only, not the quality of the translation.
+
+The report has the same figures as a table, before the totals, the entries and the segments that differ:
+
+![The report's terminology effect](images/compare-report.jpg)
 
 ## 8. Studio projects
 
