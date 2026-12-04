@@ -42,7 +42,7 @@ one, as `..\Vocabula`.
 
 ## Running it
 
-Testers install a release: `Docs\Installing vocabulaLab.md`.
+Testers install a release: `Docs\Installing vocabulaLab.md`, also as a PDF beside it and in the release zip.
 
 From source:
 
