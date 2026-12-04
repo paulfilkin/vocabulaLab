@@ -30,8 +30,16 @@ function Write-Pdf([string]$Markdown, [string]$Title, [string]$Subtitle)
     $edgeData = Join-Path ([IO.Path]::GetTempPath()) 'vocabulaLab-pdf-edge'
     if (Test-Path $pdf) { Remove-Item $pdf }
     & $edge --headless --disable-gpu --no-pdf-header-footer --user-data-dir="$edgeData" --print-to-pdf="$pdf" ([Uri]$html).AbsoluteUri | Out-Null
-    Start-Sleep -Seconds 1
-    if (-not (Test-Path $pdf)) { throw "Edge did not write $pdf." }
+    # msedge.exe can hand the printing to another process and return before the PDF is written: wait until the file
+    # is there and Edge has closed it (it opens for exclusive access), for up to a minute.
+    $deadline = (Get-Date).AddSeconds(60)
+    while ($true) {
+        if (Test-Path $pdf) {
+            try { [IO.File]::Open($pdf, 'Open', 'Read', 'None').Dispose(); break } catch [IO.IOException] { }
+        }
+        if ((Get-Date) -gt $deadline) { throw "Edge did not write $pdf within 60 seconds." }
+        Start-Sleep -Milliseconds 250
+    }
     Remove-Item $html
     Write-Host "Wrote $pdf"
 }
