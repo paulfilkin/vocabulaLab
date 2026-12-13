@@ -11,6 +11,8 @@ only).  A `CLAUDE.local.md` beside this file, where there is one, adds instructi
 
 - No dependency on Trados Studio or MultiTerm, as for vocabula.
 - Read-only on termbases: `TtbTermbase.Open(path, readOnly: true)`.  Reports go to their own folder.
+- Keys for the translation services come only from environment variables in the Lab's MCP server entry: never a
+  tool parameter, and never in a file, report, log or test.  Tests use a stand-in for the services, never a real one.
 - Standard output is MCP only.  Every log line goes to standard error (`Program.cs`); never write to the console.
 - Library code that belongs in vocabula goes there through vocabula's own issue and pull request, worded by
   vocabula's behaviour alone.
@@ -25,7 +27,8 @@ only).  A `CLAUDE.local.md` beside this file, where there is one, adds instructi
 ├─ lab/                     VocabulaLab.exe (.NET 10, x64): the MCP server
 │  ├─ Program.cs            the host, the stdio transport, logging to standard error
 │  ├─ Checks/               DocumentCheck (before), AfterCheck (after), TargetOnlyCheck, CompareCheck, ReviewWorkbook (.xlsx), ReviewSummary (MQM score), CompareWorkbook (blind .xlsx), CompareReview (both scores, bootstrap, sign test), Inputs (Studio projects); no MCP.  Report (summary, Markdown, readiness in words)
-│  └─ Tools/                DocumentTools: check_document; CompareTools: compare_translations; ReviewTools: summarise_review; ProjectTools: list_studio_projects
+│  ├─ Translation/          ModelClient (Anthropic, OpenAI and compatible services over HttpClient, retries), Prompt, TmxWriter, TranslationRun (prepare, run both conditions, run.json), TranslationJobs (background runs); no MCP
+│  └─ Tools/                DocumentTools: check_document; CompareTools: compare_translations; ReviewTools: summarise_review; ProjectTools: list_studio_projects; TranslateTools: run_translations, translation_status
 ├─ tests/VocabulaLab.Tests/ xUnit v3 tests on termbases and documents the tests make
 └─ Docs/
    ├─ Design/               TDD_vocabulaLab.md

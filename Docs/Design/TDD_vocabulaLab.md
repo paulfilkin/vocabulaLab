@@ -296,13 +296,74 @@ each mode with the languages given and taken from the input, the Regions line in
 none for the same regions; a project with de-AT and de-CH refused for "de" and read for "de-CH"; an exact locale
 preferred over another region, and two regions neither exact refused.
 
-## 7. Not built yet
+## 7. Translating (`lab/Translation/`; tools `run_translations`, `translation_status`) (#48)
+
+The Lab translates a source itself through an LLM, with and without the termbase, so an experiment can have several
+runs per condition and record what was sent and which model answered.  It reads the termbase only; it writes TMX files
+and a record.
+
+- **Services** (`ModelClient.cs`): `AnthropicClient` (`POST v1/messages`, `anthropic-version: 2026-10-21`,
+  `max_tokens` 16000, the text blocks of the reply; thinking and effort left at the model's defaults; no temperature
+  or seed, which that API version refuses) and `OpenAiClient` (`POST chat/completions` under an address ending in
+  `/v1/`, Bearer key, the temperature and seed only when given; for `openai_compatible` services the address is
+  required and there is no key unless a variable is named).  Built-in `HttpClient` and `System.Text.Json`, no SDK.
+  Each reply gives its text, the model name the response returned, input and output tokens, the stop reason and
+  OpenAI's system fingerprint.  408, 409, 429, 529, 5xx, dropped connections and timeouts are retried up to 5 tries
+  in all, waiting the service's retry-after (1 to 60 s) or 2, 4, 8, 16 s; other errors aren't.  A 401, 403 or 404
+  stops the run with a sentence saying what to check.
+- **Keys**: read when the run is prepared from `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or the variable named, which the
+  person sets in the Lab's MCP server entry in vocabula (its Environment).  A missing one is refused naming the variable.
+  The key is held by the client only; it isn't a parameter and isn't in any file, report or log.
+- **Preparing** (`TranslationRun.Prepare`): the settings are checked (a model named, 1 to 50 runs, batches of 1 to 50,
+  a temperature from 0 to 2, none and no seed for Anthropic, an http or https address).  The source is read as the
+  checks read it (any document, `.sdlxliff`, `.tmx` source text, or a Studio project's files, each location prefixed
+  with its file's name); the languages come from the input where it names them (section 3).  Each segment's terms are
+  the entries whose source term the before check's matching finds in it, as it is or inflected, and that have a
+  preferred target term (`TranslationCheck.Item`): the source term found, and the preferred, admitted and deprecated or
+  superseded target terms.  Errors here are refused at once, before anything runs.
+- **The prompt** (`Prompt.cs`): the system prompt is the same in both conditions (translate from and into the
+  termbase's language names, the whole segment and only it, numbers, product names and placeholders kept, the
+  segments in order as context, the reply a JSON object from id to translation), plus one paragraph on the termbase's
+  terms in the condition with it, plus the person's instructions in both.  The user message is the batch as JSON:
+  each segment's id and text and, with the termbase only, its terms (`preferred`, `admitted`, `doNotUse`).  A reply is
+  read from its first `{` to its last `}` and must have exactly the batch's ids, each with text.
+- **Running** (`TranslationRun.Execute`): the runs in order, both conditions in each, run 1 without the termbase first,
+  run 2 with it first, and so on.  Batches of consecutive segments (10 by default).  A reply that isn't right is asked
+  again once; a batch wrong twice goes one segment at a time, each asked twice.  A batch the service keeps failing
+  after its retries is left untranslated.  Each condition is written when it finishes as `run<n>-without.tmx` or
+  `run<n>-with.tmx` (`TmxWriter.cs`: TMX 1.4, the TMX locales from the languages asked, one unit per segment in order
+  with its location as an `x-location` property, a failed segment with its source variant only), which
+  `compare_translations` reads as it is.
+- **The record** (`run.json`, rewritten after each file and at the end): the Lab's version, start and finish, state
+  (running, done, failed, stopped) and any error, the provider, model, address, key variable (not the key),
+  temperature, seed, batch size, runs and instructions, the source and termbase with their SHA-256, the languages,
+  segments and segments with terms, both system prompts, and per file the run, condition, translated and failed
+  segments, requests, tokens, seconds, the model names returned with how many responses each, fingerprints, stop
+  reasons and the failures (segment, location, source, why).
+- **Tools** (`lab/Tools/TranslateTools.cs`): `run_translations(source, termbase, provider, model, sourceLanguage,
+  targetLanguage, runs, batchSize, temperature, seed, instructions, address, keyVariable)` prepares the run, starts it
+  on a task of its own (`TranslationJobs`) and returns at once with the run ID (date, time and model), the segments,
+  those with terms, the translations and requests to come, and the folder (`reports\runs\<run ID>`).  It is marked as
+  writing and reaching outside services, so vocabula asks before each call.  `translation_status(runId)` gives the
+  state, the segments done and each file's figures and returned models from `run.json`; without an ID it lists the
+  runs this server started.  A run whose server stopped keeps its finished files, and its record still says running,
+  which the status reports as stopped with the server.
+
+**Tests** (`TranslationTests`, a stand-in `HttpMessageHandler` for both services, which answers in their shapes and
+records the requests): four files from two runs in the alternating order that `compare_translations` reads; each
+service's request shape, headers and sampling settings; a compatible service without a key; the terms only in the
+condition with the termbase and only those found in each segment; a reply missing a segment retried and then sent
+segment by segment; a segment that keeps failing left untranslated and listed; a 429 retried, 500s leaving a batch
+untranslated, a 401 stopping the run; the refusals; the record's returned models, prompts and hashes, and no file
+holding the key; both tools.
+
+## 8. Not built yet
 
 - Comparing two Studio projects, and suggested categories for the person to confirm.
 - Comparing two scored review workbooks: the MQM figures of a translation with and without the termbase side by side.
 - A second reviewer of the blind comparison workbook and their agreement (Cohen's kappa).
-- Several runs and conditions (no terminology, the full glossary, each segment's terms with inflection examples), the
-  Lab translating through the model services itself, keys as environment variables in its MCP server entry (#40).
+- Figures across several runs (section 7): how much each condition varies from run to run, and the effect over all
+  runs.  Other conditions (the full glossary, each segment's terms with inflection examples).
 - Automatic scores beside the review: chrF against a reference, imported COMET scores.
 - Missing terms after translation or target only, found by the model, or with the person's stop words.
 - Trados Cloud and `.sdltb`.

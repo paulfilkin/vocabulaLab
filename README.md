@@ -16,6 +16,7 @@ This repository is private.  Please don't share its code, releases or reports ou
 | `compare_translations` | Two translations of one source, for example with and without the termbase, or human and machine: the after check on both, segment by segment, with the totals side by side. |
 | `list_studio_projects` | The Trados Studio projects on this computer, from Studio's own projects lists, so the Assistant can offer them instead of asking for a path. |
 | `summarise_review` | A review workbook a person has filled in (an MQM category and severity for each finding): the counts, the penalty total, the penalty per 1,000 words and the MQM quality score, with pass or fail against a threshold. |
+| `run_translations`, `translation_status` | Translates a source with an LLM (Anthropic, OpenAI or an OpenAI-compatible service), without and with the termbase, in as many runs as asked, in the background: a TMX file per run and condition, for `compare_translations`, and a record of the settings, prompts and the models that answered.  The key comes from the server's environment. |
 
 `check_document` also takes a Trados Studio project (`.sdlproj`), project package (`.sdlppx`) or return package
 (`.sdlrpx`): it checks the project's files in the target language together, with totals and figures per file, without
@@ -30,6 +31,7 @@ the release zip.
 
 Each tool returns the headline figures to the Assistant and writes a full Markdown report, and the after mode a review
 workbook, to `%LOCALAPPDATA%\vocabulaLab\reports\`.  The tools only read termbases and documents; they change nothing.
+`run_translations` also sends the source text to the service named, and writes its runs under `reports\runs\`.
 
 ## Requirements
 
@@ -59,7 +61,7 @@ the build can't replace the exe.
 
 | Folder | What it holds |
 |---|---|
-| `lab\` | The server: `Program.cs` (the host), `Checks\` (the checks, the reports and the review workbook), `Tools\` (the MCP tools). |
+| `lab\` | The server: `Program.cs` (the host), `Checks\` (the checks, the reports and the review workbook), `Translation\` (translating through the model services), `Tools\` (the MCP tools). |
 | `tests\VocabulaLab.Tests\` | xUnit tests, on termbases and documents the tests make. |
 | `Docs\` | `Design\TDD_vocabulaLab.md` (how it works), `Help\` (the help, its PDF, its pictures and `build-pdf.ps1`, which remakes the PDF with Pandoc and Edge), this repository's guides. |
 | `.github\` | Issue forms, the pull request template, CI and the release workflow. |

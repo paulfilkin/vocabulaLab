@@ -30,10 +30,12 @@ If there is no Unblock box in Properties, the zip isn't marked and there is noth
 3. Connects by: A command on this computer (stdio).
 4. Command: the full path of `VocabulaLab.exe`, for example
    `C:\Users\<you>\AppData\Local\Programs\vocabulaLab\VocabulaLab.exe`.
-5. Leave Arguments, Start in folder and Environment empty.
+5. Leave Arguments and Start in folder empty.  Leave Environment empty unless you want the Lab to translate with an
+   LLM: then add the key for the service, one line each, `ANTHROPIC_API_KEY=` and the key, or `OPENAI_API_KEY=` and
+   the key.  vocabula keeps the values encrypted.  You can add a key later; switch the server off and on after.
 6. Make sure "On: connect and offer its tools" is ticked, and save.
 
-The server's status should read "Connected, 4 tools".
+The server's status should read "Connected, 6 tools".
 
 ## 4. Check it works
 
@@ -55,8 +57,13 @@ The other checks, in your own words:
 - **Compare two translations** of the same source, for example with and without the termbase.
 - **Summarise a review**: a review workbook after you have filled in each finding's MQM category and severity in
   Excel.  Ask for a pass threshold, such as 99, if you want pass or fail.
+- **Translate with an LLM**, without and with the termbase, for an experiment: name the service and the model.  This
+  needs a key in the server's Environment (section 3), sends the source text to that service and costs money.  It
+  runs in the background; ask the Assistant how it is going.
 
 Termbases must be vocabula `.ttb` files.  Save an `.sdltb` as `.ttb` in vocabula first.  The Lab only reads them.
+
+Never type a key into the chat: the Lab reads it from the server's Environment only.
 
 A large document can take longer than the Assistant waits.  If it gives up, raise "Wait for answers" in the server's
 settings.
@@ -67,7 +74,8 @@ examples.
 ## 5. Where the results go
 
 Reports (Markdown) and review workbooks (Excel) go to `%LOCALAPPDATA%\vocabulaLab\reports\`, named after the document
-and the time.  Paste that path into File Explorer's address bar to open the folder.
+and the time.  Translation runs go in `runs\` under it, a folder for each.  Paste that path into File Explorer's
+address bar to open the folder.
 
 ## 6. Updating
 

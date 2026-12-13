@@ -1,0 +1,331 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Vocabula.Terminology.Exchange;
+using Vocabula.Terminology.Extraction;
+using Vocabula.Terminology.Languages;
+using Vocabula.Terminology.Search.Stemming;
+using Vocabula.Terminology.Storage;
+using VocabulaLab.Checks;
+
+namespace VocabulaLab.Translation;
+
+/// <summary>How a run is made: the service, the model, where and with which key variable, the sampling settings sent, the batch size, the runs and extra instructions.</summary>
+public sealed record RunSettings(Provider Provider, string Model, Uri Address, string? KeyVariable, double? Temperature, int? Seed,
+    int BatchSize, int Runs, string? Instructions);
+
+/// <summary>
+/// A run ready to go: its settings, the key (held here only), the source and termbase, the languages, the TMX locales
+/// and the segments with each one's terms.
+/// </summary>
+public sealed record PreparedRun(RunSettings Settings, string? Key, string Source, string Termbase, string SourceLanguage,
+    string TargetLanguage, string SourceLocale, string TargetLocale, IReadOnlyList<SourceUnit> Units)
+{
+    /// <summary>The segments with at least one entry whose source term the Lab found in them.</summary>
+    public int WithTerms => Units.Count(u => u.Terms.Count > 0);
+
+    /// <summary>Segments to translate in all: each segment, in both conditions, in each run.</summary>
+    public int Total => Units.Count * 2 * Settings.Runs;
+
+    public override string ToString() => $"{Settings.Provider} {Settings.Model}";
+}
+
+/// <summary>A segment left untranslated: its number, where it is, its source text, and why.</summary>
+public sealed record Failure(int Segment, string Location, string Source, string Reason);
+
+/// <summary>One run in one condition: its file, the figures, the model names the responses gave (with how many responses each), and the segments that failed.</summary>
+public sealed record RunFile(int Run, string Condition, string File, int Translated, int Failed, int Requests, long InputTokens,
+    long OutputTokens, double Seconds, IReadOnlyDictionary<string, int> ModelsReturned, IReadOnlyList<string> Fingerprints,
+    IReadOnlyList<string> StopReasons, IReadOnlyList<Failure> Failures);
+
+/// <summary>What <c>run.json</c> records about a run: everything sent and returned except the key and the texts.</summary>
+public sealed record RunRecord
+{
+    public required string Lab { get; init; }
+    public required DateTime Started { get; init; }
+    public DateTime? Finished { get; set; }
+    public required string State { get; set; }
+    public string? Error { get; set; }
+    public required string Provider { get; init; }
+    public required string Model { get; init; }
+    public required string Address { get; init; }
+    public string? KeyVariable { get; init; }
+    public double? Temperature { get; init; }
+    public int? Seed { get; init; }
+    public required int BatchSize { get; init; }
+    public required int Runs { get; init; }
+    public string? Instructions { get; init; }
+    public required string Source { get; init; }
+    public required string SourceSha256 { get; init; }
+    public required string Termbase { get; init; }
+    public required string TermbaseSha256 { get; init; }
+    public required string SourceLanguage { get; init; }
+    public required string TargetLanguage { get; init; }
+    public required int Segments { get; init; }
+    public required int SegmentsWithTerms { get; init; }
+    public required string SystemPromptWithout { get; init; }
+    public required string SystemPromptWith { get; init; }
+    public List<RunFile> Files { get; } = [];
+}
+
+/// <summary>
+/// The Lab translating a source itself, with and without the termbase (#48).  <see cref="Prepare"/> reads and refuses
+/// up front; <see cref="Execute"/> makes the runs, both conditions in each, alternating which goes first, and writes
+/// each run and condition as a TMX file as it finishes, with <c>run.json</c> beside them.
+/// </summary>
+public static class TranslationRun
+{
+    public const string Without = "without", With = "with";
+    public const string RecordName = "run.json";
+    public const int MaxRuns = 50, MaxBatch = 50;
+
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        WriteIndented = true,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+    };
+
+    /// <summary>The Lab's version, as reported to clients.</summary>
+    public static string LabVersion => typeof(TranslationRun).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
+
+    /// <summary>
+    /// Checks the settings, reads the key from its environment variable, and reads the source's segments with each
+    /// one's terms: the entries whose source term the checks' matching finds in it and that have a preferred target
+    /// term, with their preferred, admitted and deprecated or superseded target terms.
+    /// </summary>
+    public static PreparedRun Prepare(string sourcePath, string termbasePath, string? sourceLanguage, string? targetLanguage,
+        RunSettings settings, Func<string, string?>? environment = null, CancellationToken cancel = default)
+    {
+        environment ??= Environment.GetEnvironmentVariable;
+        if (string.IsNullOrWhiteSpace(settings.Model))
+            throw new CheckException("Name the model to translate with, as the service names it (such as claude-opus-5-5 or gpt-5).  There is no default, so every run records the model it asked for.");
+        if (settings.Runs is < 1 or > MaxRuns)
+            throw new CheckException($"The number of runs must be from 1 to {MaxRuns}.");
+        if (settings.BatchSize is < 1 or > MaxBatch)
+            throw new CheckException($"The batch size must be from 1 to {MaxBatch} segments.");
+        if (settings.Provider == Provider.Anthropic && (settings.Temperature is not null || settings.Seed is not null))
+            throw new CheckException("The Anthropic API takes no temperature or seed: leave them out.");
+        if (settings.Temperature is < 0 or > 2)
+            throw new CheckException("The temperature must be from 0 to 2.");
+        if (!settings.Address.IsAbsoluteUri || settings.Address.Scheme is not ("http" or "https"))
+            throw new CheckException($"The address must be a full http or https address, not {settings.Address}.");
+
+        string? key = null;
+        if (settings.KeyVariable is { } variable)
+        {
+            key = environment(variable);
+            if (string.IsNullOrWhiteSpace(key))
+                throw new CheckException($"There is no key in the environment variable {variable}.  Add it to the Lab's entry in vocabula (Settings › Assistant › MCP servers, the vocabulaLab server, Environment), then switch the server off and on again.");
+        }
+
+        DocumentCheck.MustExist(sourcePath, termbasePath);
+        var kind = SourceFiles.KindOf(sourcePath);
+        if (kind is not (SourceKind.Document or SourceKind.Sdlxliff or SourceKind.Tmx) && !Inputs.IsProject(sourcePath))
+            throw new CheckException($"{Path.GetFileName(sourcePath)} isn't a source that can be read: .docx, .xlsx, .pptx, .txt, HTML, XML, .sdlxliff, .tmx, or a Studio project (.sdlproj, .sdlppx, .sdlrpx).");
+        var sourceAsked = Inputs.SourceOf(sourcePath, sourceLanguage,
+            "Translating needs the source language: its name in the termbase (English), its locale (EN-GB) or a language code (en).");
+        var targetAsked = Inputs.TargetOf(sourcePath, targetLanguage,
+            "Translating needs the target language: its name in the termbase (German), its locale (DE-DE) or a language code (de).")!;
+
+        using var termbase = TtbTermbase.Open(termbasePath, readOnly: true);
+        var source = DocumentCheck.Language(termbase, sourceAsked);
+        var target = DocumentCheck.Language(termbase, targetAsked);
+        var sourceCulture = DocumentCheck.Wanted(sourceAsked, source);
+        var targetCulture = DocumentCheck.Wanted(targetAsked, target);
+        var stemmer = Stemmers.For(sourceCulture);
+
+        List<SourceSegment> read;
+        if (Inputs.IsProject(sourcePath))
+        {
+            (read, _) = Inputs.Project(sourcePath, sourceCulture, targetCulture, needTarget: false);
+            read = read.Select(s => s with { Location = $"{s.Document} {s.Location}" }).ToList();
+        }
+        else read = DocumentCheck.Segments(sourcePath, sourceCulture).ToList();
+        read = read.Where(s => s.Source.Length > 0).ToList();
+        if (read.Count == 0) throw new CheckException($"{Path.GetFileName(sourcePath)} has no source text to translate.");
+
+        var sources = read.Select(s => s.Source).ToList();
+        var postings = DocumentCheck.Index(sources, sourceCulture, stemmer);
+        var status = termbase.Definition.Fields.FirstOrDefault(f => DataCategories.OfField(f.Name) == DataCategories.AdministrativeStatus)?.Name;
+        var terms = sources.Select(_ => new List<SegmentTerm>()).ToList();
+        foreach (var id in termbase.EntryIds())
+        {
+            cancel.ThrowIfCancellationRequested();
+            if (termbase.GetEntry(id) is not { } entry) continue;
+            var sourceTerms = entry.Language(source.Name)?.Terms.Select(t => t.Text.Trim()).Where(t => t.Length > 0).Distinct(StringComparer.Ordinal).ToList();
+            if (sourceTerms is null || sourceTerms.Count == 0) continue;
+            if (TranslationCheck.Item(entry, source.Name, target.Name, status, null) is not { } item) continue;
+            var termIn = new SortedDictionary<int, string>();
+            foreach (var spellings in DocumentCheck.Spellings(sourceTerms, sourceCulture))
+            {
+                var (exact, inflected) = DocumentCheck.Find(spellings[0], sources, postings, sourceCulture, stemmer);
+                foreach (var i in exact.Concat(inflected)) termIn.TryAdd(i, spellings[0]);
+            }
+            foreach (var (i, term) in termIn) terms[i].Add(new SegmentTerm(term, item.Preferred, item.Admitted, item.Forbidden));
+        }
+
+        var units = read.Select((s, i) => new SourceUnit(i + 1, s.Location, s.Source, terms[i])).ToList();
+        return new PreparedRun(settings, key, sourcePath, termbasePath, DocumentCheck.Name(source), DocumentCheck.Name(target),
+            sourceCulture.Name, targetCulture.Name, units);
+    }
+
+    /// <summary>The address a provider is reached at: the one given (ending in a slash), or the provider's own.</summary>
+    public static Uri Address(Provider provider, string? address)
+    {
+        if (string.IsNullOrWhiteSpace(address))
+            return provider switch
+            {
+                Provider.Anthropic => AnthropicClient.DefaultAddress,
+                Provider.OpenAi => OpenAiClient.DefaultAddress,
+                _ => throw new CheckException("An OpenAI-compatible service needs its address, such as http://localhost:11434/v1/ for Ollama."),
+            };
+        var text = address.Trim();
+        if (!text.EndsWith('/')) text += "/";
+        return Uri.TryCreate(text, UriKind.Absolute, out var uri)
+            ? uri
+            : throw new CheckException($"'{address}' isn't an address: give a full one, such as https://api.mistral.ai/v1/.");
+    }
+
+    /// <summary>
+    /// Makes the runs into <paramref name="folder"/>: in run 1 without the termbase first, in run 2 with it first, and
+    /// so on.  <paramref name="progress"/> gets the segments done so far.  A service that refuses the key, the model or
+    /// the address stops the run, with the error in the record; the files written so far stay.
+    /// </summary>
+    public static async Task<RunRecord> Execute(PreparedRun run, ModelClient client, string folder, Action<int>? progress = null,
+        CancellationToken cancel = default)
+    {
+        Directory.CreateDirectory(folder);
+        var s = run.Settings;
+        var record = new RunRecord
+        {
+            Lab = LabVersion,
+            Started = DateTime.UtcNow,
+            State = "running",
+            Provider = Providers.Name(s.Provider),
+            Model = s.Model,
+            Address = s.Address.ToString(),
+            KeyVariable = s.KeyVariable,
+            Temperature = s.Temperature,
+            Seed = s.Seed,
+            BatchSize = s.BatchSize,
+            Runs = s.Runs,
+            Instructions = string.IsNullOrWhiteSpace(s.Instructions) ? null : s.Instructions.Trim(),
+            Source = run.Source,
+            SourceSha256 = Sha256(run.Source),
+            Termbase = run.Termbase,
+            TermbaseSha256 = Sha256(run.Termbase),
+            SourceLanguage = run.SourceLanguage,
+            TargetLanguage = run.TargetLanguage,
+            Segments = run.Units.Count,
+            SegmentsWithTerms = run.WithTerms,
+            SystemPromptWithout = Prompt.System(run.SourceLanguage, run.TargetLanguage, withTermbase: false, s.Instructions),
+            SystemPromptWith = Prompt.System(run.SourceLanguage, run.TargetLanguage, withTermbase: true, s.Instructions),
+        };
+        var done = 0;
+        Save(record, folder);
+        try
+        {
+            for (var r = 1; r <= s.Runs; r++)
+                foreach (var withTermbase in r % 2 == 1 ? new[] { false, true } : [true, false])
+                {
+                    var file = await Condition(run, client, folder, r, withTermbase, n => progress?.Invoke(done += n), cancel).ConfigureAwait(false);
+                    record.Files.Add(file);
+                    Save(record, folder);
+                }
+            record.State = "done";
+        }
+        catch (ModelException ex)
+        {
+            record.State = "failed";
+            record.Error = ex.Message;
+        }
+        catch (OperationCanceledException)
+        {
+            record.State = "stopped";
+            record.Error = "The run was stopped before it finished; the files written so far are complete.";
+        }
+        record.Finished = DateTime.UtcNow;
+        Save(record, folder);
+        return record;
+    }
+
+    /// <summary>The file name of one run and condition: run1-without.tmx.</summary>
+    public static string FileName(int run, bool withTermbase) =>
+        $"run{run.ToString(CultureInfo.InvariantCulture)}-{(withTermbase ? With : Without)}.tmx";
+
+    private static async Task<RunFile> Condition(PreparedRun run, ModelClient client, string folder, int number, bool withTermbase,
+        Action<int> progress, CancellationToken cancel)
+    {
+        var started = DateTime.UtcNow;
+        var system = Prompt.System(run.SourceLanguage, run.TargetLanguage, withTermbase, run.Settings.Instructions);
+        var translations = new Dictionary<int, string>();
+        var failures = new List<Failure>();
+        var models = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        var fingerprints = new SortedSet<string>(StringComparer.Ordinal);
+        var stops = new SortedSet<string>(StringComparer.Ordinal);
+        int requests = 0;
+        long input = 0, output = 0;
+
+        // A reply: the translations when it has one for each segment; otherwise why not, and whether the service
+        // itself failed (after its retries) rather than the model answering wrongly.
+        async Task<(Dictionary<int, string>? Texts, string Why, bool ServiceFailed)> Ask(IReadOnlyList<SourceUnit> batch)
+        {
+            try
+            {
+                requests++;
+                var reply = await client.Send(system, Prompt.User(batch, withTermbase), cancel).ConfigureAwait(false);
+                input += reply.InputTokens;
+                output += reply.OutputTokens;
+                if (reply.Model is { } m) models[m] = models.GetValueOrDefault(m) + 1;
+                if (reply.Fingerprint is { } f) fingerprints.Add(f);
+                if (reply.StopReason is { } stop) stops.Add(stop);
+                return (Prompt.Read(reply.Text, batch),
+                    $"The reply didn't have one translation for each segment (stop reason: {reply.StopReason ?? "none given"}).", false);
+            }
+            catch (ModelException ex) when (!ex.Fatal) { return (null, ex.Message, true); }
+        }
+
+        void Fail(IEnumerable<SourceUnit> units, string why) =>
+            failures.AddRange(units.Select(u => new Failure(u.Number, u.Location, u.Source, why)));
+
+        foreach (var batch in run.Units.Chunk(run.Settings.BatchSize))
+        {
+            var answer = await Ask(batch).ConfigureAwait(false);
+            if (answer.Texts is null && !answer.ServiceFailed) answer = await Ask(batch).ConfigureAwait(false);
+            if (answer.Texts is not null)
+                foreach (var (n, t) in answer.Texts) translations[n] = t;
+            else if (answer.ServiceFailed) Fail(batch, answer.Why);
+            else
+                // A batch the model answered wrongly twice goes one segment at a time, each tried twice.
+                foreach (var unit in batch)
+                {
+                    SourceUnit[] one = [unit];
+                    var single = await Ask(one).ConfigureAwait(false);
+                    if (single.Texts is null && !single.ServiceFailed) single = await Ask(one).ConfigureAwait(false);
+                    if (single.Texts is not null) translations[unit.Number] = single.Texts[unit.Number];
+                    else Fail(one, single.Why);
+                }
+            progress(batch.Length);
+        }
+
+        var name = FileName(number, withTermbase);
+        TmxWriter.Write(Path.Combine(folder, name), run.SourceLocale, run.TargetLocale, run.Units, translations, "vocabulaLab", LabVersion);
+        return new RunFile(number, withTermbase ? With : Without, name, translations.Count, failures.Count, requests, input, output,
+            Math.Round((DateTime.UtcNow - started).TotalSeconds, 1), models, fingerprints.ToList(), stops.ToList(), failures);
+    }
+
+    private static void Save(RunRecord record, string folder) =>
+        File.WriteAllText(Path.Combine(folder, RecordName), JsonSerializer.Serialize(record, Json), new UTF8Encoding(false));
+
+    /// <summary>A file's SHA-256 in hex, read while others may have it open (vocabula with the termbase).</summary>
+    private static string Sha256(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        return Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
+    }
+}
