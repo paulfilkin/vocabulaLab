@@ -23,7 +23,8 @@ termbase always give the same result.  The model only chooses the tool, passes y
 answer into words.  When the model's summary and the report differ, the report is right.
 
 The Lab only reads.  It opens termbases read-only, changes no document, project or termbase, and writes its reports to
-a folder of its own.
+a folder of its own.  The one exception is translating (section 8): it sends the source text to the LLM service you
+name, which costs money, and writes the translations to its own folder.
 
 ### The tools
 
@@ -35,6 +36,8 @@ a folder of its own.
 | `compare_translations` | Two translations of the same source, side by side: for example with and without the termbase, or human and machine, with the termbase's effect in percentage points.  Also writes a blind review workbook. |
 | `list_studio_projects` | The Trados Studio projects on this computer, so you can pick one instead of typing a path. |
 | `summarise_review` | A review workbook a person has filled in: the counts, the penalties and the MQM quality score.  For a blind comparison, both translations and the difference. |
+| `run_translations` | Translating a document with an LLM, without and with the termbase, once or several times, for an experiment.  The translations come back as files to compare. |
+| `translation_status` | How far a translation run has got, and its files. |
 
 You don't need to name the tools.  Say what you want checked, and the Assistant picks the tool.
 
@@ -226,7 +229,7 @@ When the review is done, ask for a summary as for the after check's workbook:
 
 > The review of that comparison's workbook is done.  Summarise it.
 
-The comparison's answer gives the workbook's path, in the reports folder (section 9), if you need it later.
+The comparison's answer gives the workbook's path, in the reports folder (section 10), if you need it later.
 
 `summarise_review` reveals which translation each A and B was, and gives for each translation the errors by dimension
 and severity, the penalty, the penalty per 1,000 words and the MQM quality score.  Then the second translation against
@@ -243,7 +246,77 @@ the first:
 
 Segments with a row not yet classified are listed and left out of the figures.
 
-## 8. Studio projects
+## 8. Translating with an LLM
+
+To find out whether giving an LLM the termbase makes its translation better or worse, the Lab can make the
+translations itself: the same model, the same settings and the same prompt, without and with the termbase, as many
+times as you ask.  One run of each tells you little, because a model can translate the same text differently each
+time.
+
+### Before the first run
+
+The Lab reaches the service with a key of yours, which it reads from the server's settings in vocabula, never from the
+chat:
+
+1. In vocabula, open Settings › Assistant › MCP servers and the vocabulaLab server.
+2. Under Environment, add a line: `ANTHROPIC_API_KEY=` and the key for Anthropic, or `OPENAI_API_KEY=` and the key for
+   OpenAI.  vocabula keeps it encrypted.
+3. Save, and switch the server off and on again.
+
+Never type a key into the chat.  The Lab never writes it into a file or a report.
+
+The services:
+
+| Provider | Service | Notes |
+|---|---|---|
+| `anthropic` | Anthropic's Messages API | Takes no temperature or seed. |
+| `openai` | OpenAI's Chat Completions API | Temperature and seed sent only when you give them; some models refuse a temperature. |
+| `openai_compatible` | A service that takes OpenAI's requests, such as Mistral, or Ollama or LM Studio on your own computer | Needs its address, such as `http://localhost:11434/v1/` for Ollama.  Name the key's variable (`keyVariable`) if it needs one. |
+
+Always name the model, as the service names it.  There is no default, so every run records the model it asked for.
+
+### Running an experiment
+
+> Translate C:\\Examples\\vocabulaLab\\printer-guide.txt into German with Anthropic's claude-opus-5-5, without and
+> with C:\\Examples\\vocabulaLab\\Office.ttb, three runs.
+
+Each run translates every segment twice:
+
+- **without** the termbase: the instructions only;
+- **with** it: the same instructions, plus, for each segment, the termbase entries whose source term is in it, with
+  the preferred target terms to use, any admitted ones, and those not to use.
+
+Runs take turns at which goes first: run 1 without the termbase first, run 2 with it first, and so on.  The segments
+go in batches of 10 (`batchSize`), so the model sees the ones around each segment.  A reply that misses a segment is
+asked again, then one segment at a time; a segment that still fails is left untranslated and listed.
+
+The run works in the background.  The Assistant answers at once with the run's ID, how many segments and requests it
+will take, and its folder.  Ask how it is going:
+
+> How is that translation run going?
+
+When it is done, each run and condition is a TMX file in the run's folder, `run1-without.tmx`, `run1-with.tmx` and so
+on.  Compare a run's two files as in section 7, the one without the termbase first:
+
+> Compare run1-without.tmx and run1-with.tmx in that run's folder against Office.ttb, English to German.  Call them
+> "without termbase" and "with termbase".
+
+Then have the blind review workbook reviewed and summarised (section 7).  With several runs, compare each run's pair,
+and compare two runs of the same condition, such as `run1-with.tmx` and `run2-with.tmx`, to see how much the model
+varies on its own.
+
+### What is recorded
+
+`run.json`, in the run's folder, records what was sent and what came back, so the experiment can be described and
+repeated: the provider, the model asked for and **the model name each response gave**, the address, the settings, the
+exact instructions of both conditions, the source's and termbase's SHA-256 (which show whether a file changed between
+runs), the tokens used, the time taken and the segments that failed.  If the model name returned changes between runs,
+the service changed models during the experiment.
+
+If vocabula closes during a run, the run stops.  The files finished before that are complete and stay; the status
+says the run stopped with the server.
+
+## 9. Studio projects
 
 Every mode of `check_document` takes a Studio project or package instead of a single file.  The Lab reads the
 project's files in the target language without Studio and without unpacking the package, checks them together, and
@@ -257,13 +330,14 @@ To search a folder instead:
 
 > List the Studio projects under D:\\Projects\\2026.
 
-## 9. Reports
+## 10. Reports
 
 Every check writes a Markdown report, and the after check and the comparison a review workbook too, to:
 
 `%LOCALAPPDATA%\vocabulaLab\reports\`
 
-Each is named after the document and the time.  Paste the folder's path into File Explorer's address bar to open it.
+Each is named after the document and the time.  Translation runs go in a folder each under `runs`, named after the
+time and the model.  Paste the folder's path into File Explorer's address bar to open it.
 A Markdown file opens in any text editor, and reads better in one that shows Markdown, such as Visual Studio Code.
 
 The report has everything the Assistant's answer summarises, in full.  The start of the after report from the example:
@@ -284,7 +358,7 @@ Entries in segments: used 4, inflected 1, admitted 0, not used 2.
 It goes on with a table per file, every entry used with its outcome counts and the target terms it was rendered by,
 the findings to review with their source and target text, the inconsistent entries, and the readiness findings.
 
-## 10. Reading the results
+## 11. Reading the results
 
 - **Matching is by words.**  Case, accents, widths and dashes are folded as vocabula's search folds them.  A term
   counts when its words are in the segment in order, whatever separates them (a space or a hyphen), or in another
@@ -298,7 +372,7 @@ the findings to review with their source and target text, the inconsistent entri
 - **Candidates aren't judged.**  The terms-not-in-the-termbase list is found by frequency.
 - **Readiness findings** are about the termbase, not the document: they say what the entries used are missing.
 
-## 11. Languages and regions
+## 12. Languages and regions
 
 - A language can be given as the termbase names it (English), as a locale (EN-GB) or as a code (en).  A code works
   when only one of the termbase's languages has it.
@@ -311,7 +385,7 @@ the findings to review with their source and target text, the inconsistent entri
   file's (an en-AU file against EN-GB and EN-US), the check stops and names the termbase's languages: give the one to
   use.
 
-## 12. When something goes wrong
+## 13. When something goes wrong
 
 The Lab stops with a sentence saying what to do.  The Assistant passes it on.
 
@@ -325,6 +399,9 @@ The Lab stops with a sentence saying what to do.  The Assistant passes it on.
 | The after mode reads translated segment pairs | Give an `.sdlxliff`, `.tmx` or Studio project, not a Word or text file. |
 | … has no target text | The file isn't translated yet.  Use the before check, or give the translated file. |
 | None of the project's files is on this computer | A Trados Cloud project: open it in Studio so its files are downloaded. |
+| There is no key in the environment variable … | Add the key to the server's Environment in vocabula (section 8), then switch the server off and on. |
+| The service refused the key | The key is wrong or expired: replace it in the server's Environment. |
+| The service has no model '…' | Check the model's name as the service writes it, and for `openai_compatible` the address. |
 | The Assistant gives up waiting | A large document can take longer than the Assistant waits.  Raise "Wait for answers" in the server's settings in vocabula. |
 | The server doesn't start, or shows no tools | See the install guide, `Installing vocabulaLab.pdf`: the .NET 10 runtime, the exe's path, and Unblock. |
 

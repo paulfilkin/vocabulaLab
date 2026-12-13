@@ -1,0 +1,137 @@
+using System.ComponentModel;
+using System.Globalization;
+using System.Text;
+using System.Text.Json.Nodes;
+using ModelContextProtocol;
+using ModelContextProtocol.Server;
+using Vocabula.Terminology.Extraction;
+using Vocabula.Terminology.Storage;
+using VocabulaLab.Checks;
+using VocabulaLab.Translation;
+
+namespace VocabulaLab.Tools;
+
+/// <summary>The translation tools (#48).  Descriptions are for the model, in English.</summary>
+[McpServerToolType]
+public static class TranslateTools
+{
+    /// <summary>A stand-in for the services, for tests; null for the real ones.</summary>
+    internal static HttpMessageHandler? Handler { get; set; }
+
+    /// <summary>The wait between retries, for tests; null for <see cref="ModelClient.Backoff"/>.</summary>
+    internal static Func<int, TimeSpan?, TimeSpan>? Delay { get; set; }
+
+    /// <summary>The environment the key is read from, for tests; null for the process's own.</summary>
+    internal static Func<string, string?>? KeySource { get; set; }
+
+    /// <summary>Where runs are written: a runs folder beside the reports.</summary>
+    internal static string RunsFolder => Path.Combine(DocumentTools.ReportFolder ?? Report.DefaultFolder, "runs");
+
+    private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
+
+    [McpServerTool(Name = "run_translations", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = true)]
+    [Description("Translates a source document with an LLM, with and without the termbase, for an experiment on what the termbase does to the translation.  It calls the service over the internet, which costs money: say so, and give the number of segments and requests, before running a large job.  Providers: 'anthropic' (the Messages API), 'openai' (Chat Completions) and 'openai_compatible' (a service that takes OpenAI's requests at its own address, such as Mistral, Ollama or LM Studio).  The model must be named; there is no default.  Each run translates every segment twice: without the termbase, and with it, where each segment is sent with the termbase entries whose source term is in it (preferred, admitted and do-not-use target terms).  The prompt is otherwise the same.  Runs alternate which condition goes first.  Segments go in batches of numbered segments; a reply without one translation per segment is retried, then segment by segment, and a segment that still fails is left untranslated and listed.  The key is read from an environment variable set in the Lab's MCP server entry in vocabula (ANTHROPIC_API_KEY, OPENAI_API_KEY, or the one named); never ask for a key or put one in a parameter.  The work runs in the background: this returns a run ID at once, and translation_status reports progress.  Each run and condition is written as a TMX file (run1-without.tmx, run1-with.tmx) in the run's folder, with run.json recording the settings, the exact prompts, the model name each response gave, the source's and termbase's SHA-256, tokens and failures.  Compare a run's two files with compare_translations, the 'without' file first.  Ask the person for the source's and termbase's full paths, the provider and the model when they haven't given them.")]
+    public static string RunTranslations(
+        [Description("Full path of the source: a document (.docx, .xlsx, .pptx, .txt, HTML, XML), an .sdlxliff or .tmx file (its source text is used), or a Studio project or package.")] string source,
+        [Description("Full path of the .ttb termbase.")] string termbase,
+        [Description("'anthropic', 'openai' or 'openai_compatible'.")] string provider,
+        [Description("The model, as the service names it, such as claude-opus-5-5 or gpt-5.")] string model,
+        [Description("The source language: the termbase's language name (English), its locale (EN-GB) or a language code (en).  A Studio project, package or .sdlxliff gives its own when this is left out.")] string? sourceLanguage = null,
+        [Description("The target language, named the same ways.  A Studio project, package or .sdlxliff with one target language gives it when this is left out.")] string? targetLanguage = null,
+        [Description("How many runs, each in both conditions (default 1, at most 50).  Several runs show how much the model's translations vary.")] int runs = 1,
+        [Description("Segments per request (default 10, at most 50).")] int batchSize = 10,
+        [Description("Optional temperature, from 0 to 2, sent only when given; the Anthropic API takes none, and some OpenAI models refuse one.")] double? temperature = null,
+        [Description("Optional seed, sent only when given; not for Anthropic.")] int? seed = null,
+        [Description("Optional instructions added to the prompt in both conditions, such as the audience or a style.")] string? instructions = null,
+        [Description("The service's address: required for 'openai_compatible' (such as http://localhost:11434/v1/ for Ollama); the provider's own otherwise.")] string? address = null,
+        [Description("Optional name of the environment variable holding the key, when it isn't ANTHROPIC_API_KEY or OPENAI_API_KEY.  An 'openai_compatible' service without one is sent no key.")] string? keyVariable = null)
+    {
+        if (Providers.Parse(provider) is not { } p)
+            throw new McpException($"Unknown provider '{provider}': use anthropic, openai or openai_compatible.");
+        try
+        {
+            var settings = new RunSettings(p, model?.Trim() ?? "", TranslationRun.Address(p, address),
+                string.IsNullOrWhiteSpace(keyVariable) ? Providers.DefaultKeyVariable(p) : keyVariable.Trim(),
+                temperature, seed, batchSize, runs, instructions);
+            var run = TranslationRun.Prepare(source, termbase, sourceLanguage, targetLanguage, settings, KeySource);
+            var id = $"{DateTime.Now.ToString("yyyyMMdd-HHmmss", Invariant)}_{Safe(settings.Model)}";
+            for (var n = 2; TranslationJobs.Find(id) is not null || Directory.Exists(Path.Combine(RunsFolder, id)); n++)
+                id = $"{DateTime.Now.ToString("yyyyMMdd-HHmmss", Invariant)}_{Safe(settings.Model)}-{n}";
+            var folder = Path.Combine(RunsFolder, id);
+            var client = ModelClient.For(p, settings.Model, settings.Address, run.Key, temperature, seed, Handler, Delay);
+            var job = TranslationJobs.Start(id, folder, run, client);
+
+            var requests = (run.Units.Count + settings.BatchSize - 1) / settings.BatchSize * 2 * settings.Runs;
+            var sb = new StringBuilder();
+            sb.AppendLine($"Started run {job.Id}: {Providers.Name(p)} {settings.Model}, {run.SourceLanguage} to {run.TargetLanguage}.");
+            sb.AppendLine($"Segments: {run.Units.Count}, {run.WithTerms} with a termbase term.  Runs: {settings.Runs}, each without and with the termbase: {run.Total} segment translations in about {requests} requests.");
+            sb.AppendLine($"Folder: {folder}");
+            sb.AppendLine("It works in the background: call translation_status with the run ID for progress.  Then compare a run's files with compare_translations, the 'without' file first.");
+            return sb.ToString();
+        }
+        catch (CheckException ex) { throw new McpException(ex.Message, ex); }
+        catch (SourceException ex) { throw new McpException($"The source can't be read ({ex.Error}: {string.Join(", ", ex.Values)}).", ex); }
+        catch (TermbaseException ex) { throw new McpException($"The termbase can't be opened ({ex.Error}: {string.Join(", ", ex.Values)}).", ex); }
+    }
+
+    [McpServerTool(Name = "translation_status", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("Reports a translation run that run_translations started: running, done, failed or stopped, the segments done, each file written with its translated and failed segments and the model names the responses gave, and the run's folder and run.json.  Without a run ID, lists the runs this server has started.")]
+    public static string TranslationStatus(
+        [Description("The run ID run_translations returned.  Leave out to list the runs.")] string? runId = null)
+    {
+        if (string.IsNullOrWhiteSpace(runId))
+        {
+            var all = TranslationJobs.All;
+            if (all.Count == 0) return $"This server hasn't started a run.  Earlier runs are in {RunsFolder}.";
+            return string.Join("\n", all.Select(j => $"{j.Id}: {State(j, Read(j.Folder))}, {j.Done} of {j.Run.Total} segments."));
+        }
+        var job = TranslationJobs.Find(runId);
+        var folder = job?.Folder ?? Path.Combine(RunsFolder, runId.Trim());
+        var record = Read(folder);
+        if (job is null && record is null) throw new McpException($"There is no run {runId}.  The runs are in {RunsFolder}.");
+
+        var sb = new StringBuilder();
+        var state = job is null ? Interrupted(record!) : State(job, record);
+        sb.AppendLine($"Run {runId.Trim()}: {state}.");
+        if (job is not null) sb.AppendLine($"Segments done: {job.Done} of {job.Run.Total}.");
+        if (record?["error"]?.GetValue<string>() is { } error) sb.AppendLine($"Error: {error}");
+        if (job?.Error is { } crash) sb.AppendLine($"Error: {crash}");
+        foreach (var f in record?["files"]?.AsArray() ?? [])
+        {
+            if (f is null) continue;
+            var models = f["modelsReturned"]?.AsObject().Select(m => $"{m.Key} ({m.Value})") ?? [];
+            sb.AppendLine($"- {f["file"]}: {f["translated"]} translated, {f["failed"]} failed, {f["requests"]} requests, {f["inputTokens"]} input and {f["outputTokens"]} output tokens; model returned: {string.Join(", ", models)}.");
+        }
+        sb.AppendLine($"Folder: {folder}");
+        sb.AppendLine($"Record: {Path.Combine(folder, TranslationRun.RecordName)}");
+        return sb.ToString();
+    }
+
+    private static string State(TranslationJob job, JsonNode? record) =>
+        job.Error is not null ? "failed" : record?["state"]?.GetValue<string>() ?? "running";
+
+    /// <summary>A run this server didn't start: one whose record still says running was stopped with an earlier server.</summary>
+    private static string Interrupted(JsonNode record) => record["state"]?.GetValue<string>() is "running" or null
+        ? "stopped when the server that ran it stopped; the files listed are complete"
+        : record["state"]!.GetValue<string>();
+
+    private static JsonNode? Read(string folder)
+    {
+        var path = Path.Combine(folder, TranslationRun.RecordName);
+        if (!File.Exists(path)) return null;
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            return JsonNode.Parse(stream);
+        }
+        catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException) { return null; }
+    }
+
+    /// <summary>A model name as it can go in a folder name.</summary>
+    private static string Safe(string text)
+    {
+        var bad = Path.GetInvalidFileNameChars();
+        var safe = new string(text.Select(c => bad.Contains(c) || char.IsWhiteSpace(c) ? '-' : c).ToArray());
+        return safe.Length > 40 ? safe[..40] : safe;
+    }
+}

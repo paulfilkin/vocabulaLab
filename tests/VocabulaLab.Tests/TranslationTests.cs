@@ -1,0 +1,349 @@
+using System.Net;
+using System.Text;
+using System.Text.Json.Nodes;
+using ModelContextProtocol;
+using Vocabula.Terminology.Definition;
+using Vocabula.Terminology.Extraction;
+using Vocabula.Terminology.Model;
+using Vocabula.Terminology.Storage;
+using VocabulaLab.Checks;
+using VocabulaLab.Tools;
+using VocabulaLab.Translation;
+using Xunit;
+
+namespace VocabulaLab.Tests;
+
+/// <summary>run_translations and translation_status against a stand-in for each service; no real service is called.</summary>
+[Collection("DocumentTools")] // DocumentTools.ReportFolder is shared: these classes don't run side by side.
+public sealed class TranslationTests : IDisposable
+{
+    private const string Key = "test-key-not-a-real-one-7f3a";
+    private readonly string _folder = Path.Combine(Path.GetTempPath(), "VocabulaLabTests", Guid.NewGuid().ToString("N"));
+    private readonly string _termbase;
+    private readonly string _source;
+
+    public TranslationTests()
+    {
+        Directory.CreateDirectory(_folder);
+        _termbase = Path.Combine(_folder, "Office.ttb");
+        var def = new TermbaseDefinition { Name = "Office" };
+        def.Languages.Add(new IndexDefinition("English", "EN-GB"));
+        def.Languages.Add(new IndexDefinition("German", "DE-DE"));
+        var status = new FieldDefinition { Name = "Status", Type = FieldType.Picklist };
+        status.Picklist.AddRange(["preferred", "admitted", "deprecated"]);
+        def.Fields.Add(status);
+        using (var tb = TtbTermbase.Create(_termbase, def))
+        {
+            Add(tb, "printer", ("Drucker", "preferred"), ("Printer", "deprecated"));
+            Add(tb, "power cable", ("Netzkabel", "preferred"), ("Stromkabel", "admitted"));
+            Add(tb, "paper tray", ("Papierfach", "preferred"));
+        }
+        _source = TestFiles.Sdlxliff(_folder, "guide.sdlxliff", "en-GB", "de-DE",
+            ("The printer is ready.", null),
+            ("Connect the power cable.", null),
+            ("Close the lid.", null),
+            ("Open the paper tray.", null),
+            ("Press the button.", null));
+    }
+
+    public void Dispose()
+    {
+        TranslateTools.Handler = null;
+        TranslateTools.Delay = null;
+        TranslateTools.KeySource = null;
+        DocumentTools.ReportFolder = null;
+        try { Directory.Delete(_folder, recursive: true); } catch (IOException) { }
+    }
+
+    private static void Add(TtbTermbase tb, string en, params (string Term, string Status)[] de)
+    {
+        var e = Entry.New();
+        e.AddLanguage("English", "EN-GB").AddTerm(en);
+        var german = e.AddLanguage("German", "DE-DE");
+        foreach (var (term, status) in de) german.AddTerm(term).AddField("Status", status);
+        tb.AddEntry(e, "test");
+    }
+
+    private static readonly Func<int, TimeSpan?, TimeSpan> NoWait = (_, _) => TimeSpan.Zero;
+
+    private static RunSettings Settings(Provider provider = Provider.Anthropic, int runs = 1, int batch = 10, double? temperature = null,
+        int? seed = null, string? keyVariable = "ANTHROPIC_API_KEY", string? address = null) =>
+        new(provider, "test-model", TranslationRun.Address(provider, address), keyVariable, temperature, seed, batch, runs, null);
+
+    private PreparedRun Prepare(RunSettings settings) =>
+        TranslationRun.Prepare(_source, _termbase, null, null, settings, _ => Key);
+
+    private string RunFolder() => Path.Combine(_folder, "run-" + Guid.NewGuid().ToString("N")[..8]);
+
+    private static Task<RunRecord> Execute(PreparedRun run, StandIn service, string folder) =>
+        TranslationRun.Execute(run, ModelClient.For(run.Settings.Provider, run.Settings.Model, run.Settings.Address, run.Key,
+            run.Settings.Temperature, run.Settings.Seed, service, NoWait), folder, cancel: TestContext.Current.CancellationToken);
+
+    [Fact]
+    public async Task Each_run_and_condition_is_a_tmx_file_that_compare_translations_reads()
+    {
+        var service = new StandIn();
+        var folder = RunFolder();
+        var record = await Execute(Prepare(Settings(runs: 2, batch: 2)), service, folder);
+
+        Assert.Equal("done", record.State);
+        // Run 1 goes without the termbase first, run 2 with it first.
+        Assert.Equal(["run1-without.tmx", "run1-with.tmx", "run2-with.tmx", "run2-without.tmx"], record.Files.Select(f => f.File));
+        Assert.All(record.Files, f => Assert.Equal(5, f.Translated));
+        Assert.All(record.Files, f => Assert.Equal(3, f.Requests)); // 5 segments in batches of 2
+
+        var compared = CompareCheck.Run(Path.Combine(folder, "run1-without.tmx"), Path.Combine(folder, "run1-with.tmx"), _termbase, "en", "de",
+            "without", "with", TestContext.Current.CancellationToken);
+        Assert.Equal(5, compared.Pairs.Count(p => p.Translated));
+        // The stand-in uses the preferred term only when it is given one.
+        var printer = compared.Pairs.Single(p => p.Source == "The printer is ready.");
+        Assert.Contains("Printer", printer.FirstTarget);
+        Assert.Contains("Drucker", printer.SecondTarget);
+    }
+
+    [Fact]
+    public async Task Anthropic_requests_have_its_shape_and_no_sampling_settings()
+    {
+        var service = new StandIn();
+        await Execute(Prepare(Settings()), service, RunFolder());
+
+        var request = service.Requests[0];
+        Assert.Equal("https://api.anthropic.com/v1/messages", request.Uri);
+        Assert.Equal(Key, request.Headers["x-api-key"]);
+        Assert.Equal("2026-10-21", request.Headers["anthropic-version"]);
+        Assert.False(request.Headers.ContainsKey("Authorization"));
+        Assert.Equal("test-model", request.Body["model"]!.GetValue<string>());
+        Assert.Equal(AnthropicClient.MaxTokens, request.Body["max_tokens"]!.GetValue<int>());
+        Assert.Null(request.Body["temperature"]);
+        Assert.Null(request.Body["seed"]);
+        Assert.Contains("from English (EN-GB) into German (DE-DE)", request.Body["system"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task OpenAi_requests_send_the_temperature_and_seed_only_when_given()
+    {
+        var service = new StandIn();
+        await Execute(Prepare(Settings(Provider.OpenAi, temperature: 0.3, seed: 7, keyVariable: "OPENAI_API_KEY")), service, RunFolder());
+        var given = service.Requests[0];
+        Assert.Equal("https://api.openai.com/v1/chat/completions", given.Uri);
+        Assert.Equal($"Bearer {Key}", given.Headers["Authorization"]);
+        Assert.Equal(0.3, given.Body["temperature"]!.GetValue<double>());
+        Assert.Equal(7, given.Body["seed"]!.GetValue<int>());
+        Assert.Equal("system", given.Body["messages"]![0]!["role"]!.GetValue<string>());
+
+        service = new StandIn();
+        await Execute(Prepare(Settings(Provider.OpenAi, keyVariable: "OPENAI_API_KEY")), service, RunFolder());
+        Assert.Null(service.Requests[0].Body["temperature"]);
+        Assert.Null(service.Requests[0].Body["seed"]);
+    }
+
+    [Fact]
+    public async Task A_compatible_service_without_a_key_variable_is_sent_no_key()
+    {
+        var service = new StandIn();
+        var run = Prepare(Settings(Provider.OpenAiCompatible, keyVariable: null, address: "http://localhost:11434/v1"));
+        Assert.Null(run.Key);
+        await Execute(run, service, RunFolder());
+        Assert.Equal("http://localhost:11434/v1/chat/completions", service.Requests[0].Uri);
+        Assert.False(service.Requests[0].Headers.ContainsKey("Authorization"));
+        Assert.Throws<CheckException>(() => TranslationRun.Address(Provider.OpenAiCompatible, null));
+    }
+
+    [Fact]
+    public async Task Only_the_condition_with_the_termbase_has_terms_and_only_those_found_in_each_segment()
+    {
+        var service = new StandIn();
+        await Execute(Prepare(Settings()), service, RunFolder());
+
+        var without = service.Requests.Single(r => !r.Body["system"]!.GetValue<string>().Contains("termbase"));
+        var with = service.Requests.Single(r => r.Body["system"]!.GetValue<string>().Contains("termbase"));
+        Assert.DoesNotContain("\"terms\"", without.User);
+
+        var segments = JsonNode.Parse(with.User)!["segments"]!.AsArray();
+        Assert.Null(segments[2]!["terms"]); // Close the lid.
+        Assert.Null(segments[4]!["terms"]);
+        var printer = segments[0]!["terms"]!.AsArray().Single()!;
+        Assert.Equal("printer", printer["source"]!.GetValue<string>());
+        Assert.Equal("Drucker", printer["preferred"]![0]!.GetValue<string>());
+        Assert.Equal("Printer", printer["doNotUse"]![0]!.GetValue<string>());
+        var cable = segments[1]!["terms"]!.AsArray().Single()!;
+        Assert.Equal("Stromkabel", cable["admitted"]![0]!.GetValue<string>());
+        Assert.Null(cable["doNotUse"]);
+    }
+
+    [Fact]
+    public async Task A_reply_missing_a_segment_is_retried_then_sent_segment_by_segment()
+    {
+        // Batches of more than one segment always lose their last; single segments are answered.
+        var service = new StandIn { Drop = batch => batch.Count > 1 ? batch[^1] : null };
+        var record = await Execute(Prepare(Settings(batch: 5)), service, RunFolder());
+
+        var file = record.Files[0];
+        Assert.Equal(5, file.Translated);
+        Assert.Empty(file.Failures);
+        Assert.Equal(2 + 5, file.Requests); // the batch twice, then each segment
+    }
+
+    [Fact]
+    public async Task A_segment_that_keeps_failing_is_untranslated_and_listed()
+    {
+        var service = new StandIn { Drop = batch => batch.FirstOrDefault(s => s == "Close the lid.") };
+        var folder = RunFolder();
+        var record = await Execute(Prepare(Settings(batch: 5)), service, folder);
+
+        var file = record.Files[0];
+        Assert.Equal(4, file.Translated);
+        var failure = Assert.Single(file.Failures);
+        Assert.Equal("Close the lid.", failure.Source);
+        Assert.Equal(3, failure.Segment);
+        Assert.Equal(2 + 5 + 1, file.Requests); // the batch twice, each segment, the failing one again
+
+        var read = TmxReader.Read(Path.Combine(folder, file.File), "en-GB", "de-DE").ToList();
+        Assert.Equal(5, read.Count);
+        Assert.Null(read.Single(s => s.Source == "Close the lid.").Target);
+    }
+
+    [Fact]
+    public async Task Server_errors_are_retried_and_a_batch_that_keeps_failing_is_left_untranslated()
+    {
+        var once = new StandIn { Fail = (n, _) => n == 1 ? HttpStatusCode.TooManyRequests : null };
+        var record = await Execute(Prepare(Settings()), once, RunFolder());
+        Assert.Equal(5, record.Files[0].Translated);
+
+        var always = new StandIn { Fail = (_, _) => HttpStatusCode.InternalServerError };
+        record = await Execute(Prepare(Settings()), always, RunFolder());
+        Assert.Equal("done", record.State);
+        Assert.All(record.Files, f => Assert.Equal(5, f.Failed));
+        Assert.Equal(ModelClient.Attempts * 2, always.Requests.Count);
+    }
+
+    [Fact]
+    public async Task A_refused_key_stops_the_run_and_says_so()
+    {
+        var service = new StandIn { Fail = (_, _) => HttpStatusCode.Unauthorized };
+        var record = await Execute(Prepare(Settings()), service, RunFolder());
+        Assert.Equal("failed", record.State);
+        Assert.Contains("refused the key", record.Error);
+        Assert.Contains("invalid x-api-key", record.Error);
+        Assert.Single(service.Requests);
+    }
+
+    [Fact]
+    public void Settings_that_cannot_work_are_refused_up_front()
+    {
+        var missing = Assert.Throws<CheckException>(() => TranslationRun.Prepare(_source, _termbase, null, null, Settings(), _ => null, TestContext.Current.CancellationToken));
+        Assert.Contains("ANTHROPIC_API_KEY", missing.Message);
+        Assert.Throws<CheckException>(() => Prepare(Settings(temperature: 0.5)));
+        Assert.Throws<CheckException>(() => Prepare(Settings(seed: 1)));
+        Assert.Throws<CheckException>(() => Prepare(Settings() with { Model = " " }));
+        Assert.Throws<CheckException>(() => Prepare(Settings(runs: 0)));
+        Assert.Throws<CheckException>(() => Prepare(Settings(batch: 51)));
+    }
+
+    [Fact]
+    public async Task The_record_has_the_models_returned_the_prompts_and_the_hashes_and_no_file_has_the_key()
+    {
+        var service = new StandIn { Model = "test-model-2026" };
+        var folder = RunFolder();
+        await Execute(Prepare(Settings()), service, folder);
+
+        var json = JsonNode.Parse(File.ReadAllText(Path.Combine(folder, TranslationRun.RecordName)))!;
+        Assert.Equal("done", json["state"]!.GetValue<string>());
+        Assert.Equal(1, json["files"]![0]!["modelsReturned"]!["test-model-2026"]!.GetValue<int>());
+        Assert.Equal(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(_source))).ToLowerInvariant(),
+            json["sourceSha256"]!.GetValue<string>());
+        Assert.Equal(64, json["termbaseSha256"]!.GetValue<string>().Length);
+        Assert.Contains("termbase", json["systemPromptWith"]!.GetValue<string>());
+        Assert.DoesNotContain("termbase", json["systemPromptWithout"]!.GetValue<string>());
+        Assert.Equal("ANTHROPIC_API_KEY", json["keyVariable"]!.GetValue<string>());
+        foreach (var file in Directory.GetFiles(folder))
+            Assert.DoesNotContain(Key, File.ReadAllText(file));
+    }
+
+    [Fact]
+    public async Task The_tools_start_a_run_in_the_background_and_report_it()
+    {
+        DocumentTools.ReportFolder = _folder;
+        TranslateTools.Handler = new StandIn();
+        TranslateTools.Delay = NoWait;
+        TranslateTools.KeySource = _ => Key;
+
+        var started = TranslateTools.RunTranslations(_source, _termbase, "anthropic", "test-model");
+        var id = started.Split(' ')[2].TrimEnd(':');
+        var job = TranslationJobs.Find(id)!;
+        await TranslationJobs.Wait(job);
+
+        var status = TranslateTools.TranslationStatus(id);
+        Assert.Contains("done", status);
+        Assert.Contains("Segments done: 10 of 10", status);
+        Assert.Contains("run1-without.tmx: 5 translated, 0 failed", status);
+        Assert.True(File.Exists(Path.Combine(TranslateTools.RunsFolder, id, "run1-with.tmx")));
+        Assert.Contains(id, TranslateTools.TranslationStatus());
+
+        Assert.Throws<McpException>(() => TranslateTools.RunTranslations(_source, _termbase, "elsewhere", "test-model"));
+        Assert.Throws<McpException>(() => TranslateTools.TranslationStatus("no-such-run"));
+    }
+
+    /// <summary>
+    /// A stand-in for the services: answers Anthropic's and OpenAI's requests in their shapes, with each segment
+    /// "translated" by marking it and using the first preferred term it was given (otherwise the deprecated one,
+    /// as a model unaware of the termbase might).  It records every request.
+    /// </summary>
+    private sealed class StandIn : HttpMessageHandler
+    {
+        public sealed record Seen(string Uri, Dictionary<string, string> Headers, JsonNode Body, string User);
+
+        public List<Seen> Requests { get; } = [];
+        public string Model { get; init; } = "test-model";
+        /// <summary>The segment source to leave out of a reply to a batch of these sources, or null.</summary>
+        public Func<IReadOnlyList<string>, string?>? Drop { get; init; }
+        /// <summary>The status to fail request n (from 1) with, or null to answer.</summary>
+        public Func<int, Seen, HttpStatusCode?>? Fail { get; init; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var body = JsonNode.Parse(await request.Content!.ReadAsStringAsync(cancellationToken))!;
+            var anthropic = request.RequestUri!.AbsolutePath.EndsWith("/v1/messages", StringComparison.Ordinal);
+            var user = anthropic ? body["messages"]![0]!["content"]!.GetValue<string>() : body["messages"]![1]!["content"]!.GetValue<string>();
+            var headers = request.Headers.ToDictionary(h => h.Key, h => string.Join(",", h.Value));
+            var seen = new Seen(request.RequestUri.ToString(), headers, body, user);
+            Requests.Add(seen);
+            if (Fail?.Invoke(Requests.Count, seen) is { } status)
+                return new HttpResponseMessage(status)
+                {
+                    Content = new StringContent("""{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}""", Encoding.UTF8, "application/json"),
+                };
+
+            var segments = JsonNode.Parse(user)!["segments"]!.AsArray();
+            var dropped = Drop?.Invoke(segments.Select(s => s!["text"]!.GetValue<string>()).ToList());
+            var reply = new JsonObject();
+            foreach (var s in segments)
+            {
+                var text = s!["text"]!.GetValue<string>();
+                if (text == dropped) continue;
+                var translated = "DE " + text;
+                foreach (var t in s["terms"]?.AsArray() ?? [])
+                    translated = translated.Replace(t!["source"]!.GetValue<string>(), t["preferred"]![0]!.GetValue<string>(), StringComparison.Ordinal);
+                if (s["terms"] is null) translated = translated.Replace("printer", "Printer", StringComparison.Ordinal);
+                reply[s["id"]!.GetValue<string>()] = translated;
+            }
+            var text1 = "```json\n" + reply.ToJsonString() + "\n```";
+            var answer = anthropic
+                ? new JsonObject
+                {
+                    ["model"] = Model,
+                    ["content"] = new JsonArray(new JsonObject { ["type"] = "thinking", ["thinking"] = "" }, new JsonObject { ["type"] = "text", ["text"] = text1 }),
+                    ["stop_reason"] = "end_turn",
+                    ["usage"] = new JsonObject { ["input_tokens"] = 100, ["output_tokens"] = 50 },
+                }
+                : new JsonObject
+                {
+                    ["model"] = Model,
+                    ["system_fingerprint"] = "fp_test",
+                    ["choices"] = new JsonArray(new JsonObject { ["message"] = new JsonObject { ["role"] = "assistant", ["content"] = text1 }, ["finish_reason"] = "stop" }),
+                    ["usage"] = new JsonObject { ["prompt_tokens"] = 100, ["completion_tokens"] = 50 },
+                };
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(answer.ToJsonString(), Encoding.UTF8, "application/json") };
+        }
+    }
+}
