@@ -36,7 +36,8 @@
       "style"
     ],
     "behindLimit": 10,
-    "topics": []
+    "topics": [],
+    "allowedSecretFiles": []
   },
   "hasAnswers": true
 }
