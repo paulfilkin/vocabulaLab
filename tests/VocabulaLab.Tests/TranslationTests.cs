@@ -102,6 +102,32 @@ public sealed class TranslationTests : IDisposable
     }
 
     [Fact]
+    public async Task Compare_runs_reads_a_finished_run()
+    {
+        var folder = RunFolder();
+        await Execute(Prepare(Settings(runs: 3, batch: 2)), new StandIn(), folder);
+        var r = RunsCheck.Run(folder, cancel: TestContext.Current.CancellationToken);
+        Assert.Equal([1, 2, 3], r.Runs.Select(x => x.Run));
+        Assert.Empty(r.Warnings);
+        // The stand-in gives the preferred term only when it is sent it, the same each time.
+        Assert.Equal((0, 1), (r.Figures[0].Without!.Mean, r.Figures[0].With!.Mean));
+        Assert.Equal((0, 0), (r.WithoutToWithout.Text, r.WithToWith.Text));
+        Assert.Equal(["test-model"], r.ModelsReturned.Keys);
+    }
+
+    [Fact]
+    public async Task Compare_runs_leaves_out_a_run_with_nothing_translated_and_says_so()
+    {
+        // The first run's first condition fails throughout; the second run is whole.
+        var folder = RunFolder();
+        await Execute(Prepare(Settings(runs: 2)), new StandIn { Fail = (n, _) => n <= ModelClient.Attempts ? HttpStatusCode.InternalServerError : null }, folder);
+        var r = RunsCheck.Run(folder, cancel: TestContext.Current.CancellationToken);
+        Assert.Equal(2, Assert.Single(r.Runs).Run);
+        Assert.Contains("Run 1 is left out: no segment was translated in run1-without.tmx.", r.Warnings);
+        Assert.Null(r.Figures[0].Change!.Interval);
+    }
+
+    [Fact]
     public async Task Anthropic_requests_have_its_shape_and_no_sampling_settings()
     {
         var service = new StandIn();

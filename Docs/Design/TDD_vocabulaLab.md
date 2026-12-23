@@ -367,13 +367,36 @@ segment by segment; a segment that keeps failing left untranslated and listed; a
 untranslated, a 401 stopping the run; the refusals; the record's returned models, prompts and hashes, and no file
 holding the key; both tools.
 
+### Figures across the runs (`lab/Checks/RunsCheck.cs`, `RunsReport.cs`, `Statistics.cs`; tool `compare_runs`) (#52)
+
+One run of each condition can't tell the termbase's effect from the model's own variation.  `compare_runs(run,
+termbase)` takes a run's ID or folder and reads the source, termbase and languages from its `run.json`.
+
+- **Each run**: `CompareCheck` on its pair, the file without the termbase first: the terminology effect (section 4),
+  the pairs that gained and lost the preferred term, and the exact sign test on those two counts (McNemar's test in
+  its exact form).
+- **Over the runs** (`Spread`): for each share (preferred, preferred or admitted, forbidden, consistent), without, with
+  and the change: the mean, lowest, highest and the mean's 95% confidence interval by Student's t over the runs, as
+  there are too few runs to resample.  One run has no interval.  The interval covers this text and model only.
+- **Run to run** (`Variation`): for every two runs of one condition, the share of segments whose text differs and of
+  segment and entry pairs whose term outcome (rank, forbidden) differs, averaged; and the same between the two
+  conditions of each run.  Segments untranslated in either are left out.
+- **Warnings**: a run without both files or with nothing translated in one (left out), untranslated segments, a run
+  not finished, a termbase whose SHA-256 isn't the record's, and more than one model name returned.
+
+It measures terminology only.  The blind review (section 5) is of one run's pair, chosen before the figures are read.
+
+**Tests** (`RunsCheckTests`, `TranslationTests`): three runs against figures worked out by hand, run to run and between
+the conditions; Student's t against published tables; untranslated segments, a missing file, a failed condition, a
+changed model, termbase and state; one run; a run made by `run_translations`; the tool by ID and by folder.
+
 ## 8. Not built yet
 
 - Comparing two Studio projects, and suggested categories for the person to confirm.
 - Comparing two scored review workbooks: the MQM figures of a translation with and without the termbase side by side.
 - A second reviewer of the blind comparison workbook and their agreement (Cohen's kappa).
-- Figures across several runs (section 7): how much each condition varies from run to run, and the effect over all
-  runs.  Other conditions (the full glossary, each segment's terms with inflection examples).
+- Other conditions (the full glossary, each segment's terms with inflection examples).
+- The quality score and automatic scores over all the runs: the blind review is of one run.
 - Automatic scores beside the review: chrF against a reference, imported COMET scores.
 - Missing terms after translation or target only, found by the model, or with the person's stop words.
 - Trados Cloud and `.sdltb`.

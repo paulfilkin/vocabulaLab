@@ -36,6 +36,7 @@ name, which costs money, and writes the translations to its own folder.
 | `compare_translations` | Two translations of the same source, side by side: for example with and without the termbase, or human and machine, with the termbase's effect in percentage points.  Also writes a blind review workbook. |
 | `list_studio_projects` | The Trados Studio projects on this computer, so you can pick one instead of typing a path. |
 | `summarise_review` | A review workbook a person has filled in: the counts, the penalties and the MQM quality score.  For a blind comparison, both translations and the difference. |
+| `compare_runs` | All the runs of a translation run together: the termbase's effect over the runs, and how much the model varies by itself. |
 | `run_translations` | Translating a document with an LLM, without and with the termbase, once or several times, for an experiment.  The translations come back as files to compare. |
 | `translation_status` | How far a translation run has got, and its files. |
 
@@ -301,9 +302,28 @@ on.  Compare a run's two files as in section 7, the one without the termbase fir
 > Compare run1-without.tmx and run1-with.tmx in that run's folder against Office.ttb, English to German.  Call them
 > "without termbase" and "with termbase".
 
-Then have the blind review workbook reviewed and summarised (section 7).  With several runs, compare each run's pair,
-and compare two runs of the same condition, such as `run1-with.tmx` and `run2-with.tmx`, to see how much the model
-varies on its own.
+Then have the blind review workbook reviewed and summarised (section 7).
+
+### The figures over all the runs
+
+> Compare all the runs of that translation run.
+
+`compare_runs` compares each run's two files and takes the runs together:
+
+- **Over the runs**: each share of section 7 (preferred term, preferred or admitted, with a forbidden term,
+  consistent entries), without and with the termbase, and the change: the mean, the lowest and highest run, and a 95%
+  confidence interval.  When the change's interval includes 0, the runs don't show an effect.
+- **Each run**: its own figures, the pairs that gained and lost the preferred term with the termbase, and a sign test
+  on them (McNemar's test).  A small p means the split is unlikely to be chance.
+- **Run to run**: how many segments two runs of the same condition translate differently, and how many term outcomes
+  differ, beside the same figures between the two conditions.  When the conditions differ no more than two runs of the
+  same condition do, the difference is the model's own variation.
+- **Warnings**: a model name that changed between runs, a termbase changed since the translations were made, runs left
+  out and segments left untranslated.
+
+One run has no interval and nothing to compare it with, so make at least three; five or more give a narrower
+interval.  The figures measure terminology only.  For quality, have one run's blind review done, and choose the run
+before you look at the figures.
 
 ### What is recorded
 

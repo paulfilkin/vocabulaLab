@@ -8,7 +8,7 @@ namespace VocabulaLab.Checks;
 /// A document check in words: <see cref="Summary"/> for the tool's answer, <see cref="Markdown"/> for the report file,
 /// and <see cref="Write"/> to save it.  English only: the reader is the model or the researcher.
 /// </summary>
-public static class Report
+public static partial class Report
 {
     /// <summary>Where reports go unless the tool is told otherwise.</summary>
     public static string DefaultFolder =>

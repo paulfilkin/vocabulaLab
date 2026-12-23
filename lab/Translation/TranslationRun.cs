@@ -323,7 +323,7 @@ public static class TranslationRun
         File.WriteAllText(Path.Combine(folder, RecordName), JsonSerializer.Serialize(record, Json), new UTF8Encoding(false));
 
     /// <summary>A file's SHA-256 in hex, read while others may have it open (vocabula with the termbase).</summary>
-    private static string Sha256(string path)
+    internal static string Sha256(string path)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         return Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
