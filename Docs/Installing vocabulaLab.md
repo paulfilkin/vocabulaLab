@@ -9,8 +9,10 @@ translation against a termbase.  This guide installs a release and connects it.
 - vocabula 0.1.2 or later.
 - The .NET 10 Runtime for Windows x64.  The .NET Desktop Runtime 10 includes it.  If you aren't sure, install it from
   Microsoft's .NET download page; installing it again does no harm.
-- Access to the vocabulaLab repository on GitHub.  The repository's owner sends the invitation; accept it from the email or from
-  github.com/notifications.
+- Access to the vocabulaLab repository on GitHub.  The repository's owner sends the invitation; accept it from the
+  email or from github.com/notifications.
+- Only to translate with an LLM: a key for Anthropic, OpenAI or a service that takes OpenAI's requests, or a model on
+  your own computer, for example in Ollama.
 
 ## 2. Download and unpack
 
@@ -50,17 +52,21 @@ and the termbase; the Assistant asks for them when you leave them out.
 The other checks, in your own words:
 
 - **A Trados Studio project**: give its `.sdlproj`, or a project or return package (`.sdlppx`, `.sdlrpx`), instead of
-  a document, in any of the checks below.  Ask the Assistant to list your Studio projects if you don't have the path
-  to hand.
+  a document, before translation, after it or for target only.  Ask the Assistant to list your Studio projects if you
+  don't have the path to hand.
 - **After translation**: a translated `.sdlxliff` or `.tmx`, with the source and target languages.  This also writes
   an Excel review workbook.
 - **Target only**: a translation without its source, with its language.
-- **Compare two translations** of the same source, for example with and without the termbase.
-- **Summarise a review**: a review workbook after you have filled in each finding's MQM category and severity in
+- **Compare two translations** of the same source, for example without and with the termbase.  This also writes a blind
+  review workbook, in which the reviewer can't see which translation is which.
+- **Summarise a review**: either review workbook, after a person has set the MQM categories and severities in
   Excel.  Ask for a pass threshold, such as 99, if you want pass or fail.
 - **Translate with an LLM**, without and with the termbase, for an experiment: name the service and the model.  This
   needs a key in the server's Environment (section 3), sends the source text to that service and costs money.  It
   runs in the background; ask the Assistant how it is going.
+- **Compare all the runs** of a translation run: the termbase's effect over the runs, and how much the model varies by
+  itself.
+- **Score translations** against a person's translation of the same source: a whole translation run, or two files.
 
 Termbases must be vocabula `.ttb` files.  Save an `.sdltb` as `.ttb` in vocabula first.  The Lab only reads them.
 
@@ -83,7 +89,11 @@ address bar to open the folder.
 
 1. In vocabula, switch the server off: untick "On" in its settings.
 2. Download the new release, unblock it as in section 2, and unpack it over the old files.
-3. Tick "On" again.
+3. Tick "On" again.  The status should read "Connected, 8 tools" for v0.4.0.  Fewer means that vocabula still starts an
+   older copy: check the path in Command.
+
+Your settings, keys and earlier reports stay as they are.  The PDFs in the zip belong to the release they came with, so
+read the new ones.
 
 ## 7. Reporting a problem
 

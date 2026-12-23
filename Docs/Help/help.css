@@ -31,6 +31,9 @@ blockquote p { margin: 0; }
 table { border-collapse: collapse; width: 100%; margin: 3mm 0; font-size: 9.5pt; page-break-inside: avoid; }
 th { background: #1d5f58; color: #fff; text-align: left; font-weight: 600; }
 th, td { border: 1px solid #c9dcd9; padding: 1.5mm 2.5mm; vertical-align: top; }
+/* A table too long for a page starts where it is and breaks between rows. */
+table:has(tbody tr:nth-child(15)) { page-break-inside: auto; }
+tr { page-break-inside: avoid; }
 tr:nth-child(even) td { background: #f5f9f8; }
 
 figure { margin: 4mm 0; page-break-inside: avoid; }

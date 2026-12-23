@@ -214,7 +214,7 @@ The report has the same figures as a table, before the totals, the entries and t
 
 ### The blind review
 
-The term figures say whether the translation used the termbase's terms, not whether the rest of it got better or
+The term figures show whether the translation used the termbase's terms, not whether the rest of it got better or
 worse.  For that, the comparison also writes a review workbook beside its report, with the same name and `.xlsx`.  A
 person reviews every segment translated in both files, without knowing which translation is which:
 
@@ -283,7 +283,7 @@ Always name the model, as the service names it.  There is no default, so every r
 
 ### Running an experiment
 
-> Translate C:\\Examples\\vocabulaLab\\printer-guide.txt into German with Anthropic's claude-opus-5-5, without and
+> Translate C:\\Examples\\vocabulaLab\\printer-guide.txt into German with Anthropic's claude-opus-5-6, without and
 > with C:\\Examples\\vocabulaLab\\Office.ttb, three runs.
 
 Each run translates every segment twice:
@@ -295,6 +295,16 @@ Each run translates every segment twice:
 Runs take turns at which goes first: run 1 without the termbase first, run 2 with it first, and so on.  The segments
 go in batches of 10 (`batchSize`), so the model sees the ones around each segment.  A reply that misses a segment is
 asked again, then one segment at a time; a segment that still fails is left untranslated and listed.
+
+You can also ask for:
+
+| Setting | What it does |
+|---|---|
+| Runs | How many times the text is translated in both conditions: 1 unless you ask for more, at most 50. |
+| Batch size | Segments in a request: 10 unless you ask for another number, at most 50.  Use fewer when replies are cut off. |
+| Instructions | Text added to the instructions of both conditions, such as the audience or the style. |
+| Temperature | From 0 to 2, not for Anthropic.  Left to the service when you don't give one. |
+| Seed | Not for Anthropic.  Leave it out of an experiment: with the same seed, a service may repeat the same translation. |
 
 The run works in the background.  The Assistant answers at once with the run's ID, how many segments and requests it
 will take, and its folder.  Ask how it is going:
@@ -342,9 +352,10 @@ translation: one made by an LLM scores the translations of the same LLM too high
 
 - **chrF** (0 to 100) is how much of the text the translation and the reference share, letter by letter.  The Lab works
   it out itself.
-- **COMET** is a language model's estimate of quality.  The Lab doesn't run it: it writes the text files COMET needs
-  and gives the command.  Run that where COMET is installed, then ask again and give the `comet.json` it made.  Note
-  which COMET model you used, as the file doesn't name it.
+- **COMET** is a language model's estimate of quality.  The Lab doesn't run it: it writes the text files COMET needs to
+  a folder beside the report, with the report's name and `_comet`, and gives the command.  Run that where COMET
+  is installed, then ask again and give the `comet.json` it made.  Note which COMET model you used, as the file doesn't
+  name it.
 
 The answer gives each file's scores, the difference by segment with a 95% interval and a sign test, and the scores over
 the runs.  Above 0, the translation with the termbase is closer to the reference.  When the interval includes 0, the
@@ -363,8 +374,8 @@ exact instructions of both conditions, the source's and termbase's SHA-256 (whic
 runs), the tokens used, the time taken and the segments that failed.  If the model name returned changes between runs,
 the service changed models during the experiment.
 
-If vocabula closes during a run, the run stops.  The files finished before that are complete and stay; the status
-says the run stopped with the server.
+If vocabula closes during a run, the run stops.  The files finished before that are complete and stay, and the status
+shows that the run stopped with the server.
 
 ## 9. Studio projects
 
@@ -382,13 +393,23 @@ To search a folder instead:
 
 ## 10. Reports
 
-Every check writes a Markdown report, and the after check and the comparison a review workbook too, to:
+Every check, comparison, summary and score writes a Markdown report to:
 
 `%LOCALAPPDATA%\vocabulaLab\reports\`
 
-Each is named after the document and the time.  Translation runs go in a folder each under `runs`, named after the
-time and the model.  Paste the folder's path into File Explorer's address bar to open it.
-A Markdown file opens in any text editor, and reads better in one that shows Markdown, such as Visual Studio Code.
+Each name ends with the time it was written:
+
+| Name starts with | What it is |
+|---|---|
+| the document's name | A before, after or target-only check.  The after check's review workbook has the same name and `.xlsx`. |
+| `compare_` | A comparison of two translations.  Its blind review workbook has the same name and `.xlsx`. |
+| `review_` | The summary of a review workbook. |
+| `runs_` | The figures over all the runs of a translation run. |
+| `scores_` | Scores against a reference.  The folder with the same name and `_comet` holds the files for COMET. |
+
+Translation runs go in a folder each under `runs`, named after the time and the model.  Paste the folder's path into
+File Explorer's address bar to open it.  A Markdown file opens in any text editor, and reads better in one that
+shows Markdown, such as Visual Studio Code.
 
 The report has everything the Assistant's answer summarises, in full.  The start of the after report from the example:
 
@@ -420,7 +441,14 @@ the findings to review with their source and target text, the inconsistent entri
 - **Statuses come from the termbase.**  The Lab reads each term's status field as vocabula's translation check does.
   Without a status field, the first target term is preferred and the others admitted.
 - **Candidates aren't judged.**  The terms-not-in-the-termbase list is found by frequency.
-- **Readiness findings** are about the termbase, not the document: they say what the entries used are missing.
+- **Readiness findings** are about the termbase, not the document: they list what the entries used are missing.
+- **A 95% confidence interval** is the range the true figure is likely to be in.  When the interval of a change
+  includes 0, no effect was shown.  That isn't the same as showing there is none: more runs or more text give a
+  narrower interval.
+- **A sign test's p** is how likely a split at least that uneven would be if neither side were better.  Below 0.05,
+  chance is an unlikely explanation.
+- **Each figure answers its own question.**  The term shares measure whether the termbase was followed, chrF and COMET how
+  close a translation is to one reference, and the blind review whether the translation is better or worse.
 
 ## 12. Languages and regions
 
@@ -429,7 +457,7 @@ the findings to review with their source and target text, the inconsistent entri
 - A Studio project, package or `.sdlxliff` gives its own languages when you leave them out.  A project with more than
   one target language needs the target given, except before translation, where the target is optional.
 - A file's languages match the termbase's by language, whatever the region: an en-GB document is checked against a
-  termbase whose English is EN-US.  When the regions differ, the answer and the report say so in a line, for example
+  termbase whose English is EN-US.  When the regions differ, a line in the answer and the report gives both, for example
   "Regions differ: the document is en-GB to de-DE; the termbase has EN-US and DE-DE."
 - A language in another script is another language: a Traditional Chinese file (zh-TW) isn't checked against a termbase
   whose Chinese is Simplified (ZH-CN), nor Serbian in Latin script against Serbian in Cyrillic.  The check stops and
@@ -440,7 +468,7 @@ the findings to review with their source and target text, the inconsistent entri
 
 ## 13. When something goes wrong
 
-The Lab stops with a sentence saying what to do.  The Assistant passes it on.
+The Lab stops with a message that explains what to do.  The Assistant passes it on.
 
 | What you see | What to do |
 |---|---|
@@ -449,13 +477,22 @@ The Lab stops with a sentence saying what to do.  The Assistant passes it on.
 | The termbase has no language '…', or more than one matches it | Give the language as the termbase names it, or its locale.  The message lists the termbase's languages. |
 | … is in another script | The termbase has the language only in another script, such as Simplified Chinese for a Traditional Chinese file.  Use a termbase with the file's script. |
 | … needs the source (or target) language | Give it.  A `.txt`, Office file or TMX doesn't name its languages. |
-| … has more than one target language | Say which target language to check. |
+| … has more than one target language | Name the target language to check. |
 | The after mode reads translated segment pairs | Give an `.sdlxliff`, `.tmx` or Studio project, not a Word or text file. |
 | … has no target text | The file isn't translated yet.  Use the before check, or give the translated file. |
 | None of the project's files is on this computer | A Trados Cloud project: open it in Studio so its files are downloaded. |
 | There is no key in the environment variable … | Add the key to the server's Environment in vocabula (section 8), then switch the server off and on. |
 | The service refused the key | The key is wrong or expired: replace it in the server's Environment. |
 | The service has no model '…' | Check the model's name as the service writes it, and for `openai_compatible` the address. |
+| An OpenAI-compatible service needs its address | Give it, such as `http://localhost:11434/v1/` for Ollama. |
+| The Anthropic API takes no temperature or seed | Ask again without them. |
+| There is no run.json in … | Give the run's ID or folder as the Assistant gave it.  If you don't have it, look in the `runs` folder (section 10). |
+| There is no termbase at …, where the run had it | The termbase has moved since the run.  Give its path now. |
+| No run in … has both of its files translated | The run stopped early, or its segments failed.  Ask how the run went, then translate again. |
+| compare_translations compares two files, not Studio projects | Give the `.sdlxliff` or `.tmx` file of each translation. |
+| No segment is translated in both files and in … | The reference is of another text, or is split into segments differently.  Make it from the same source file. |
+| No score in … is for these translations and this reference | The COMET file is from other texts.  Run the command again on the files the Lab wrote, without changing them. |
+| The … sheet has lost its list, or has no … column | The review workbook's layout was changed.  Copy the reviewer's choices into the workbook as the Lab wrote it. |
 | The Assistant gives up waiting | A large document can take longer than the Assistant waits.  Raise "Wait for answers" in the server's settings in vocabula. |
 | The server doesn't start, or shows no tools | See the install guide, `Installing vocabulaLab.pdf`: the .NET 10 runtime, the exe's path, and Unblock. |
 
