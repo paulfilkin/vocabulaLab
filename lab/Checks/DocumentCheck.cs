@@ -217,7 +217,7 @@ public static class DocumentCheck
                 var language1 = termbase.Indexes.Where(i => CultureOf(i.Locale) is { } c && SameLanguage(c, culture)).ToList();
                 if (language1.Count == 1) return language1[0];
             }
-            // The language is there, only in another script: say so, as its codes look like another region's.
+            // The language is there, only in another script: the message names it, as its codes look like another region's.
             var scripts = termbase.Indexes.Where(i => CultureOf(i.Locale) is { } c && c.TwoLetterISOLanguageName == culture.TwoLetterISOLanguageName).ToList();
             if (scripts.Count > 0 && !scripts.Any(i => SameLanguage(CultureOf(i.Locale)!, culture)))
                 throw new CheckException($"The termbase has no language '{language}': its {string.Join(", ", scripts.Select(Name))} is in another script, so its terms wouldn't be found.  Its languages: {string.Join(", ", termbase.Indexes.Select(Name))}.");

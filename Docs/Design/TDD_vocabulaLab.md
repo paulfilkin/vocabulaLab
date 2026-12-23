@@ -390,13 +390,41 @@ It measures terminology only.  The blind review (section 5) is of one run's pair
 the conditions; Student's t against published tables; untranslated segments, a missing file, a failed condition, a
 changed model, termbase and state; one run; a run made by `run_translations`; the tool by ID and by folder.
 
-## 8. Not built yet
+## 8. Automatic scores (`lab/Checks/ScoreCheck.cs`, `ChrF.cs`, `CometScores.cs`, `ScoreReport.cs`; tool `score_translations`) (#53)
+
+`score_translations(reference, run | first and second, sourceLanguage, targetLanguage, firstLabel, secondLabel,
+cometFile)` scores two translations, or every run of a translation run, against a person's translation of the same
+source.  No termbase is read.
+
+- **Matching**: by source text with its white space evened out, repeats in order; a text repeated more often than in
+  the reference takes the reference's last translation of it.  Segments without a reference, not translated in both or
+  in one file only are left out of both translations' figures and listed.
+  An untranslated segment of the reference keeps its place among the repeats.  A run's locales are read from its
+  TMX files, as the record names the termbase's languages, which can be another region.  An unfinished run and a
+  changed model name are warnings, as in `compare_runs`.
+- **chrF** (`ChrF`): character sequences of 1 to 6, spaces left out, recall weighing twice precision (β = 2), the orders
+  one text is too short for left out, characters outside the basic plane counted as one.  It gives sacreBLEU 2.6.0's
+  scores with its default settings (`chrF|nc:6|nw:0|space:no|eff:yes|case:mixed`).  A file's score comes from the counts of all its
+  segments, not the mean of theirs.  BLEU and TER aren't given: they score whole words, so a German compound or
+  inflection close to the reference counts as wrong.
+- **COMET** (`CometScores`): the Lab runs no model.  Without a `cometFile` it writes `source.txt`, `reference.txt` and a
+  file per translation, a segment a line, beside the report, and gives the `comet-score … --to_json comet.json`
+  command.  That JSON (per translation file, a list of `src`, `mt`, `ref`, `COMET`) is the format read back.  A score is
+  found by its texts, not its place; one without a score for both translations is left out and counted.
+- **Figures**: each file's scores; by segment, the second's score minus the first's, with the bootstrap interval and
+  sign test of the blind review (section 5).  With several runs a segment's scores are averaged over its runs first,
+  as the runs of one segment aren't independent, and the files' scores are given over the runs as in section 7.
+
+**Tests** (`ScoreTests`): chrF against sacreBLEU's values by segment and file; paired figures worked out by hand;
+what is left out; repeats; the refusals; COMET's files written and read back through the tool, for two files and for a run.
+The COMET file in the tests is made by them, in the format in COMET's own source; `comet-score` itself wasn't run.
+
+## 9. Not built yet
 
 - Comparing two Studio projects, and suggested categories for the person to confirm.
 - Comparing two scored review workbooks: the MQM figures of a translation with and without the termbase side by side.
 - A second reviewer of the blind comparison workbook and their agreement (Cohen's kappa).
 - Other conditions (the full glossary, each segment's terms with inflection examples).
-- The quality score and automatic scores over all the runs: the blind review is of one run.
-- Automatic scores beside the review: chrF against a reference, imported COMET scores.
+- The quality score over all the runs: the blind review is of one run.
 - Missing terms after translation or target only, found by the model, or with the person's stop words.
 - Trados Cloud and `.sdltb`.

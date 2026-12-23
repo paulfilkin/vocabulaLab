@@ -17,6 +17,7 @@ This repository is private.  Please don't share its code, releases or reports ou
 | `list_studio_projects` | The Trados Studio projects on this computer, from Studio's own projects lists, so the Assistant can offer them instead of asking for a path. |
 | `summarise_review` | A review workbook a person has filled in (an MQM category and severity for each finding): the counts, the penalty total, the penalty per 1,000 words and the MQM quality score, with pass or fail against a threshold. |
 | `compare_runs` | All the runs of a translation run together: each share's mean, range and 95% confidence interval, each run's figures, and how much runs of the same condition differ. |
+| `score_translations` | Two translations, or every run of a translation run, scored against a reference translation: chrF, and COMET imported from a file made outside the Lab. |
 | `run_translations`, `translation_status` | Translates a source with an LLM (Anthropic, OpenAI or an OpenAI-compatible service), without and with the termbase, in as many runs as asked, in the background: a TMX file per run and condition, for `compare_translations`, and a record of the settings, prompts and the models that answered.  The key comes from the server's environment. |
 
 `check_document` also takes a Trados Studio project (`.sdlproj`), project package (`.sdlppx`) or return package

@@ -196,7 +196,7 @@ public static class CompareCheck
         f is null ? new CompareSide(null, null, [], null) : new CompareSide(f.Outcome, f.Found, f.Forbidden, f.Target);
 
     /// <summary>The labels given, or the file names (with "first" and "second" when the names are the same).</summary>
-    private static (string, string) Labels(string first, string second, string? firstLabel, string? secondLabel)
+    internal static (string, string) Labels(string first, string second, string? firstLabel, string? secondLabel)
     {
         var a = string.IsNullOrWhiteSpace(firstLabel) ? Path.GetFileName(first) : firstLabel.Trim();
         var b = string.IsNullOrWhiteSpace(secondLabel) ? Path.GetFileName(second) : secondLabel.Trim();

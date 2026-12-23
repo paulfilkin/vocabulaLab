@@ -116,7 +116,7 @@ public sealed class TranslationTests : IDisposable
     }
 
     [Fact]
-    public async Task Compare_runs_leaves_out_a_run_with_nothing_translated_and_says_so()
+    public async Task Compare_runs_leaves_out_a_run_with_nothing_translated_with_a_warning()
     {
         // The first run's first condition fails throughout; the second run is whole.
         var folder = RunFolder();
