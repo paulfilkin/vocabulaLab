@@ -37,6 +37,16 @@ the input's locales differ from the termbase's, the result's `Regions` line (`In
 and the report: "Regions differ: the document is en-US to de-AT; the termbase has EN-GB and DE-DE.  Terms were matched
 by language."  A plain document names no locale and has no line.
 
+**Scripts** (#34): two locales of a language in different scripts aren't the same language (`DocumentCheck.SameLanguage`),
+as terms in one script aren't found in text in the other: zh-TW, zh-HK and zh-MO (Hant) against ZH-CN and zh-SG (Hans),
+sr-Latn against sr-Cyrl.  A locale's script (`DocumentCheck.Script`) is the one in its name or its .NET parent's
+(zh-TW is under zh-Hant); a locale with a region and no script takes the usual one for Serbian, Azerbaijani, Bosnian,
+Uzbek and Punjabi (sr-RS is Cyrillic, sr-ME Latin); a bare code (zh) has none and matches either.  A locale asked for
+or taken from the input that the termbase has only in another script is refused, naming the termbase's languages; an
+SDLXLIFF whose source is in another script than the index a bare code found is refused too, and a TMX or project
+without text in the script is refused as one without the language is.  Before translation, a target taken from the
+input in another script is left out, as one the termbase lacks is.
+
 **Before translation.**
 
 - **Inputs**: the document's and the termbase's paths (`.ttb` only, opened read-only), the source language and

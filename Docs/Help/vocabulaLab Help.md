@@ -381,6 +381,9 @@ the findings to review with their source and target text, the inconsistent entri
 - A file's languages match the termbase's by language, whatever the region: an en-GB document is checked against a
   termbase whose English is EN-US.  When the regions differ, the answer and the report say so in a line, for example
   "Regions differ: the document is en-GB to de-DE; the termbase has EN-US and DE-DE."
+- A language in another script is another language: a Traditional Chinese file (zh-TW) isn't checked against a termbase
+  whose Chinese is Simplified (ZH-CN), nor Serbian in Latin script against Serbian in Cyrillic.  The check stops and
+  names the termbase's languages.
 - When the termbase has the file's own locale, that one is used.  When it has two of the language and neither is the
   file's (an en-AU file against EN-GB and EN-US), the check stops and names the termbase's languages: give the one to
   use.
@@ -394,6 +397,7 @@ The Lab stops with a sentence saying what to do.  The Assistant passes it on.
 | There is no document (or termbase) at … | Check the path.  Give the full path, with the drive. |
 | Only .ttb termbases can be checked | Open the `.sdltb` in vocabula and save it as `.ttb`. |
 | The termbase has no language '…', or more than one matches it | Give the language as the termbase names it, or its locale.  The message lists the termbase's languages. |
+| … is in another script | The termbase has the language only in another script, such as Simplified Chinese for a Traditional Chinese file.  Use a termbase with the file's script. |
 | … needs the source (or target) language | Give it.  A `.txt`, Office file or TMX doesn't name its languages. |
 | … has more than one target language | Say which target language to check. |
 | The after mode reads translated segment pairs | Give an `.sdlxliff`, `.tmx` or Studio project, not a Word or text file. |

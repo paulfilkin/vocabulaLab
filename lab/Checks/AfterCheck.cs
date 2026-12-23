@@ -231,9 +231,9 @@ public static class AfterCheck
         TranslationCheck.Contains(text, term, culture, DocumentCheck.AsItIs(term, culture)) is not null
         || (stemmer is not null && TranslationCheck.Contains(text, term, culture, stemmer) is not null);
 
-    /// <summary>A file's language code against the termbase's: the same language, whatever the region (en-GB and EN-US).</summary>
+    /// <summary>A file's language code against the termbase's: the same language, whatever the region (en-GB and EN-US), in the same script.</summary>
     internal static bool Matches(string code, CultureInfo culture) =>
-        DocumentCheck.CultureOf(code) is { } c && c.TwoLetterISOLanguageName == culture.TwoLetterISOLanguageName;
+        DocumentCheck.CultureOf(code) is { } c && DocumentCheck.SameLanguage(c, culture);
 
     /// <summary>A file's language code against a culture: the same culture, region included.</summary>
     internal static bool SameCulture(string code, CultureInfo culture) =>

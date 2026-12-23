@@ -198,7 +198,7 @@ public static class DocumentCheck
     /// <summary>
     /// The termbase's language named by its index name, its locale (EN-GB), or a language code (en) when only one of its
     /// languages has it.  A locale whose region the termbase lacks (en-GB against EN-US) is the termbase's only index of
-    /// that language.
+    /// that language in the same script (<see cref="SameLanguage"/>): zh-TW isn't ZH-CN.
     /// </summary>
     internal static TermIndex Language(TtbTermbase termbase, string language)
     {
@@ -210,13 +210,17 @@ public static class DocumentCheck
         {
             var same = termbase.Indexes.Where(i => CultureOf(i.Locale) is { } c
                 && (string.Equals(c.Name, culture.Name, StringComparison.OrdinalIgnoreCase)
-                    || (culture.IsNeutralCulture && c.TwoLetterISOLanguageName == culture.TwoLetterISOLanguageName))).ToList();
+                    || (culture.IsNeutralCulture && SameLanguage(c, culture)))).ToList();
             if (same.Count == 1) return same[0];
             if (same.Count == 0 && !culture.IsNeutralCulture)
             {
-                var language1 = termbase.Indexes.Where(i => CultureOf(i.Locale)?.TwoLetterISOLanguageName == culture.TwoLetterISOLanguageName).ToList();
+                var language1 = termbase.Indexes.Where(i => CultureOf(i.Locale) is { } c && SameLanguage(c, culture)).ToList();
                 if (language1.Count == 1) return language1[0];
             }
+            // The language is there, only in another script: say so, as its codes look like another region's.
+            var scripts = termbase.Indexes.Where(i => CultureOf(i.Locale) is { } c && c.TwoLetterISOLanguageName == culture.TwoLetterISOLanguageName).ToList();
+            if (scripts.Count > 0 && !scripts.Any(i => SameLanguage(CultureOf(i.Locale)!, culture)))
+                throw new CheckException($"The termbase has no language '{language}': its {string.Join(", ", scripts.Select(Name))} is in another script, so its terms wouldn't be found.  Its languages: {string.Join(", ", termbase.Indexes.Select(Name))}.");
         }
         var all = string.Join(", ", termbase.Indexes.Select(Name));
         throw new CheckException($"The termbase has no language '{language}', or more than one matches it.  Its languages: {all}.");
@@ -236,7 +240,32 @@ public static class DocumentCheck
     internal static CultureInfo Wanted(string asked, TermIndex index)
     {
         var own = CultureOf(index.Locale) ?? CultureInfo.InvariantCulture;
-        return CultureOf(asked.Trim()) is { IsNeutralCulture: false } c && c.TwoLetterISOLanguageName == own.TwoLetterISOLanguageName ? c : own;
+        return CultureOf(asked.Trim()) is { IsNeutralCulture: false } c && SameLanguage(c, own) ? c : own;
+    }
+
+    /// <summary>
+    /// Two cultures of the same language, whatever the region, unless both have a script and the scripts differ
+    /// (Traditional and Simplified Chinese, Serbian in Latin and in Cyrillic): text in one isn't found in the other.
+    /// </summary>
+    internal static bool SameLanguage(CultureInfo a, CultureInfo b) =>
+        a.TwoLetterISOLanguageName == b.TwoLetterISOLanguageName
+        && (Script(a) is not { } x || Script(b) is not { } y || string.Equals(x, y, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// A culture's script: the one in its name or its parent's (zh-TW is under zh-Hant), or the usual one for a language
+    /// written in more than one whose locale names none (sr-RS); null when neither gives one, as for a bare zh or sr.
+    /// </summary>
+    internal static string? Script(CultureInfo culture)
+    {
+        for (var c = culture; c.Name.Length > 0; c = c.Parent)
+            if (c.Name.Split('-').Skip(1).FirstOrDefault(p => p.Length == 4 && p.All(char.IsAsciiLetter)) is { } script) return script;
+        if (culture.IsNeutralCulture) return null;
+        return culture.Name switch
+        {
+            "sr-ME" => "Latn",
+            "pa-PK" => "Arab",
+            _ => culture.TwoLetterISOLanguageName switch { "sr" => "Cyrl", "az" or "bs" or "uz" => "Latn", "pa" => "Guru", _ => null },
+        };
     }
 
     internal static CultureInfo? CultureOf(string code)
@@ -250,17 +279,26 @@ public static class DocumentCheck
     internal static IEnumerable<SourceSegment> Segments(string path, CultureInfo source) => SourceFiles.KindOf(path) switch
     {
         SourceKind.Document => DocumentReader.Read(path),
-        SourceKind.Sdlxliff => SdlxliffReader.Read(path),
+        SourceKind.Sdlxliff => SdlxliffReader.Read(InScript(path, source)),
         SourceKind.Tmx => TmxReader.Read(path, TmxLanguage(path, source), null),
         _ => throw new CheckException($"{Path.GetFileName(path)} isn't a document that can be read: .docx, .xlsx, .pptx, .txt, HTML, XML, .sdlxliff, .tmx, or a Studio project (.sdlproj, .sdlppx, .sdlrpx)."),
     };
 
-    /// <summary>The TMX file's spelling of a language, by culture name and then by language.</summary>
+    /// <summary>An SDLXLIFF file's path, refused when its source is the language asked for in another script.</summary>
+    private static string InScript(string path, CultureInfo source)
+    {
+        var (file, _) = SdlxliffReader.Languages(path);
+        if (CultureOf(file) is { } c && c.TwoLetterISOLanguageName == source.TwoLetterISOLanguageName && !SameLanguage(c, source))
+            throw new CheckException($"{Path.GetFileName(path)} is from {file}, which is in another script than the termbase's {source.Name}, so its terms wouldn't be found.  Use a termbase with {file}.");
+        return path;
+    }
+
+    /// <summary>The TMX file's spelling of a language, by culture name and then by language in the same script.</summary>
     internal static string TmxLanguage(string path, CultureInfo language)
     {
         var languages = TmxReader.Languages(path);
         return languages.FirstOrDefault(l => string.Equals(l, language.Name, StringComparison.OrdinalIgnoreCase))
-            ?? languages.FirstOrDefault(l => CultureOf(l)?.TwoLetterISOLanguageName == language.TwoLetterISOLanguageName)
+            ?? languages.FirstOrDefault(l => CultureOf(l) is { } c && SameLanguage(c, language))
             ?? throw new CheckException($"The TMX file has no {language.Name} text.  Its languages: {string.Join(", ", languages)}.");
     }
 
