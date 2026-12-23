@@ -126,7 +126,7 @@ public static class Inputs
     {
         static (CultureInfo File, CultureInfo Termbase)? Pair(string? file, TermIndex? index) =>
             file is not null && index is not null && DocumentCheck.CultureOf(file) is { } f && DocumentCheck.CultureOf(index.Locale) is { } t
-                && f.TwoLetterISOLanguageName == t.TwoLetterISOLanguageName ? (f, t) : null;
+                && DocumentCheck.SameLanguage(f, t) ? (f, t) : null;
         var pairs = new[] { (fileSource, source, Pair(fileSource, source)), (fileTarget, target, Pair(fileTarget, target)) }
             .Where(p => p.Item3 is not null).ToList();
         if (!pairs.Any(p => !string.Equals(p.Item3!.Value.File.Name, p.Item3.Value.Termbase.Name, StringComparison.OrdinalIgnoreCase)))
