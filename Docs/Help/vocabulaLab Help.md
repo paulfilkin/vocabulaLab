@@ -38,6 +38,7 @@ name, which costs money, and writes the translations to its own folder.
 | `summarise_review` | A review workbook a person has filled in: the counts, the penalties and the MQM quality score.  For a blind comparison, both translations and the difference. |
 | `compare_runs` | All the runs of a translation run together: the termbase's effect over the runs, and how much the model varies by itself. |
 | `run_translations` | Translating a document with an LLM, without and with the termbase, once or several times, for an experiment.  The translations come back as files to compare. |
+| `score_translations` | Two translations, or every run, scored automatically against a reference translation: chrF, and COMET from a file made outside the Lab. |
 | `translation_status` | How far a translation run has got, and its files. |
 
 You don't need to name the tools.  Say what you want checked, and the Assistant picks the tool.
@@ -324,6 +325,31 @@ Then have the blind review workbook reviewed and summarised (section 7).
 One run has no interval and nothing to compare it with, so make at least three; five or more give a narrower
 interval.  The figures measure terminology only.  For quality, have one run's blind review done, and choose the run
 before you look at the figures.
+
+### Automatic scores against a reference
+
+With a person's translation of the same source, the Lab can score every segment of every run, which the blind review
+can't cover:
+
+> Score that run against C:\\Work\\guide-reference.tmx.
+
+The reference is a `.tmx`, an `.sdlxliff` or a Studio project with the same source segments.  It must be a person's
+translation: one made by an LLM scores the translations of the same LLM too high.
+
+- **chrF** (0 to 100) is how much of the text the translation and the reference share, letter by letter.  The Lab works
+  it out itself.
+- **COMET** is a language model's estimate of quality.  The Lab doesn't run it: it writes the text files COMET needs
+  and gives the command.  Run that where COMET is installed, then ask again and give the `comet.json` it made.  Note
+  which COMET model you used, as the file doesn't name it.
+
+The answer gives each file's scores, the difference by segment with a 95% interval and a sign test, and the scores over
+the runs.  Above 0, the translation with the termbase is closer to the reference.  When the interval includes 0, the
+scores don't show a difference.  Segments without a reference are left out and listed.
+
+The scores measure closeness to one reference, not whether a translation is right.  When the reference uses the
+termbase's terms, using them raises the score by itself.  The blind review remains the measure of quality.
+
+To score two files of your own, name them in place of the run and give the languages.
 
 ### What is recorded
 

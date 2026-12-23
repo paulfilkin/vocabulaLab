@@ -77,13 +77,9 @@ public static class RunsCheck
             warnings.Add("The termbase has changed since the translations were made: the figures are against the termbase as it is now, not the terms the model was given.");
 
         var models = new SortedDictionary<string, List<string>>(StringComparer.Ordinal);
-        var listed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var empty = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var f in record["files"]?.AsArray() ?? [])
         {
             if (f?["file"]?.GetValue<string>() is not { } name) continue;
-            listed.Add(name);
-            if (f["translated"]?.GetValue<int>() == 0) empty.Add(name);
             foreach (var (model, _) in f["modelsReturned"]?.AsObject() ?? [])
             {
                 if (!models.TryGetValue(model, out var files)) models[model] = files = [];
@@ -94,24 +90,10 @@ public static class RunsCheck
             warnings.Add($"The service returned more than one model name, so the model may have changed during the experiment: {string.Join("; ", models.Select(m => $"{m.Key} ({string.Join(", ", m.Value)})"))}.");
 
         var compared = new List<(int Run, CompareResult Result)>();
-        for (var run = 1; run <= asked; run++)
+        foreach (var (run, first, second) in Whole(folder, record, asked, warnings))
         {
             cancel.ThrowIfCancellationRequested();
-            var names = new[] { TranslationRun.FileName(run, withTermbase: false), TranslationRun.FileName(run, withTermbase: true) };
-            var missing = names.Where(n => !listed.Contains(n) || !File.Exists(Path.Combine(folder, n))).ToList();
-            if (missing.Count > 0)
-            {
-                warnings.Add($"Run {run} is left out: there is no {string.Join(" or ", missing)}.");
-                continue;
-            }
-            // A file whose every segment failed has nothing to check; the other runs still count.
-            if (names.Where(empty.Contains).ToList() is { Count: > 0 } none)
-            {
-                warnings.Add($"Run {run} is left out: no segment was translated in {string.Join(" or ", none)}.");
-                continue;
-            }
-            compared.Add((run, CompareCheck.Run(Path.Combine(folder, names[0]), Path.Combine(folder, names[1]), termbase, source, target,
-                TranslationRun.Without, TranslationRun.With, cancel)));
+            compared.Add((run, CompareCheck.Run(first, second, termbase, source, target, TranslationRun.Without, TranslationRun.With, cancel)));
         }
         if (compared.Count == 0)
             throw new CheckException($"No run in {folder} has both of its files translated, so there is nothing to compare.  {string.Join("  ", warnings)}");
@@ -140,6 +122,38 @@ public static class RunsCheck
         return new RunsResult(folder, Text("provider"), Text("model"), Text("source"), termbase, compared[0].Result.SourceLanguage,
             compared[0].Result.TargetLanguage, asked, runs, figures, Within(without), Within(with),
             Differences(without.Zip(with)), models.ToDictionary(m => m.Key, m => (IReadOnlyList<string>)m.Value), warnings);
+    }
+
+    /// <summary>A run's pairs of files, for another check: its name, the locales in its record, and the runs left out as warnings.</summary>
+    internal sealed record RunPairs(string Name, IReadOnlyList<ScoreCheck.Input> Pairs, string SourceLocale, string TargetLocale, string FirstLabel, string SecondLabel, IReadOnlyList<string> Warnings);
+
+    internal static RunPairs Files(string folder)
+    {
+        var record = Read(folder);
+        string Locale(string name) => record[name]?.GetValue<string>() is { } l && l.LastIndexOf(" (", StringComparison.Ordinal) is var i and > 0 ? l[(i + 2)..].TrimEnd(')') : throw Lost(folder, name);
+        var warnings = new List<string>();
+        var pairs = Whole(folder, record, record["runs"]?.GetValue<int>() ?? throw Lost(folder, "runs"), warnings).Select(p => new ScoreCheck.Input($"Run {p.Run}", p.First, p.Second)).ToList();
+        if (pairs.Count == 0) throw new CheckException($"No run in {folder} has both of its files translated, so there is nothing to score.  {string.Join("  ", warnings)}");
+        return new RunPairs(Path.GetFileName(Path.TrimEndingDirectorySeparator(folder)), pairs, Locale("sourceLanguage"), Locale("targetLanguage"), TranslationRun.Without, TranslationRun.With, warnings);
+    }
+
+    /// <summary>The runs with both files finished and translated, by their paths; a warning for each one that isn't.</summary>
+    private static List<(int Run, string First, string Second)> Whole(string folder, JsonNode record, int asked, List<string> warnings)
+    {
+        var translated = (record["files"]?.AsArray() ?? []).Where(f => f?["file"] is not null)
+            .ToDictionary(f => f!["file"]!.GetValue<string>(), f => f!["translated"]?.GetValue<int>() ?? 0, StringComparer.OrdinalIgnoreCase);
+        var whole = new List<(int, string, string)>();
+        for (var run = 1; run <= asked; run++)
+        {
+            var names = new[] { TranslationRun.FileName(run, withTermbase: false), TranslationRun.FileName(run, withTermbase: true) };
+            var missing = names.Where(n => !translated.ContainsKey(n) || !File.Exists(Path.Combine(folder, n))).ToList();
+            // A file whose every segment failed has nothing to check; the other runs still count.
+            var none = names.Except(missing).Where(n => translated[n] == 0).ToList();
+            if (missing.Count > 0) warnings.Add($"Run {run} is left out: there is no {string.Join(" or ", missing)}.");
+            else if (none.Count > 0) warnings.Add($"Run {run} is left out: no segment was translated in {string.Join(" or ", none)}.");
+            else whole.Add((run, Path.Combine(folder, names[0]), Path.Combine(folder, names[1])));
+        }
+        return whole;
     }
 
     /// <summary>One translation: each segment's text and each segment and entry's term outcome, by where the segment is.  Untranslated segments aren't in it.</summary>
