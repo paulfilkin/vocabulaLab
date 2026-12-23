@@ -1,0 +1,311 @@
+# Testing terminology with an LLM
+
+This guide takes you through one experiment, from start to finish: does giving an LLM your approved terminology make
+its translation better or worse?  You ask vocabula's Assistant for each step, and vocabulaLab does the work and
+measures.  The help, `vocabulaLab Help.pdf`, explains each tool in detail.
+
+## 1. The experiment
+
+The same model translates the same text twice, with the same instructions.  The only difference is the terminology:
+
+- **without** the termbase: the instructions only;
+- **with** it: the same instructions and, for each segment, the approved terms for the source terms in it.
+
+Any difference between the two is then the effect of the terminology, or chance.  The experiment is repeated so that
+the two can be told apart.
+
+It asks two questions, which need different measures, and adds a check over every run:
+
+| Question | Measure | Who measures |
+|---|---|---|
+| Does the model use the approved terms when it is given them? | The share of terms translated with the preferred term | The Lab |
+| Is the whole translation better or worse for it? | Errors by MQM category and severity, in a blind review | A person |
+| Does every segment of every run point the same way? | chrF and COMET against a person's translation | The Lab, and COMET |
+
+The first can improve while the second gets worse: a model told to use a term may bend the grammar of the sentence
+around it.  Never draw a conclusion about quality from the first alone.
+
+### How it compares with the thesis
+
+The design follows Hauck's master's thesis, which tested Gemini on ten medical articles from English into German with
+109 SNOMED CT terms.  Use of the approved terms rose from 46.8% to 94.8% of 231 occurrences.  Errors in the phrases
+around those terms rose from 22 to 34, mostly grammar and spelling, while style improved.
+
+| | The thesis | Here |
+|---|---|---|
+| Runs of each condition | One | As many as you ask, with a confidence interval |
+| Model | Gemini's web page; the model changed after the first text | A named model through its API; the model name in every response is recorded |
+| Terminology | A glossary pasted into the prompt | Each segment's terms, from the termbase |
+| Terms checked | The first three occurrences of ten or so terms in each text | Every term of the termbase, in every segment |
+| Review | The phrase with the term, one error at most; the reviewer knew which translation was which | The whole segment, up to three errors; blind |
+| Consistency through the text | Not measured | Measured between a termbase entry's preferred and admitted terms only |
+| Significance | McNemar's test on term use | The same test in its exact form for each run, and intervals and a sign test on the review and the scores |
+
+## 2. What you need
+
+- vocabula with vocabulaLab connected (`Installing vocabulaLab.pdf`).  The server's status should read "Connected, 8
+  tools".  With fewer, your copy is older than this guide: `compare_runs` and `score_translations` are missing.
+- A key for an LLM service: Anthropic, OpenAI, or a service that takes OpenAI's requests.  Put it in the server's
+  Environment in vocabula, never in the chat (the help, section 8).
+- Three files, described in section 3: a source text, a termbase and a reference translation.
+- A reviewer: a professional translator into the target language who knows the subject.  It is best if the reviewer
+  isn't the person who runs the experiment.
+
+**Which model.**  Use the one you would use for real work, as the result holds for that model only.  A small model on
+your own computer, through Ollama, costs nothing and is good for practising these steps, but its translation is weak
+and shows little about a large one.
+
+## 3. Prepare the material
+
+### The source text
+
+- One specialist text, or several on the same subject, of about 3,000 words or 75 segments and more.  With less, the
+  intervals are too wide to show anything.
+- Dense with terms: at least 100 places where a termbase term occurs.
+- One the model gets wrong without help.  General vocabulary shows no effect, because the model already knows it.
+- A `.txt` or Word file, with one paragraph for each segment, or an `.sdlxliff`.  For several texts, make a Trados
+  Studio project and give that: every file goes into the same runs.
+
+Text that has been public for years, with its translation, may be in the model's training.  Then the model does well
+without the termbase, and the effect comes out smaller than on your own texts.
+
+### The termbase
+
+- A vocabula `.ttb` with both languages and a status field.  Each entry needs a **preferred** target term.
+- Add the terms you don't want as **deprecated** where the model is likely to use them.  They are sent to the model as
+  terms not to use, and counted.
+- Decide the terms before you see any translation.  Terms chosen from the model's mistakes make the effect larger
+  than it is.
+
+### The reference translation
+
+- A person's translation of the same source, segment for segment, as a `.tmx`, an `.sdlxliff` or a Studio project.
+- Never one made by an LLM: it scores translations of its own kind too high.
+- Without one, leave out steps 2 and 7.  The experiment still works.
+
+### The example
+
+The example is the EU's Medical Device Regulation, Regulation (EU) 2017/745, Articles 83 to 89, on watching devices
+after they are sold and reporting serious incidents.  It suits the experiment: it is specialist text, the Regulation
+defines its terms in both languages in Article 2, and the German is an official translation.
+
+| File | What it is |
+|---|---|
+| `mdr-vigilance-en.txt` | The English text: 75 segments, 3,036 words, without the article and paragraph numbers |
+| `mdr-vigilance-reference.tmx` | The official German, aligned with it |
+| `MDR.ttb` | 46 entries, English and German, with the preferred German terms from the Regulation |
+
+The deprecated terms in it, such as "Vorfall" for incident and "Gerät" for device, were added for the example and
+don't come from the Regulation.  The files are in `C:\Examples\vocabulaLab\MDR vigilance\` on the computer the guide
+was written on, not in the repository.  To make them yourself, copy the articles from both languages of the
+Regulation on EUR-Lex (eur-lex.europa.eu, CELEX number 32017R0745), one paragraph to a line.  The text is © European
+Union and can be reused with the source named.
+
+## 4. Write the plan down first
+
+Decide these before the first translation, and don't change them after seeing a result:
+
+1. The service and the model, by its exact name.
+2. The number of runs: **five**.  Three is the least that gives a useful interval.
+3. Which run will be reviewed: run 1, for example.  Choosing after looking at the figures lets you pick the one you
+   like.
+4. The question that decides.  For quality, that is the difference in penalty in the blind review.
+
+Leave the temperature out unless you have a reason to set it.  Don't give a seed: with the same seed, some services
+repeat the same translation, and the runs no longer show how much the model varies.
+
+## 5. Run the experiment
+
+Each step gives what to ask the Assistant.  Use your own paths.
+
+### Step 1: check the source against the termbase
+
+> Check C:\\Examples\\vocabulaLab\\MDR vigilance\\mdr-vigilance-en.txt against C:\\Examples\\vocabulaLab\\MDR
+> vigilance\\MDR.ttb before translation, from English to German.
+
+Look at **the segments with a term** and the entries used.  In the example, 72 of the 75 segments have a term, and all 46 entries are used.  If few segments have a term,
+choose another text or add entries.  Correct the termbase now: a change after step 3 spoils the comparison, and the
+Lab warns you of it.
+
+### Step 2: find the ceiling
+
+> Check C:\\Examples\\vocabulaLab\\MDR vigilance\\mdr-vigilance-reference.tmx against the same termbase after
+> translation, from English to German.
+
+This checks the person's translation.  Even a good one doesn't use every preferred term: a pronoun or a rephrasing
+counts as not used.  Its share is the most you can expect from the model.  In the example it is 270 of 274, 98.5%.
+
+A term with a low share here is a fault in the termbase, not in the translation.  Correct the entry or take it out.
+This step found such a fault in the example: "Nutzer", listed as a deprecated term for user, was also found in
+"Nutzen", benefit.
+
+### Step 3: translate
+
+> Translate C:\\Examples\\vocabulaLab\\MDR vigilance\\mdr-vigilance-en.txt from English into German with Anthropic's
+> claude-opus-5-6, without and with C:\\Examples\\vocabulaLab\\MDR vigilance\\MDR.ttb, five runs.
+
+vocabula asks before the Lab sends anything.  The Assistant answers with the run's ID and works in the background.
+Ask now and then:
+
+> How is that translation run going?
+
+Keep vocabula open until it is done.  Three runs of the example used about
+76,000 input and 38,000 output tokens; the terms make the input larger.  Five runs use two thirds more.  Multiply by your service's prices to see the cost before a large
+run.
+
+If segments fail, the status lists them.  A few do no harm, as they are left out of both sides.  If many do, start
+again with smaller batches ("in batches of 5").
+
+### Step 4: does the model use the terms?
+
+If you will also review the translations, let someone else do this step, or do it after step 6.  Its figures can
+influence a review.
+
+> Compare all the runs of that translation run.
+
+Read, in this order:
+
+1. **The warnings.**  A changed model name or termbase means that the runs aren't comparable: start again.
+2. **Preferred term, change.**  How many percentage points the termbase added, with the 95% confidence interval.  When
+   the interval leaves out 0, chance is an unlikely explanation.
+3. **Run to run.**  Two runs of the same condition differ too.  The share of term outcomes that differ between the
+   conditions should be well above the share that differs between two runs of the same condition.
+4. **With a forbidden term.**  This should fall.
+5. **Consistent entries.**  The share of entries translated with only one of their preferred and admitted terms.  It
+   tells you something only when entries have more than one such term.  It doesn't count other wordings: a text that
+   changes between "Produkt" and the deprecated "Gerät" still counts as consistent.  The forbidden share shows those.
+6. **Each run's sign test.**  This is the thesis's McNemar test.  A p below 0.05 means that the pairs gained and lost
+   in that run are unlikely to be chance.
+
+### Step 5: make the review workbook
+
+> Compare run1-without.tmx and run1-with.tmx in that run's folder against the same termbase, English to German.  Call
+> them "without termbase" and "with termbase".
+
+Use the run you chose in section 4.  The answer gives the path of an Excel workbook, in which each segment's two
+translations are called A and B at random.  Send the reviewer **the workbook only**.  The Markdown report beside it
+names the translations.
+
+### Step 6: the blind review
+
+The reviewer fills in the Review sheet: for each row, up to three errors, each with its MQM category and severity, or
+**Not an error**.  Agree these rules first:
+
+- Judge each version on its own, as if it were the only one, against the source.
+- Judge the whole segment: accuracy, grammar, spelling, style and terminology.
+- A correct synonym of the preferred term isn't an error.  Step 4 already counts whether the approved term was used,
+  and marking it again would count the same thing twice.  Mark a term as an error when it is wrong or misleading.
+- Use the same severity for the same error in A and B.
+
+A second reviewer makes the result stronger, but the Lab doesn't work out how far two reviewers agree.  Give each one
+a copy and compare the summaries.
+
+When it is done:
+
+> The review of that comparison's workbook is done.  Summarise it.
+
+Read:
+
+1. **The mean difference in penalty per segment**, with its 95% interval.  Below 0, the translation with the termbase
+   has fewer or lighter errors.  When the interval includes 0, the review doesn't show a difference.
+2. **Better, worse and the same**, and the sign test.
+3. **The errors by dimension.**  This is where the thesis found its effect: fewer style errors, more grammar and
+   spelling errors.  Look for errors that moved from terminology to grammar.
+
+### Step 7: score every run
+
+> Score that translation run against C:\\Examples\\vocabulaLab\\MDR vigilance\\mdr-vigilance-reference.tmx.
+
+This gives chrF for every run.  It also writes the text files that COMET reads and gives the command to run on them.
+COMET is a separate program that runs on Python (github.com/Unbabel/COMET) and downloads a model of a few gigabytes.
+Run the command in the folder given, then:
+
+> Score that run again with the comet.json in that folder.
+
+Look at whether the difference by segment is above 0 and whether its interval leaves out 0.  Above 0, the translation
+with the termbase is closer to the person's.
+
+Don't take a rise in chrF as better quality.  The reference uses the same approved terms, so using them raises chrF
+by itself.  COMET depends on it less.  A **fall** in either tells you more: something else in the segments got worse.
+
+## 6. Draw the conclusion
+
+| Term use (step 4) | Blind review (step 6) | Conclusion for this model, text and termbase |
+|---|---|---|
+| Rises | Fewer or lighter errors, interval below 0 | The terminology improves the translation. |
+| Rises | Interval includes 0 | The model follows the terminology.  No effect on the overall quality was shown, better or worse. |
+| Rises | More or heavier errors, interval above 0 | The terminology is followed at the cost of quality.  See which dimension got worse. |
+| Doesn't rise | Any | The model ignores the terminology or already knew it.  See its share without the termbase. |
+
+Then check the scores of step 7.  If they point the other way from the review, look at the segments where they differ
+most before you trust either.
+
+"No difference shown" isn't "no difference".  With 75 segments, only a clear effect shows.  For a small one, use more
+text.
+
+Write down with the result: the model's name as returned, the dates, the number of runs, the termbase's and the
+source's SHA-256 (all in `run.json`), who reviewed, and the COMET model if you used one.
+
+### What it doesn't show
+
+- **Other texts, languages and models.**  The intervals cover this model on this text.  Repeat the experiment on other
+  texts, as the thesis did with ten, before drawing a general conclusion.
+- **Other ways of giving terminology.**  The Lab sends each segment's own terms, not the whole glossary.
+- **A reviewer can guess.**  The workbook hides which translation is which, but it lists each segment's approved terms,
+  so a reviewer may work out which version used them.
+- **One review is of one run.**  The runs of the same condition differ, and the review doesn't measure by how much.
+
+## 7. A worked example
+
+These are real figures from the example material, made on 23 December 2026 with a small model on one computer: qwen3
+with 8 billion parameters, in Ollama, with its reasoning turned off, temperature 0.3 and batches of 5.  Three runs
+took 22 minutes, and no segment failed.
+
+**Term use (step 4)**, over three runs, with 95% confidence intervals:
+
+| | Without the termbase | With it | Change |
+|---|---|---|---|
+| Preferred term | 43.4% (40.2 to 46.7) | 93.1% (91.3 to 94.9) | +49.6 points (+46.4 to +52.9) |
+| With a forbidden term | 24.6% (22.7 to 26.5) | 1.3% (0.3 to 2.4) | -23.2 points (-26.2 to -20.3) |
+
+| Compared | Pairs whose term outcome differs |
+|---|---|
+| Two runs without the termbase | 4.9% |
+| Two runs with the termbase | 1.2% |
+| Without and with, in the same run | 50.2% |
+
+In run 1, 135 pairs gained the preferred term and none lost it (p < 0.0001).  The interval leaves out 0, and the two
+conditions differ far more than two runs of the same one.  The model follows the terminology.  The thesis found nearly
+the same with another model and subject: 46.8% and 94.8%.  The person's translation reaches 98.5%.
+
+**chrF (step 7)**, by segment: +13.3 (+9.8 to +17.3); 62 segments better, 9 worse, 4 the same.  Part of that comes from
+the terms alone, so it isn't evidence of better quality.  COMET wasn't run.
+
+**The blind review (step 6)** hasn't been done: it needs a person.  So this example shows that the model uses the
+terms, and shows nothing about quality yet.  These segments from run 1 show why the review is needed:
+
+| Source | Without the termbase | With it |
+|---|---|---|
+| Data gathered by the manufacturer's post-market surveillance system shall in particular be used: | Die vom Hersteller nachverkaufssystem gesammelten Daten sollen insbesondere verwendet werden: | Die von dem Herstellers System zur Überwachung nach dem Inverkehrbringen gesammelten Daten sollen insbesondere verwendet werden: |
+| for the identification of options to improve the usability, performance and safety of the device; | um die Optionen zur Verbesserung der Bedienbarkeit, Leistung und Sicherheit des Geräts zu identifizieren; | zur Identifizierung von Optionen zur Verbesserung der Gebrauchstauglichkeit, Leistung und Sicherheit des Produkts; |
+| Post-market surveillance system of the manufacturer | Nachverkaufssystem des Herstellers | Überwachung nach dem Inverkehrbringen des Herstellers |
+
+In the first, the approved term is right with the termbase, but "von dem Herstellers System" is wrong German.  In the
+second, both terms are now the Regulation's.  In the third, the term is right and the word for "system" is gone.  The
+term figures count all three as improvements.
+
+## 8. When something goes wrong
+
+| What you see | What to do |
+|---|---|
+| The server shows fewer than 8 tools | Install the newest release of the Lab. |
+| Many segments fail, or replies are cut off | Ask for smaller batches.  With Ollama, the default context is small: set the environment variable `OLLAMA_CONTEXT_LENGTH` to 8192 or more and start Ollama again. |
+| A model on your own computer takes minutes for each batch | It may be a model that reasons before it answers.  Use one that doesn't, or turn reasoning off in the model. |
+| "More than one model name" | The service changed the model during the run.  Name a dated version of the model if the service has one, and start again. |
+| Every run gives the same translation | A seed, or a temperature of 0.  Leave both out. |
+| The effect is close to 0 and the share without the termbase is high | The model already knows these terms.  Choose a text and terms it gets wrong. |
+| Segments without a reference | The reference's source text differs from the source.  Make both from the same file. |
+
+The help, section 13, has the other messages.
+
+© multifarious

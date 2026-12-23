@@ -49,7 +49,7 @@ jobs:
       - name: Zip
         shell: pwsh
         run: |
-          Copy-Item "Docs\Installing vocabulaLab.pdf", "Docs\Help\vocabulaLab Help.pdf" publish
+          Copy-Item "Docs\Installing vocabulaLab.pdf", "Docs\Help\vocabulaLab Help.pdf", "Docs\Help\Testing terminology with an LLM.pdf" publish
           Compress-Archive -Path publish\* -DestinationPath "vocabulaLab-${{ github.ref_name }}.zip"
 
       - name: Create the release

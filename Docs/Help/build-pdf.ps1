@@ -1,5 +1,6 @@
-# Makes the PDFs that go in the release zip: vocabulaLab Help.pdf from vocabulaLab Help.md, and Installing
-# vocabulaLab.pdf from Docs\Installing vocabulaLab.md, each beside its Markdown.  Pandoc turns the Markdown into one
+# Makes the PDFs that go in the release zip: vocabulaLab Help.pdf from vocabulaLab Help.md, Testing terminology with
+# an LLM.pdf from its Markdown, and Installing vocabulaLab.pdf from Docs\Installing vocabulaLab.md, each beside its
+# Markdown.  Pandoc turns the Markdown into one
 # HTML file with the stylesheet and pictures inside it, and Edge prints that to PDF.  Needs Pandoc (pandoc.org) and
 # Microsoft Edge.  Run it from anywhere: .\Docs\Help\build-pdf.ps1
 $ErrorActionPreference = 'Stop'
@@ -45,4 +46,5 @@ function Write-Pdf([string]$Markdown, [string]$Title, [string]$Subtitle)
 }
 
 Write-Pdf (Join-Path $here 'vocabulaLab Help.md') 'vocabulaLab help' 'Checking documents and translations against a vocabula termbase'
+Write-Pdf (Join-Path $here 'Testing terminology with an LLM.md') 'Testing terminology with an LLM' 'An experiment with vocabula and vocabulaLab, step by step'
 Write-Pdf (Join-Path (Split-Path $here) 'Installing vocabulaLab.md') 'Installing vocabulaLab' 'Setting up the Lab in vocabula from a release'

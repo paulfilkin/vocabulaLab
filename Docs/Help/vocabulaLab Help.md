@@ -200,7 +200,8 @@ The result opens with the terminology effect, over the segment and entry pairs t
 - **Preferred term**: the share with the preferred term, as it is or inflected.
 - **Preferred or admitted**: the share with an acceptable term.
 - **With a forbidden term**: the share with a deprecated or superseded term.  Here a fall is the improvement.
-- **Consistent entries**: the share of the entries found that were translated with only one term.
+- **Consistent entries**: the share of the entries found that were translated with only one of their preferred and
+  admitted terms.  Forbidden terms and other wordings aren't counted here.
 
 Each figure is given for both translations, with the change from the first to the second in percentage points.  Below
 them, the pairs the second translation improved, made worse or left the same, and the net.  Pairs untranslated in
@@ -254,6 +255,9 @@ To find out whether giving an LLM the termbase makes its translation better or w
 translations itself: the same model, the same settings and the same prompt, without and with the termbase, as many
 times as you ask.  One run of each tells you little, because a model can translate the same text differently each
 time.
+
+This section explains the tools.  For the whole experiment in order, from choosing the text to drawing a conclusion,
+see `Testing terminology with an LLM.pdf`, beside this help.
 
 ### Before the first run
 
