@@ -35,6 +35,7 @@ only).  A `CLAUDE.local.md` beside this file, where there is one, adds instructi
    ├─ Help/                 vocabulaLab Help.md and .pdf; images/ (screenshots of vocabula's Assistant on made-up
    │                        printer-guide data); Testing terminology with an LLM.md and .pdf (the experiment, step by
    │                        step); help.css; build-pdf.ps1, which remakes all three PDFs
+   ├─ images/               vocabulaLab.png, the icon at the top of README.md
    ├─ Installing vocabulaLab.md and .pdf    the testers' install guide
    ├─ Working with Git.md
    └─ Research/, Build_Progress/            local only (ignored)
