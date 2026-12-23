@@ -19,7 +19,8 @@ translation against a termbase.  This guide installs a release and connects it.
 3. Right-click the zip, choose Properties, tick Unblock and choose OK.  Windows marks files from the internet, and
    without this vocabula may not be able to start the server.
 4. Unpack it to a folder of your own, for example `%LOCALAPPDATA%\Programs\vocabulaLab`.  Keep the files together:
-   `VocabulaLab.exe` needs `e_sqlite3.dll` beside it.  The zip also has this guide and `vocabulaLab Help.pdf`.
+   `VocabulaLab.exe` needs `e_sqlite3.dll` beside it.  The zip also has this guide, `vocabulaLab Help.pdf` and
+   `Testing terminology with an LLM.pdf`.
 
 If there is no Unblock box in Properties, the zip isn't marked and there is nothing to do.
 
@@ -69,7 +70,8 @@ A large document can take longer than the Assistant waits.  If it gives up, rais
 settings.
 
 `vocabulaLab Help.pdf`, in the zip beside the exe, explains each check, what to ask and how to read the results, with
-examples.
+examples.  `Testing terminology with an LLM.pdf` takes you through a whole experiment: whether giving an LLM your
+terminology improves its translation.
 
 ## 5. Where the results go
 

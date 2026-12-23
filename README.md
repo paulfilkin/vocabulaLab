@@ -29,7 +29,8 @@ languages match the termbase's by language, whatever the region (an en-GB file a
 EN-US), and the result says when the regions differ.
 
 How to use the tools, with examples and screenshots: `Docs\Help\vocabulaLab Help.md`, also as a PDF beside it and in
-the release zip.
+the release zip.  `Docs\Help\Testing terminology with an LLM.md` takes you through a whole experiment: whether giving an
+LLM your terminology improves its translation.
 
 Each tool returns the headline figures to the Assistant and writes a full Markdown report, and the after mode a review
 workbook, to `%LOCALAPPDATA%\vocabulaLab\reports\`.  The tools only read termbases and documents; they change nothing.
