@@ -109,7 +109,52 @@ public sealed class ScoreTests : IDisposable
     }
 
     [Fact]
-    public void Refusals_say_what_to_give()
+    public void An_untranslated_repeat_in_the_reference_keeps_its_place()
+    {
+        string[] sources = ["Print", "Print"];
+        var first = Tmx("a.tmx", ["Drucken", "Druck"], sources);
+        var r = Score(first, first, Tmx("ref.tmx", [null, "Druck"], sources));
+        Assert.Equal("2", Assert.Single(r.Pairs[0].Segments).Location);
+        Assert.Equal(["1"], r.Pairs[0].NoReference);
+        Assert.Contains("no translated text", Assert.Throws<CheckException>(() => Score(first, first, Tmx("none.tmx", [" ", " "], sources))).Message);
+    }
+
+    [Fact]
+    public void Repeats_at_the_same_place_in_two_files_each_have_a_line_for_comet()
+    {
+        // As two files of a Studio project have: the same location, source and reference.
+        SegmentScore Segment(int occurrence, string text) => new("1", occurrence, "Print", "Druck", text, text, 0, 0, null, null);
+        var pair = new PairScores("pair", [Segment(0, "Eins"), Segment(1, "Zwei")], [], [], []);
+        var result = new ScoreResult("x", "a", "b", "ref", null, [pair], MetricDifference.Of("chrF", [(0, 0)])!, null, null, null, 0, []);
+        var folder = Path.Combine(_folder, "comet");
+        ScoreCheck.ExportComet(result, [("first.txt", "second.txt")], folder);
+        Assert.Equal(["Eins", "Zwei"], File.ReadAllLines(Path.Combine(folder, "first.txt")));
+        Assert.Equal(["Druck", "Druck"], File.ReadAllLines(Path.Combine(folder, "reference.txt")));
+    }
+
+    [Fact]
+    public void A_runs_files_give_the_locales_and_its_record_the_warnings()
+    {
+        // The termbase is de-DE and the run was asked for de-AT; the reference has both.
+        var run = Path.Combine(_folder, "run");
+        Directory.CreateDirectory(run);
+        foreach (var name in new[] { "run1-without.tmx", "run1-with.tmx" })
+            File.WriteAllText(Path.Combine(run, name), File.ReadAllText(Tmx("x.tmx", References)).Replace("de-DE", "de-AT", StringComparison.Ordinal));
+        JsonObject Made(string name, string model) => new() { ["file"] = name, ["translated"] = 4, ["modelsReturned"] = new JsonObject { [model] = 1 } };
+        File.WriteAllText(Path.Combine(run, "run.json"), new JsonObject
+        {
+            ["state"] = "stopped", ["runs"] = 1, ["sourceLanguage"] = "English (EN-GB)", ["targetLanguage"] = "German (DE-DE)",
+            ["files"] = new JsonArray(Made("run1-without.tmx", "m-1"), Made("run1-with.tmx", "m-2")),
+        }.ToJsonString());
+
+        var files = RunsCheck.Files(run);
+        Assert.Equal(("en-GB", "de-AT"), (files.SourceLocale, files.TargetLocale));
+        Assert.Contains(files.Warnings, w => w.Contains("isn't finished (stopped)", StringComparison.Ordinal));
+        Assert.Contains(files.Warnings, w => w.Contains("m-1 (run1-without.tmx); m-2 (run1-with.tmx)", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Refusals_name_what_to_give()
     {
         var a = Tmx("a.tmx", References);
         string Message(Action run) => Assert.Throws<CheckException>(run).Message;
@@ -192,7 +237,7 @@ public sealed class ScoreTests : IDisposable
         }
         File.WriteAllText(Path.Combine(run, "run.json"), new JsonObject
         {
-            ["runs"] = 4, ["sourceLanguage"] = "English (EN-GB)", ["targetLanguage"] = "German (DE-DE)", ["files"] = files,
+            ["state"] = "done", ["runs"] = 4, ["sourceLanguage"] = "English (EN-GB)", ["targetLanguage"] = "German (DE-DE)", ["files"] = files,
         }.ToJsonString());
         var reference = Tmx("ref.tmx", References);
 

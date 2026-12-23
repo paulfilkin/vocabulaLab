@@ -3,8 +3,11 @@ using Vocabula.Terminology.Extraction;
 
 namespace VocabulaLab.Checks;
 
-/// <summary>A segment translated in both files and in the reference, with its scores; COMET is null without a file or without a score for it.</summary>
-public sealed record SegmentScore(string Location, string Source, string Reference, string First, string Second,
+/// <summary>
+/// A segment translated in both files and in the reference, with its scores; COMET is null without a file or without a
+/// score for it.  Its occurrence counts the segments before it with the same source text.
+/// </summary>
+public sealed record SegmentScore(string Location, int Occurrence, string Source, string Reference, string First, string Second,
     double ChrFFirst, double ChrFSecond, double? CometFirst, double? CometSecond);
 
 /// <summary>
@@ -70,14 +73,15 @@ public static class ScoreCheck
         var source = Culture(Inputs.SourceOf(named, sourceLanguage, "Scoring needs the source language, as a locale (en-GB) or a language code (en)."));
         var target = Culture(Inputs.TargetOf(named, targetLanguage, "Scoring needs the target language, as a locale (de-DE) or a language code (de).")!);
 
-        var references = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        foreach (var s in Read(reference, source, target).Where(s => !string.IsNullOrWhiteSpace(s.Target)))
+        // An untranslated segment keeps its place, so a later repeat of its text isn't taken for it.
+        var references = new Dictionary<string, List<string?>>(StringComparer.Ordinal);
+        foreach (var s in Read(reference, source, target))
         {
             var key = CometScores.Line(s.Source);
             if (!references.TryGetValue(key, out var list)) references[key] = list = [];
-            list.Add(s.Target!);
+            list.Add(string.IsNullOrWhiteSpace(s.Target) ? null : s.Target);
         }
-        if (references.Count == 0) throw new CheckException($"{Path.GetFileName(reference)} has no translated text to use as the reference.");
+        if (references.Values.All(l => l.All(t => t is null))) throw new CheckException($"{Path.GetFileName(reference)} has no translated text to use as the reference.");
         var comet = string.IsNullOrWhiteSpace(cometFile) ? null : CometScores.Read(cometFile);
 
         var pairs = new List<PairScores>();
@@ -115,19 +119,20 @@ public static class ScoreCheck
     public static string ExportComet(ScoreResult result, IReadOnlyList<(string First, string Second)> names, string folder)
     {
         // Every run has the same source, so the segments are the first's; one not scored in a run is an empty line there.
-        var rows = result.Pairs.SelectMany(p => p.Segments).GroupBy(s => (s.Source, s.Reference, s.Location)).Select(g => g.Key).ToList();
+        static (string, int) Key(SegmentScore s) => (CometScores.Line(s.Source), s.Occurrence);
+        var rows = result.Pairs.SelectMany(p => p.Segments).DistinctBy(Key).ToList();
         var files = new List<(string, IReadOnlyList<string?>)>();
         foreach (var (pair, name) in result.Pairs.Zip(names))
         {
-            var by = pair.Segments.ToDictionary(s => (s.Source, s.Reference, s.Location));
-            files.Add((name.First, rows.Select(r => by.GetValueOrDefault(r)?.First).ToList()));
-            files.Add((name.Second, rows.Select(r => by.GetValueOrDefault(r)?.Second).ToList()));
+            var by = pair.Segments.ToDictionary(Key);
+            files.Add((name.First, rows.Select(r => by.GetValueOrDefault(Key(r))?.First).ToList()));
+            files.Add((name.Second, rows.Select(r => by.GetValueOrDefault(Key(r))?.Second).ToList()));
         }
         return CometScores.Export(folder, rows.Select(r => (r.Source, r.Reference)).ToList(), files);
     }
 
     private static (PairScores, Dictionary<(string, int), SegmentScore>) Score(Input input, CultureInfo source, CultureInfo target,
-        Dictionary<string, List<string>> references, CometScores? comet)
+        Dictionary<string, List<string?>> references, CometScores? comet)
     {
         var first = Keyed(Read(input.First, source, target));
         var second = Keyed(Read(input.Second, source, target)).ToDictionary(x => x.Key, x => x.Segment);
@@ -137,12 +142,12 @@ public static class ScoreCheck
         {
             if (!second.Remove(key, out var b)) unpaired.Add($"{input.First}: {a.Location}");
             else if (string.IsNullOrWhiteSpace(a.Target) || string.IsNullOrWhiteSpace(b.Target)) untranslated.Add(a.Location);
-            else if (!references.TryGetValue(key.Text, out var list)) noReference.Add(a.Location);
+            // A text repeated more often than in the reference takes the reference's last translation of it.
+            else if (!references.TryGetValue(key.Text, out var list)
+                || (key.Occurrence < list.Count ? list[key.Occurrence] : list.FindLast(t => t is not null)) is not { } reference) noReference.Add(a.Location);
             else
             {
-                // A text repeated more often than in the reference takes the reference's last translation of it.
-                var reference = list[Math.Min(key.Occurrence, list.Count - 1)];
-                segments[key] = new SegmentScore(a.Location, a.Source, reference, a.Target, b.Target, ChrF.Segment(a.Target, reference), ChrF.Segment(b.Target, reference),
+                segments[key] = new SegmentScore(a.Location, key.Occurrence, a.Source, reference, a.Target, b.Target, ChrF.Segment(a.Target, reference), ChrF.Segment(b.Target, reference),
                     comet?.Of(a.Source, a.Target, reference), comet?.Of(b.Source, b.Target, reference));
             }
         }
@@ -165,7 +170,12 @@ public static class ScoreCheck
     private static List<SourceSegment> Read(string path, CultureInfo source, CultureInfo target)
     {
         List<SourceSegment> read;
-        if (Inputs.IsProject(path)) (read, _) = Inputs.Project(path, source, target, needTarget: true);
+        if (Inputs.IsProject(path))
+        {
+            // Each file of a project numbers its segments from 1.
+            (read, _) = Inputs.Project(path, source, target, needTarget: true);
+            read = read.Select(s => s with { Location = $"{s.Document} {s.Location}" }).ToList();
+        }
         else if (SourceFiles.KindOf(path) == SourceKind.Sdlxliff)
         {
             var (from, to) = SdlxliffReader.Languages(path);

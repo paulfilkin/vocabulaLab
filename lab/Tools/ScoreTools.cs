@@ -19,8 +19,8 @@ public static class ScoreTools
         [Description("Full path of the second translation of the same source.  Leave out when giving run.")] string? second = null,
         [Description("The source language as a locale (en-GB) or code (en).  Not needed for a run, or when a file names it (.sdlxliff, a Studio project).")] string? sourceLanguage = null,
         [Description("The target language, the same ways.")] string? targetLanguage = null,
-        [Description("Optional name for the first translation in the report.")] string? firstLabel = null,
-        [Description("Optional name for the second translation in the report.")] string? secondLabel = null,
+        [Description("Optional name for the first translation in the report, with first and second only: a run's are 'without' and 'with'.")] string? firstLabel = null,
+        [Description("Optional name for the second translation, the same way.")] string? secondLabel = null,
         [Description("Optional full path of the JSON file comet-score wrote with --to_json from the text files this tool made.")] string? cometFile = null,
         CancellationToken cancellationToken = default)
     {

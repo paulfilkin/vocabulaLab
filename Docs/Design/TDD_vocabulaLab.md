@@ -399,6 +399,9 @@ source.  No termbase is read.
 - **Matching**: by source text with its white space evened out, repeats in order; a text repeated more often than in
   the reference takes the reference's last translation of it.  Segments without a reference, not translated in both or
   in one file only are left out of both translations' figures and listed.
+  An untranslated segment of the reference keeps its place among the repeats.  A run's locales are read from its
+  TMX files, as the record names the termbase's languages, which can be another region.  An unfinished run and a
+  changed model name are warnings, as in `compare_runs`.
 - **chrF** (`ChrF`): character sequences of 1 to 6, spaces left out, recall weighing twice precision (β = 2), the orders
   one text is too short for left out, characters outside the basic plane counted as one.  It gives sacreBLEU 2.6.0's
   scores with its default settings (`chrF|nc:6|nw:0|space:no|eff:yes|case:mixed`).  A file's score comes from the counts of all its

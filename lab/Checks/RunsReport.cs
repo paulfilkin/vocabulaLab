@@ -9,7 +9,7 @@ public static partial class Report
 
     /// <summary>Saves the runs' Markdown report, named runs_ and the run's ID and the time; returns its path.</summary>
     public static string Write(RunsResult r, string? folder = null, DateTime? now = null) =>
-        Save("runs_" + Path.GetFileName(Path.TrimEndingDirectorySeparator(r.Folder)), Markdown(r), folder, now);
+        Save("runs_" + Path.GetFileName(Path.TrimEndingDirectorySeparator(r.Folder)) + ".x", Markdown(r), folder, now);
 
     /// <summary>The figures over the runs, each run's preferred-term share, the run to run variation and the warnings.</summary>
     public static string Summary(RunsResult r, string? reportPath)

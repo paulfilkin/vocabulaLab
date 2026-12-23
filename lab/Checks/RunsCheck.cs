@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Vocabula.Terminology.Extraction;
 using VocabulaLab.Translation;
 
 namespace VocabulaLab.Checks;
@@ -71,23 +72,11 @@ public static class RunsCheck
         var asked = record["runs"]?.GetValue<int>() ?? throw Lost(folder, "runs");
 
         var warnings = new List<string>();
-        if (Text("state") is var state && state != "done")
-            warnings.Add($"The run isn't finished ({(state == "running" ? "still running, or stopped with the server" : state)}): only the runs with both files are counted.");
+        Unfinished(folder, record, warnings);
         if (!string.Equals(TranslationRun.Sha256(termbase), record["termbaseSha256"]?.GetValue<string>(), StringComparison.OrdinalIgnoreCase))
             warnings.Add("The termbase has changed since the translations were made: the figures are against the termbase as it is now, not the terms the model was given.");
 
-        var models = new SortedDictionary<string, List<string>>(StringComparer.Ordinal);
-        foreach (var f in record["files"]?.AsArray() ?? [])
-        {
-            if (f?["file"]?.GetValue<string>() is not { } name) continue;
-            foreach (var (model, _) in f["modelsReturned"]?.AsObject() ?? [])
-            {
-                if (!models.TryGetValue(model, out var files)) models[model] = files = [];
-                files.Add(name);
-            }
-        }
-        if (models.Count > 1)
-            warnings.Add($"The service returned more than one model name, so the model may have changed during the experiment: {string.Join("; ", models.Select(m => $"{m.Key} ({string.Join(", ", m.Value)})"))}.");
+        var models = Models(record, warnings);
 
         var compared = new List<(int Run, CompareResult Result)>();
         foreach (var (run, first, second) in Whole(folder, record, asked, warnings))
@@ -124,17 +113,49 @@ public static class RunsCheck
             Differences(without.Zip(with)), models.ToDictionary(m => m.Key, m => (IReadOnlyList<string>)m.Value), warnings);
     }
 
-    /// <summary>A run's pairs of files, for another check: its name, the locales in its record, and the runs left out as warnings.</summary>
+    /// <summary>A warning when the run's record isn't of a finished run.</summary>
+    private static void Unfinished(string folder, JsonNode record, List<string> warnings)
+    {
+        var state = record["state"]?.GetValue<string>() ?? throw Lost(folder, "state");
+        if (state != "done")
+            warnings.Add($"The run isn't finished ({(state == "running" ? "still running, or stopped with the server" : state)}): only the runs with both files are counted.");
+    }
+
+    /// <summary>The model names the responses gave, each with the files it was given for; a warning when there is more than one.</summary>
+    private static SortedDictionary<string, List<string>> Models(JsonNode record, List<string> warnings)
+    {
+        var models = new SortedDictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (var f in record["files"]?.AsArray() ?? [])
+        {
+            if (f?["file"]?.GetValue<string>() is not { } name) continue;
+            foreach (var (model, _) in f["modelsReturned"]?.AsObject() ?? [])
+            {
+                if (!models.TryGetValue(model, out var files)) models[model] = files = [];
+                files.Add(name);
+            }
+        }
+        if (models.Count > 1)
+            warnings.Add($"The service returned more than one model name, so the model may have changed during the experiment: {string.Join("; ", models.Select(m => $"{m.Key} ({string.Join(", ", m.Value)})"))}.");
+        return models;
+    }
+
+    /// <summary>
+    /// A run's pairs of files, for another check: its name, the locales of its files (the record has the termbase's,
+    /// which can be another region), and as warnings an unfinished run, a changed model and the runs left out.
+    /// </summary>
     internal sealed record RunPairs(string Name, IReadOnlyList<ScoreCheck.Input> Pairs, string SourceLocale, string TargetLocale, string FirstLabel, string SecondLabel, IReadOnlyList<string> Warnings);
 
     internal static RunPairs Files(string folder)
     {
         var record = Read(folder);
-        string Locale(string name) => record[name]?.GetValue<string>() is { } l && l.LastIndexOf(" (", StringComparison.Ordinal) is var i and > 0 ? l[(i + 2)..].TrimEnd(')') : throw Lost(folder, name);
         var warnings = new List<string>();
+        Unfinished(folder, record, warnings);
+        Models(record, warnings);
         var pairs = Whole(folder, record, record["runs"]?.GetValue<int>() ?? throw Lost(folder, "runs"), warnings).Select(p => new ScoreCheck.Input($"Run {p.Run}", p.First, p.Second)).ToList();
         if (pairs.Count == 0) throw new CheckException($"No run in {folder} has both of its files translated, so there is nothing to score.  {string.Join("  ", warnings)}");
-        return new RunPairs(Path.GetFileName(Path.TrimEndingDirectorySeparator(folder)), pairs, Locale("sourceLanguage"), Locale("targetLanguage"), TranslationRun.Without, TranslationRun.With, warnings);
+        if (TmxReader.Languages(pairs[0].First) is not [var source, var target, ..])
+            throw new CheckException($"{pairs[0].First} has no translation: use the run's files as run_translations wrote them.");
+        return new RunPairs(Path.GetFileName(Path.TrimEndingDirectorySeparator(folder)), pairs, source, target, TranslationRun.Without, TranslationRun.With, warnings);
     }
 
     /// <summary>The runs with both files finished and translated, by their paths; a warning for each one that isn't.</summary>
