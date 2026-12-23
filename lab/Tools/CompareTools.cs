@@ -34,4 +34,21 @@ public static class CompareTools
         catch (SourceException ex) { throw new McpException($"A translation can't be read ({ex.Error}: {string.Join(", ", ex.Values)}).", ex); }
         catch (TermbaseException ex) { throw new McpException($"The termbase can't be opened ({ex.Error}: {string.Join(", ", ex.Values)}).", ex); }
     }
+
+    [McpServerTool(Name = "compare_runs", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("Works out the figures across all the runs of a translation run that run_translations made, so the termbase's effect can be told from how much the model varies by itself.  Give the run's ID or its folder; the termbase and languages come from the run's record.  Compares each run's two files as compare_translations does, the one without the termbase as the baseline, and returns, over the runs, the mean, the lowest and highest and the 95% confidence interval of each share (with the preferred term, with the preferred or an admitted term, with a forbidden term, and entries translated with only one term) without and with the termbase and of the change; each run's figures, with the segment and entry pairs that gained and lost the preferred term and an exact sign test (McNemar's test); how much two runs of the same condition differ from each other beside how much the conditions differ; warnings, such as a model name that changed between runs, a termbase changed since, or untranslated segments; and the path of a Markdown report.  Pass the warnings on.  It measures terminology only: for the quality of the whole translation, compare one run's two files with compare_translations and have a person fill in its blind review workbook, choosing the run before looking at these figures.")]
+    public static string CompareRuns(
+        [Description("The run ID run_translations returned, or the full path of the run's folder.")] string run,
+        [Description("Optional full path of the .ttb termbase, when it has moved since the run.")] string? termbase = null,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var result = RunsCheck.Run(TranslateTools.FolderOf(run), termbase, cancellationToken);
+            return Report.Summary(result, Report.Write(result, DocumentTools.ReportFolder));
+        }
+        catch (CheckException ex) { throw new McpException(ex.Message, ex); }
+        catch (SourceException ex) { throw new McpException($"A translation can't be read ({ex.Error}: {string.Join(", ", ex.Values)}).", ex); }
+        catch (TermbaseException ex) { throw new McpException($"The termbase can't be opened ({ex.Error}: {string.Join(", ", ex.Values)}).", ex); }
+    }
 }

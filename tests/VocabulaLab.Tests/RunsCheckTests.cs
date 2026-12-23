@@ -1,0 +1,211 @@
+using System.Text.Json.Nodes;
+using Microsoft.Data.Sqlite;
+using ModelContextProtocol;
+using Vocabula.Terminology.Definition;
+using Vocabula.Terminology.Model;
+using Vocabula.Terminology.Storage;
+using VocabulaLab.Checks;
+using VocabulaLab.Tools;
+using VocabulaLab.Translation;
+using Xunit;
+
+namespace VocabulaLab.Tests;
+
+/// <summary>compare_runs on a run folder made here, against figures worked out by hand.</summary>
+[Collection("DocumentTools")] // DocumentTools.ReportFolder is shared: these classes don't run side by side.
+public sealed class RunsCheckTests : IDisposable
+{
+    private readonly string _folder = Path.Combine(Path.GetTempPath(), "VocabulaLabTests", Guid.NewGuid().ToString("N"));
+    private readonly string _termbase;
+    private static readonly string[] Sources = ["The printer is ready.", "Connect the power cable.", "Switch the printer off.", "Close the lid."];
+
+    public RunsCheckTests()
+    {
+        Directory.CreateDirectory(_folder);
+        _termbase = Path.Combine(_folder, "Office.ttb");
+        var def = new TermbaseDefinition { Name = "Office" };
+        def.Languages.Add(new IndexDefinition("English", "EN-GB"));
+        def.Languages.Add(new IndexDefinition("German", "DE-DE"));
+        var status = new FieldDefinition { Name = "Status", Type = FieldType.Picklist };
+        status.Picklist.AddRange(["preferred", "admitted", "deprecated"]);
+        def.Fields.Add(status);
+        using var tb = TtbTermbase.Create(_termbase, def);
+        Add(tb, "printer", ("Drucker", "preferred"), ("Printer", "deprecated"));
+        Add(tb, "power cable", ("Netzkabel", "preferred"), ("Stromkabel", "admitted"));
+    }
+
+    public void Dispose()
+    {
+        DocumentTools.ReportFolder = null;
+        SqliteConnection.ClearAllPools();
+        try { Directory.Delete(_folder, recursive: true); } catch (IOException) { }
+    }
+
+    private static void Add(TtbTermbase tb, string en, params (string Term, string Status)[] de)
+    {
+        var e = Entry.New();
+        e.AddLanguage("English", "EN-GB").AddTerm(en);
+        var german = e.AddLanguage("German", "DE-DE");
+        foreach (var (term, status) in de) german.AddTerm(term).AddField("Status", status);
+        tb.AddEntry(e, "test");
+    }
+
+    private CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    /// <summary>A run's file from the three terms used in its three segments with one; a null leaves the segment untranslated.</summary>
+    private static void Tmx(string folder, int run, bool with, params string?[] terms)
+    {
+        string?[] texts = [terms[0] is { } a ? $"Der {a} ist bereit." : null, terms[1] is { } b ? $"Schließen Sie das {b} an." : null,
+            terms[2] is { } c ? $"Schalten Sie den {c} aus." : null, "Schließen Sie den Deckel."];
+        TmxWriter.Write(Path.Combine(folder, TranslationRun.FileName(run, with)), "en-GB", "de-DE",
+            Sources.Select((s, i) => new SourceUnit(i + 1, $"{i + 1}", s, [])).ToList(),
+            texts.Select((t, i) => (t, i)).Where(x => x.t is not null).ToDictionary(x => x.i + 1, x => x.t!), "test", "1");
+    }
+
+    private void Record(string folder, int runs, string state = "done", Func<string, string>? model = null, string? sha = null, params string[] without)
+    {
+        var files = new JsonArray();
+        for (var r = 1; r <= runs; r++)
+            foreach (var name in new[] { TranslationRun.FileName(r, false), TranslationRun.FileName(r, true) }.Except(without))
+                files.Add(new JsonObject { ["file"] = name, ["translated"] = 4, ["modelsReturned"] = new JsonObject { [model?.Invoke(name) ?? "model-a"] = 1 } });
+        File.WriteAllText(Path.Combine(folder, TranslationRun.RecordName), new JsonObject
+        {
+            ["state"] = state, ["provider"] = "anthropic", ["model"] = "model-a", ["runs"] = runs, ["source"] = "guide.txt",
+            ["termbase"] = _termbase, ["termbaseSha256"] = sha ?? TranslationRun.Sha256(_termbase),
+            ["sourceLanguage"] = "English (EN-GB)", ["targetLanguage"] = "German (DE-DE)", ["files"] = files,
+        }.ToJsonString());
+    }
+
+    /// <summary>
+    /// Three runs.  Preferred of 3 pairs, without then with: 1 and 3; 2 and 2 (one gained, one lost); 0 and 3.
+    /// </summary>
+    private string ThreeRuns()
+    {
+        var folder = Path.Combine(_folder, "runs", "three");
+        Directory.CreateDirectory(folder);
+        Tmx(folder, 1, false, "Printer", "Stromkabel", "Drucker");
+        Tmx(folder, 1, true, "Drucker", "Netzkabel", "Drucker");
+        Tmx(folder, 2, false, "Drucker", "Stromkabel", "Drucker");
+        Tmx(folder, 2, true, "Drucker", "Netzkabel", "Kasten");
+        Tmx(folder, 3, false, "Printer", "Stromkabel", "Printer");
+        Tmx(folder, 3, true, "Drucker", "Netzkabel", "Drucker");
+        Record(folder, 3);
+        return folder;
+    }
+
+    [Fact]
+    public void Each_run_and_the_figures_over_them_match_values_worked_out_by_hand()
+    {
+        var r = RunsCheck.Run(ThreeRuns(), cancel: Cancel);
+
+        Assert.Empty(r.Warnings);
+        Assert.Equal([(2, 0), (1, 1), (3, 0)], r.Runs.Select(x => (x.Gained, x.Lost)));
+        Assert.Equal([0.5, 1, 0.25], r.Runs.Select(x => Math.Round(x.P!.Value, 6)));
+
+        var preferred = r.Figures[0];
+        Assert.Equal(1.0 / 3, preferred.Without!.Mean, 6);
+        Assert.Equal(0, preferred.Without.Low, 6);
+        Assert.Equal(2.0 / 3, preferred.Without.High, 6);
+        Assert.Equal(8.0 / 9, preferred.With!.Mean, 6);
+        // Changes 2/3, 0 and 1: mean 5/9, deviation 0.50918, t(2) 4.30265, so a margin of 1.26487.
+        Assert.Equal(5.0 / 9, preferred.Change!.Mean, 6);
+        Assert.Equal(5.0 / 9 - 1.26487, preferred.Change.Interval!.Value.Low, 4);
+        Assert.Equal(5.0 / 9 + 1.26487, preferred.Change.Interval.Value.High, 4);
+        Assert.Equal((2, 0, 1), r.Direction);
+
+        // Forbidden (Printer) without: 1/3, 0 and 2/3; never with.
+        Assert.Equal(1.0 / 3, r.Figures[2].Without!.Mean, 6);
+        Assert.Equal(0, r.Figures[2].With!.Mean, 6);
+    }
+
+    [Fact]
+    public void Runs_of_one_condition_are_set_beside_the_two_conditions()
+    {
+        var r = RunsCheck.Run(ThreeRuns(), cancel: Cancel);
+
+        // Without: runs 1 and 2 differ in 1 of 4 texts, 1 and 3 in 1, 2 and 3 in 2; of 3 pairs, 1, 1 and 2.
+        Assert.Equal(3, r.WithoutToWithout.Comparisons);
+        Assert.Equal(1.0 / 3, r.WithoutToWithout.Text!.Value, 6);
+        Assert.Equal(4.0 / 9, r.WithoutToWithout.Terms!.Value, 6);
+        // With: runs 1 and 3 are the same, and run 2 differs from each in one.
+        Assert.Equal(1.0 / 6, r.WithToWith.Text!.Value, 6);
+        Assert.Equal(2.0 / 9, r.WithToWith.Terms!.Value, 6);
+        // Between the conditions: 2, 2 and 3 of 4 texts; 2, 2 and 3 of 3 pairs.
+        Assert.Equal(7.0 / 12, r.Between.Text!.Value, 6);
+        Assert.Equal(7.0 / 9, r.Between.Terms!.Value, 6);
+    }
+
+    [Fact]
+    public void Untranslated_segments_and_missing_files_are_reported_and_left_out()
+    {
+        var folder = ThreeRuns();
+        Tmx(folder, 1, false, null, "Stromkabel", "Drucker");
+        File.Delete(Path.Combine(folder, "run2-with.tmx"));
+        var r = RunsCheck.Run(folder, cancel: Cancel);
+
+        Assert.Equal([1, 3], r.Runs.Select(x => x.Run));
+        Assert.Equal((1, 0, 2), (r.Runs[0].UntranslatedWithout, r.Runs[0].UntranslatedWith, r.Runs[0].Effect.Compared));
+        Assert.Contains(r.Warnings, w => w.Contains("Run 2 is left out: there is no run2-with.tmx"));
+        Assert.Contains(r.Warnings, w => w.StartsWith("Run 1 has untranslated segments (without the termbase 1, with it 0, of 4)", StringComparison.Ordinal));
+        Assert.Equal(1, r.WithToWith.Comparisons);
+    }
+
+    [Fact]
+    public void A_change_of_model_a_changed_termbase_and_an_unfinished_run_are_warnings()
+    {
+        var folder = ThreeRuns();
+        Record(folder, 3, "stopped", n => n == "run3-with.tmx" ? "model-b" : "model-a", sha: "00", without: "run2-without.tmx");
+        var r = RunsCheck.Run(folder, cancel: Cancel);
+
+        Assert.Contains(r.Warnings, w => w.Contains("more than one model name") && w.Contains("model-b (run3-with.tmx)"));
+        Assert.Contains(r.Warnings, w => w.Contains("The termbase has changed"));
+        Assert.Contains(r.Warnings, w => w.Contains("The run isn't finished (stopped)"));
+        // The file is on disk, but the record doesn't have it: it may be half of an interrupted run.
+        Assert.Contains(r.Warnings, w => w.Contains("Run 2 is left out"));
+    }
+
+    [Fact]
+    public void One_run_has_no_interval_and_no_run_to_run_figures()
+    {
+        var folder = Path.Combine(_folder, "one");
+        Directory.CreateDirectory(folder);
+        Tmx(folder, 1, false, "Printer", "Stromkabel", "Drucker");
+        Tmx(folder, 1, true, "Drucker", "Netzkabel", "Drucker");
+        Record(folder, 1);
+        var r = RunsCheck.Run(folder, cancel: Cancel);
+        Assert.Null(r.Figures[0].Change!.Interval);
+        Assert.Equal((0, null, null), (r.WithToWith.Comparisons, r.WithToWith.Text, r.WithToWith.Terms));
+        Assert.Contains("With one run there is no confidence interval", Report.Summary(r, null));
+    }
+
+    [Theory] // Two-sided 95% points of Student's t, from published tables.
+    [InlineData(1, 12.7062)]
+    [InlineData(2, 4.302653)]
+    [InlineData(3, 3.18245)]
+    [InlineData(4, 2.77645)]
+    [InlineData(9, 2.26216)]
+    [InlineData(10, 2.22814)]
+    [InlineData(30, 2.04227)]
+    [InlineData(49, 2.00958)]
+    public void Students_t_matches_the_tables(int degrees, double expected) => Assert.Equal(expected, Statistics.StudentT975(degrees), 4);
+
+    [Fact]
+    public void The_tool_takes_an_id_or_a_folder_and_writes_a_report()
+    {
+        var folder = ThreeRuns();
+        DocumentTools.ReportFolder = _folder;
+        foreach (var run in new[] { "three", folder })
+        {
+            var text = CompareTools.CompareRuns(run, cancellationToken: Cancel);
+            Assert.Contains("Runs compared: 3 of 3.", text);
+            Assert.Contains("change +55.6 points (0.0 to +100.0; CI -70.9 to +182.0)", text);
+            Assert.Contains("run 3: 0.0% / 100.0% (+100.0 points); gained 3, lost 0, sign test p = 0.25", text);
+        }
+        var report = File.ReadAllText(Directory.GetFiles(_folder, "runs_three_*.md").First());
+        Assert.Contains("| Two runs without the termbase | 3 | 33.3% | 44.4% |", report);
+        Assert.Contains("- model-a: run1-without.tmx, run1-with.tmx", report);
+
+        Assert.Contains("There is no run.json", Assert.Throws<McpException>(() => CompareTools.CompareRuns("no-such-run", cancellationToken: Cancel)).Message);
+        Assert.Contains("There is no termbase", Assert.Throws<McpException>(() => CompareTools.CompareRuns("three", Path.Combine(_folder, "none.ttb"), Cancel)).Message);
+    }
+}

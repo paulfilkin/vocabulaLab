@@ -26,9 +26,9 @@ only).  A `CLAUDE.local.md` beside this file, where there is one, adds instructi
 ├─ global.json              selects the Microsoft Testing Platform for dotnet test
 ├─ lab/                     VocabulaLab.exe (.NET 10, x64): the MCP server
 │  ├─ Program.cs            the host, the stdio transport, logging to standard error
-│  ├─ Checks/               DocumentCheck (before), AfterCheck (after), TargetOnlyCheck, CompareCheck, ReviewWorkbook (.xlsx), ReviewSummary (MQM score), CompareWorkbook (blind .xlsx), CompareReview (both scores, bootstrap, sign test), Inputs (Studio projects); no MCP.  Report (summary, Markdown, readiness in words)
+│  ├─ Checks/               DocumentCheck (before), AfterCheck (after), TargetOnlyCheck, CompareCheck, ReviewWorkbook (.xlsx), ReviewSummary (MQM score), CompareWorkbook (blind .xlsx), CompareReview (both scores, bootstrap, sign test), RunsCheck (figures over a translation run's runs), Statistics (Student's t), Inputs (Studio projects); no MCP.  Report and RunsReport (summary, Markdown, readiness in words)
 │  ├─ Translation/          ModelClient (Anthropic, OpenAI and compatible services over HttpClient, retries), Prompt, TmxWriter, TranslationRun (prepare, run both conditions, run.json), TranslationJobs (background runs); no MCP
-│  └─ Tools/                DocumentTools: check_document; CompareTools: compare_translations; ReviewTools: summarise_review; ProjectTools: list_studio_projects; TranslateTools: run_translations, translation_status
+│  └─ Tools/                DocumentTools: check_document; CompareTools: compare_translations, compare_runs; ReviewTools: summarise_review; ProjectTools: list_studio_projects; TranslateTools: run_translations, translation_status
 ├─ tests/VocabulaLab.Tests/ xUnit v3 tests on termbases and documents the tests make
 └─ Docs/
    ├─ Design/               TDD_vocabulaLab.md
