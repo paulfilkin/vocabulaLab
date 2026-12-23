@@ -1,99 +1,167 @@
-# vocabulaLab
+<p align="center">
+  <img src="Docs/images/vocabulaLab.png" width="220" alt="The vocabulaLab icon: vocabula's green cube with an orange triangle, and the MCP symbol on a green disc">
+</p>
 
-A private MCP server for terminology research on vocabula's termbases.  vocabula's Assistant, or any MCP client, calls
-its tools to check documents and translations against a `.ttb` termbase and write reports.  The server measures; the
-AI model only calls it and passes on what it finds.
+<h1 align="center">vocabulaLab</h1>
 
-This repository is private.  Please don't share its code, releases or reports outside the people invited to it.
+<p align="center">
+  <strong>Terminology research on vocabula's termbases.</strong>
+</p>
+
+<p align="center">
+  A private MCP server that checks documents and translations against a termbase,<br>
+  and tests whether giving an LLM your terminology improves its translation.
+</p>
+
+<p align="center">
+  <a href="https://github.com/paulfilkin/vocabulaLab/releases/latest">Download</a> ·
+  <a href="Docs/Installing%20vocabulaLab.md">Installing</a> ·
+  <a href="Docs/Help/vocabulaLab%20Help.md">Help</a> ·
+  <a href="Docs/Help/Testing%20terminology%20with%20an%20LLM.md">Testing terminology</a> ·
+  <a href="Docs/Design/TDD_vocabulaLab.md">Design</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a>
+</p>
+
+> [!IMPORTANT]
+> This repository is private.  Please don't share its code, releases or reports outside the people invited to it.
+
+## Why
+
+A termbase holds the terms you have approved.  It doesn't show whether a translation uses them, or whether giving them to
+an LLM makes its translation better or worse.  A model told to use a term may use it and still get the sentence around
+it wrong, so those are two questions, and they need different measurements.
+
+vocabulaLab measures both.  You ask vocabula's Assistant, or any MCP client, in your own words; it calls the Lab's tools,
+and the Lab reads the files, counts and writes a report.  The server measures; the AI model only calls it and passes on
+what it finds.
 
 ## What it does
 
-| Tool | What it does |
-|---|---|
-| `check_document`, mode `before` | A document being prepared for translation: which termbase entries its source terms use and in how many segments, as they are or inflected, the share of segments with a termbase term, each entry's preferred target term, the termbase's readiness for the entries used, and the frequent terms the termbase lacks.  Reads `.docx`, `.xlsx`, `.pptx`, `.txt`, HTML, XML, `.sdlxliff` and `.tmx`. |
-| `check_document`, mode `after` | A translation (`.sdlxliff` or `.tmx`): for each segment whose source has an entry's term, whether the target used the preferred term (as it is or inflected), an admitted term or none, any deprecated term, and the entries translated in more than one way.  Also writes an Excel review workbook of the findings. |
-| `check_document`, mode `target_only` | A translation without its source: the termbase's terms it uses by status (preferred, admitted, forbidden), and the entries found with more than one of their terms. |
-| `compare_translations` | Two translations of one source, for example without and with the termbase, or human and machine: the after check on both, segment by segment, with the change from the first to the second in percentage points.  Also writes a blind review workbook: a person marks the errors in each version of each segment without knowing which translation it came from. |
-| `list_studio_projects` | The Trados Studio projects on this computer, from Studio's own projects lists, so the Assistant can offer them instead of asking for a path. |
-| `summarise_review` | A review workbook a person has filled in (an MQM category and severity for each finding or error): the counts, the penalty total, the penalty per 1,000 words and the MQM quality score, with pass or fail against a threshold.  For a blind review, the figures for both translations and the difference between them, with a 95% confidence interval and a sign test. |
-| `run_translations`, `translation_status` | Translates a source with an LLM (Anthropic, OpenAI or an OpenAI-compatible service), without and with the termbase, in as many runs as asked, in the background: a TMX file per run and condition, for `compare_translations`, and a record of the settings, prompts and the models that answered.  The key comes from the server's environment. |
-| `compare_runs` | All the runs of a translation run together: each share's mean, range and 95% confidence interval, each run's figures, and how much runs of the same condition differ. |
-| `score_translations` | Two translations, or every run of a translation run, scored against a reference translation: chrF, and COMET imported from a file made outside the Lab. |
+- **Checks a document before translation.**  Which termbase terms it uses and how often, what the termbase is missing
+  for them, and the frequent terms the termbase lacks.
+- **Checks a translation.**  Whether each segment uses the preferred term, an admitted one, a forbidden one or none, with
+  an Excel workbook for a person to review.
+- **Compares two translations.**  Without and with the termbase, or human and machine, with the change in percentage
+  points and a blind review workbook: the reviewer can't see which translation is which.
+- **Translates with an LLM.**  Anthropic, OpenAI or an OpenAI-compatible service, without and with the termbase, as many
+  times as you ask.
+- **Separates the effect from chance.**  Confidence intervals over the runs, sign tests, and how much the model varies by
+  itself.
+- **Scores against a person's translation.**  chrF, and COMET from a file made outside the Lab.
+- **Reads Trados Studio projects.**  Projects and packages are checked as a whole, without Studio and without unpacking.
+- **Changes nothing.**  It opens termbases and documents read-only and writes to a folder of its own.
 
-`check_document` also takes a Trados Studio project (`.sdlproj`), project package (`.sdlppx`) or return package
-(`.sdlrpx`): it checks the project's files in the target language together, with totals and figures per file, without
-Studio and without unpacking the package.
-
-A Studio project, package or `.sdlxliff` file names its own languages, so they can be left out for those.  A file's
-languages match the termbase's by language, whatever the region (an en-GB file against a termbase whose English is
-EN-US), and the result notes when the regions differ.  A language in another script isn't matched: the tools refuse a
-zh-TW file against a termbase whose Chinese is ZH-CN.
-
-The checks, comparisons, summaries and scores each return the headline figures to the Assistant and write a full
-Markdown report to `%LOCALAPPDATA%\vocabulaLab\reports\`.  The after mode and `compare_translations` also write their
-review workbook there.  The tools only read termbases and documents; they change nothing.  `run_translations` also sends
-the source text to the service named, and writes its runs under `reports\runs\`.
-
-How to use the tools, with examples and screenshots: `Docs\Help\vocabulaLab Help.md`, also as a PDF beside it and in
-the release zip.
+<p align="center">
+  <img src="Docs/Help/images/compare.jpg" width="760" alt="vocabula's Assistant comparing a printer guide translated without and with the termbase: the preferred term rises from 71.4% to 100%">
+</p>
 
 ## Testing whether terminology helps an LLM
 
-Together, the tools run an experiment: does giving an LLM the approved terminology make its translation better or worse?
-
-1. `run_translations` translates the same text without and with the termbase, several times.
-2. `compare_runs` shows whether the model uses the preferred terms, and whether the change is larger than the model's
-   own variation from run to run.
-3. `compare_translations` writes the blind review workbook for one run.  A person fills it in, and `summarise_review`
-   shows whether the whole translation got better or worse.
-4. `score_translations` scores every run against a person's translation.
+| Step | Tool | What it shows |
+|---|---|---|
+| 1. Translate the same text without and with the termbase, several times | `run_translations` | Nothing by itself: it makes the files the next steps measure |
+| 2. Compare all the runs | `compare_runs` | Whether the model uses the preferred terms, and whether the change is larger than its own variation from run to run |
+| 3. Have one run reviewed blind by a person | `compare_translations`, then `summarise_review` | Whether the whole translation got better or worse |
+| 4. Score every run against a person's translation | `score_translations` | Whether the translation with the termbase is closer to the person's |
 
 Step 2 measures terminology only.  The blind review in step 3 is the measure of quality.
-`Docs\Help\Testing terminology with an LLM.md` takes you through the experiment step by step, with a worked example,
-also as a PDF beside it and in the release zip.
 
-## Requirements
+In the guide's worked example, a small model on one computer used the preferred term 43.4% of the time without the
+termbase and 93.1% with it, over three runs of 75 segments.  Its blind review hasn't been done, so the example shows
+nothing about quality yet.
 
-- Windows x64.
-- vocabula 0.1.2 or later, whose Assistant can use MCP servers.
-- The .NET 10 Runtime for Windows x64 (the .NET Desktop Runtime 10 includes it).
-- Only for `run_translations`: a key for Anthropic, OpenAI or an OpenAI-compatible service, or a model on your own
-  computer, for example in Ollama.  The key goes in the server's Environment in vocabula, never in the chat or a file.
-- Only for COMET scores: COMET (github.com/Unbabel/COMET), which runs on Python outside the Lab.
+[Testing terminology with an LLM](Docs/Help/Testing%20terminology%20with%20an%20LLM.md) takes you through the experiment
+step by step, from choosing the text to drawing a conclusion.
 
-To build it from source: the .NET 10 SDK, and the vocabula repository (`paulfilkin/vocabula`) checked out beside this
-one, as `..\Vocabula`.
+## The tools
 
-## Running it
+| Tool | What it does |
+|---|---|
+| `check_document`, mode `before` | A document being prepared for translation: the termbase entries its source terms use and in how many segments, the share of segments with a termbase term, each entry's preferred target term, the termbase's readiness for the entries used, and the frequent terms it lacks. |
+| `check_document`, mode `after` | A translation: for each segment whose source has an entry's term, whether the target used the preferred term (as it is or inflected), an admitted term or none, any deprecated term, and the entries translated in more than one way.  Also writes an Excel review workbook of the findings. |
+| `check_document`, mode `target_only` | A translation without its source: the termbase's terms it uses by status (preferred, admitted, forbidden), and the entries found with more than one of their terms. |
+| `compare_translations` | Two translations of one source: the after check on both, segment by segment, with the change from the first to the second in percentage points.  Also writes a blind review workbook, in which a person marks the errors in each version of each segment. |
+| `summarise_review` | A review workbook a person has filled in: the counts, the penalties and the MQM quality score, with pass or fail against a threshold.  For a blind review, the figures for both translations and the difference, with a 95% confidence interval and a sign test. |
+| `run_translations`, `translation_status` | Translates a source with an LLM in the background: a TMX file per run and condition, and a record of the settings, prompts and the models that answered. |
+| `compare_runs` | All the runs of a translation run together: each share's mean, range and 95% confidence interval, each run's figures, and how much runs of the same condition differ. |
+| `score_translations` | Two translations, or every run of a translation run, scored against a reference translation. |
+| `list_studio_projects` | The Trados Studio projects on this computer, so the Assistant can offer them instead of asking for a path. |
 
-Testers install a release from the repository's Releases page: `Docs\Installing vocabulaLab.md`, also as a PDF beside it
-and in the release zip.
+**Files.**  `check_document` reads `.docx`, `.xlsx`, `.pptx`, `.txt`, HTML, XML, `.sdlxliff` and `.tmx`; the after mode
+needs an `.sdlxliff` or `.tmx`.  It also takes a Trados Studio project (`.sdlproj`), project package (`.sdlppx`) or return
+package (`.sdlrpx`), with totals and figures per file.  Termbases are vocabula `.ttb` files.
 
-From source:
+**Languages.**  A Studio project, package or `.sdlxliff` file names its own languages, so they can be left out for those.
+A file's languages match the termbase's whatever the region (an en-GB file against a termbase whose English is EN-US),
+and the result notes when the regions differ.  A language in another script isn't matched: the tools refuse a zh-TW file
+against a termbase whose Chinese is ZH-CN.
 
-```
+**Results.**  The Assistant gets the headline figures, and the full reports and review workbooks go to
+`%LOCALAPPDATA%\vocabulaLab\reports\`.  Translation runs go in `runs\` under it.
+
+**What leaves your computer.**  `run_translations` sends the source text and the terms for it to the service you name,
+which costs money.  The Assistant's own model sees what you ask and the figures the tools return.  The Lab sends nothing
+else.
+
+## Getting started
+
+You need Windows x64, [vocabula](https://github.com/paulfilkin/vocabula) 0.1.2 or later, and the
+[.NET 10 Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) for Windows x64 (the .NET Desktop Runtime 10
+includes it).
+
+1. Download the zip from the [latest release](https://github.com/paulfilkin/vocabulaLab/releases/latest), unblock it in
+   its Properties and unpack it to a folder of your own.
+2. In vocabula, open Settings › Assistant › MCP servers › Add.  Choose "A command on this computer (stdio)" and give the
+   path of `VocabulaLab.exe`, with no arguments.
+3. Save.  The server's status should read "Connected, 8 tools".
+4. Ask the Assistant, with your own paths:
+
+   > Check C:\\Work\\Manual.docx against C:\\Work\\Termbases\\Products.ttb before translation, from English to German.
+
+To translate with an LLM, you also need a key for the service, or a model on your own computer, for example in Ollama.
+The key goes in the server's Environment in vocabula, never in the chat or a file.  COMET scores need
+[COMET](https://github.com/Unbabel/COMET), which runs on Python outside the Lab.
+
+[Installing vocabulaLab](Docs/Installing%20vocabulaLab.md) covers each step in more detail, and updating.
+
+## Building from source
+
+You need the .NET 10 SDK, and the vocabula repository checked out beside this one, as `..\Vocabula`.
+
+```powershell
 dotnet build vocabulaLab.sln -c Debug -v minimal --nologo
+```
+
+```powershell
 dotnet test --project tests\VocabulaLab.Tests
 ```
 
-The server is `lab\bin\Debug\net10.0-windows\VocabulaLab.exe`.  In vocabula, Settings › Assistant › MCP servers › Add,
-connect by "A command on this computer (stdio)", with that path as the command and no arguments.  Its status should read
-"Connected, 8 tools".  Switch the server off in vocabula before building again, or the build can't replace the exe.
-
-## Layout
+The server is `lab\bin\Debug\net10.0-windows\VocabulaLab.exe`: add it to vocabula as in step 2 above.  Switch the server
+off in vocabula before building again, or the build can't replace the exe.
 
 | Folder | What it holds |
 |---|---|
-| `lab\` | The server: `Program.cs` (the host), `Checks\` (the checks, comparisons, scores, reports and review workbooks), `Translation\` (translating through the model services), `Tools\` (the MCP tools). |
-| `tests\VocabulaLab.Tests\` | xUnit tests, on termbases and documents the tests make. |
-| `Docs\` | `Design\TDD_vocabulaLab.md` (how it works), `Installing vocabulaLab.md`, `Help\` (the help, the experiment guide, their PDFs and pictures, and `build-pdf.ps1`, which remakes all three PDFs with Pandoc and Edge), and `Working with Git.md`. |
-| `.github\` | Issue forms, the pull request template, CI and the release workflow. |
+| `lab\` | The server: `Program.cs` (the host), `Checks\` (the checks, comparisons, scores, reports and review workbooks), `Translation\` (translating through the model services), `Tools\` (the MCP tools) |
+| `tests\VocabulaLab.Tests\` | xUnit tests, on termbases and documents the tests make |
+| `Docs\` | The documents below, their PDFs and pictures, and `Help\build-pdf.ps1`, which remakes the PDFs with Pandoc and Edge |
+| `.github\` | Issue forms, the pull request template, CI and the release workflow |
 
-## Working on it
+## Documentation
 
-How changes get in, and the commands for each step: `CONTRIBUTING.md` and `Docs\Working with Git.md`.  Read
-`Docs\Design\TDD_vocabulaLab.md` before changing anything structural, and `CLAUDE.md` for the project's rules.
+- [Installing vocabulaLab](Docs/Installing%20vocabulaLab.md): what you need, connecting it to vocabula, updating.
+- [Help](Docs/Help/vocabulaLab%20Help.md): each check, what to ask, how to read the results, and what to do when
+  something goes wrong.
+- [Testing terminology with an LLM](Docs/Help/Testing%20terminology%20with%20an%20LLM.md): the experiment, step by step,
+  with a worked example.
+- [The design](Docs/Design/TDD_vocabulaLab.md): how it works.  Read it before changing anything structural.
+- [Contributing](CONTRIBUTING.md) and [Working with Git](Docs/Working%20with%20Git.md): how changes get in, and the
+  commands for each step.
 
-Problems and ideas go in an issue, from the forms.  Don't attach customer termbases or documents.
+The first three are also PDFs in the release zip.
+
+## Problems and ideas
+
+Raise an [issue](https://github.com/paulfilkin/vocabulaLab/issues/new/choose) from the forms.  Describe your files rather
+than attaching them, and never attach customer termbases or documents.
 
 © multifarious
