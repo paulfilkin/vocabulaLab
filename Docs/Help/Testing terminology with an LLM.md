@@ -279,7 +279,8 @@ conditions differ far more than two runs of the same one.  The model follows the
 the same with another model and subject: 46.8% and 94.8%.  The person's translation reaches 98.5%.
 
 **chrF (step 7)**, by segment: +13.3 (+9.8 to +17.3); 62 segments better, 9 worse, 4 the same.  Part of that comes from
-the terms alone, so it isn't evidence of better quality.  COMET wasn't run.
+the terms alone, so it isn't evidence of better quality.  **COMET** (`wmt22-comet-da`), by segment: +0.0514 (+0.0365 to
++0.0687); 62 segments better, 9 worse, 4 the same.
 
 **The blind review (step 6)** hasn't been done: it needs a person.  So this example shows that the model uses the
 terms, and shows nothing about quality yet.  These segments from run 1 show why the review is needed:
@@ -293,6 +294,16 @@ terms, and shows nothing about quality yet.  These segments from run 1 show why 
 In the first, the approved term is right with the termbase, but "von dem Herstellers System" is wrong German.  In the
 second, both terms are now the Regulation's.  In the third, the term is right and the word for "system" is gone.  The
 term figures count all three as improvements.
+
+### The same text with a large model
+
+The experiment was then run in full with OpenAI's `gpt-5.5-2026-04-23`: this text and two other EU regulations, five
+runs each, with a blind review by AI reviewers.  On this text the model already used 94.7% of the preferred terms
+without the termbase, and 99.1% with it.  The review showed no difference in quality.  On a text about machinery, where
+the share rose from 81.7% to 98.9%, the review found clearly fewer errors with the termbase.
+
+So check the share without the termbase first (step 4): when it is already high, there is little left for the
+terminology to improve.
 
 ## 8. When something goes wrong
 
