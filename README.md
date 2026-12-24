@@ -66,12 +66,27 @@ what it finds.
 
 Step 2 measures terminology only.  The blind review in step 3 is the measure of quality.
 
-In the guide's worked example, a small model on one computer used the preferred term 43.4% of the time without the
-termbase and 93.1% with it, over three runs of 75 segments.  Its blind review hasn't been done, so the example shows
-nothing about quality yet.
+### What the tests found
+
+In December 2026, OpenAI's `gpt-5.5-2026-04-23` translated three EU regulations from English into German, five times
+without a termbase and five times with one:
+
+| Text | Preferred term used, without → with | Blind review of the quality |
+|---|---|---|
+| Medical devices | 94.7% → 99.1% | No difference shown |
+| MiCA (crypto-assets) | 96.5% → 100.0% (from 90.3%, counted strictly) | No difference shown in the run that decides; better in a second run |
+| Machinery | 81.7% → 98.9% | Better in both runs reviewed |
+
+The terminology improved the translation where the model would otherwise get a term wrong or mix two forms of it, and
+made no measurable difference where the model's own wording was already acceptable.  Over the three texts together
+there were fewer errors with the termbase, but that result comes from the Machinery text, and mostly from one
+distinction in it.  The reviewers were AI: no person has reviewed the translations yet.
+
+[Does terminology improve an LLM's translation?](Docs/Reports/Does%20terminology%20improve%20an%20LLM%20translation.md)
+has the method, all the figures and the limits.
 
 [Testing terminology with an LLM](Docs/Help/Testing%20terminology%20with%20an%20LLM.md) takes you through the experiment
-step by step, from choosing the text to drawing a conclusion.
+step by step, from choosing the text to drawing a conclusion, so that you can test your own texts and terms.
 
 ## The tools
 
@@ -153,6 +168,8 @@ off in vocabula before building again, or the build can't replace the exe.
   something goes wrong.
 - [Testing terminology with an LLM](Docs/Help/Testing%20terminology%20with%20an%20LLM.md): the experiment, step by step,
   with a worked example.
+- [Does terminology improve an LLM's translation?](Docs/Reports/Does%20terminology%20improve%20an%20LLM%20translation.md):
+  the report on the experiment with OpenAI's model, December 2026.
 - [The design](Docs/Design/TDD_vocabulaLab.md): how it works.  Read it before changing anything structural.
 - [Contributing](CONTRIBUTING.md) and [Working with Git](Docs/Working%20with%20Git.md): how changes get in, and the
   commands for each step.

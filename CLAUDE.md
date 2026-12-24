@@ -36,6 +36,7 @@ only).  A `CLAUDE.local.md` beside this file, where there is one, adds instructi
    │                        printer-guide data); Testing terminology with an LLM.md and .pdf (the experiment, step by
    │                        step); help.css; build-pdf.ps1, which remakes all three PDFs
    ├─ images/               vocabulaLab.png, the icon at the top of README.md
+   ├─ Reports/              Does terminology improve an LLM translation.md (the OpenAI experiment, December 2026); images/
    ├─ Installing vocabulaLab.md and .pdf    the testers' install guide
    ├─ Working with Git.md
    └─ Research/, Build_Progress/            local only (ignored)
