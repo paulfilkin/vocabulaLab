@@ -9,11 +9,15 @@ public static partial class Report
 
     private const string RunsEntriesNote = "Consistent and mixed entries are shares of the entries in two or more segments.  " + ConsistentNote + "  " + MixedNote + "  compare_translations lists one run's mixed entries.";
 
+    private const string TwoIntervalsNote = "The interval over the runs covers whether this model would do it again on this text; the interval by entry, whether other terms would show it too.";
+
+    private const string PairsTestNote = "It counts every pair as separate evidence, also the pairs of one entry; the figures by entry don't.";
+
     /// <summary>Saves the runs' Markdown report, named runs_ and the run's ID and the time; returns its path.</summary>
     public static string Write(RunsResult r, string? folder = null, DateTime? now = null) =>
         Save("runs_" + Path.GetFileName(Path.TrimEndingDirectorySeparator(r.Folder)) + ".x", Markdown(r), folder, now);
 
-    /// <summary>The figures over the runs, each run's preferred-term share, the run to run variation and the warnings.</summary>
+    /// <summary>The figures over the runs, the change by entry, each run's preferred-term share, the run to run variation and the warnings.</summary>
     public static string Summary(RunsResult r, string? reportPath)
     {
         var sb = new StringBuilder();
@@ -22,7 +26,9 @@ public static partial class Report
         foreach (var f in r.Figures) sb.Append(Invariant, $"- {f.Name}: {ShareText(f.Without)} / {ShareText(f.With)}; change {PointsText(f.Change)}\n");
         sb.Append(Invariant, $"- {DirectionText(r)}\n");
         sb.Append(Invariant, $"- {RunsEntriesNote}\n");
-        sb.Append("\nEach run, preferred term without / with the termbase:\n");
+        ByEntrySummary(sb, r.ByEntry);
+        if (r.ByEntry.Changed.Count > 0) sb.Append("- ").Append(TwoIntervalsNote).Append('\n');
+        sb.Append("\nEach run, preferred term without / with the termbase, with the exact sign test on the pairs gained and lost.  ").Append(PairsTestNote).Append('\n');
         foreach (var x in r.Runs) sb.Append(Invariant, $"- run {x.Run}: {Rate(x.Effect.First.Preferred)} / {Rate(x.Effect.Second.Preferred)} ({Change(x.Effect.First.Preferred, x.Effect.Second.Preferred)}); gained {x.Gained}, lost {x.Lost}, {SignText(x.P)}\n");
         sb.Append("\nRun to run (segments whose text differs; segment and entry pairs whose term outcome differs):\n");
         foreach (var (name, v) in VariationRows(r)) sb.Append(Invariant, $"- {name}: {Rate(v.Text)}; {Rate(v.Terms)} ({Comparisons(v)})\n");
@@ -50,8 +56,9 @@ public static partial class Report
         sb.Append("| | Without the termbase | With the termbase | Change |\n|---|---|---|---|\n");
         foreach (var f in r.Figures) sb.Append(Invariant, $"| {f.Name} | {ShareText(f.Without)} | {ShareText(f.With)} | {PointsText(f.Change)} |\n");
         sb.Append('\n').Append(DirectionText(r)).Append("\n\n").Append(RunsEntriesNote).Append("\n\n");
+        ByEntryMarkdown(sb, r.ByEntry, "##", TwoIntervalsNote);
 
-        sb.Append("## Each run\n\nEach rate is without / with the termbase.  Gained and lost are the segment and entry pairs that have the preferred term only with, and only without, the termbase; p is the exact sign test on them (McNemar's test).\n\n");
+        sb.Append("## Each run\n\nEach rate is without / with the termbase.  Gained and lost are the segment and entry pairs that have the preferred term only with, and only without, the termbase; p is the exact sign test on them (McNemar's test).  ").Append(PairsTestNote).Append("\n\n");
         sb.Append("| Run | Segments | Untranslated | Pairs | Preferred term | Change | Preferred or admitted | Forbidden | Consistent | Mixed | Gained | Lost | p |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
         foreach (var x in r.Runs)
         {

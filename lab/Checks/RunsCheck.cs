@@ -25,7 +25,10 @@ public sealed record FigureAcrossRuns(string Name, Spread? Without, Spread? With
 /// </summary>
 public sealed record Variation(int Comparisons, double? Text, double? Terms);
 
-/// <summary>All the runs of a translation run (<see cref="TranslationRun"/>), each compared and taken together.</summary>
+/// <summary>
+/// All the runs of a translation run (<see cref="TranslationRun"/>), each compared and taken together, and the change by
+/// entry with the runs added together.
+/// </summary>
 public sealed record RunsResult(
     string Folder,
     string Provider,
@@ -37,6 +40,7 @@ public sealed record RunsResult(
     int RunsAsked,
     IReadOnlyList<RunFigures> Runs,
     IReadOnlyList<FigureAcrossRuns> Figures,
+    EntryEffect ByEntry,
     Variation WithoutToWithout,
     Variation WithToWith,
     Variation Between,
@@ -110,7 +114,7 @@ public static class RunsCheck
         var without = compared.Select(c => Version.Of(c.Result, first: true)).ToList();
         var with = compared.Select(c => Version.Of(c.Result, first: false)).ToList();
         return new RunsResult(folder, Text("provider"), Text("model"), Text("source"), termbase, compared[0].Result.SourceLanguage,
-            compared[0].Result.TargetLanguage, asked, runs, figures, Within(without), Within(with),
+            compared[0].Result.TargetLanguage, asked, runs, figures, EntryEffect.Of(compared.Select(c => c.Result).ToList()), Within(without), Within(with),
             Differences(without.Zip(with)), models.ToDictionary(m => m.Key, m => (IReadOnlyList<string>)m.Value), warnings);
     }
 

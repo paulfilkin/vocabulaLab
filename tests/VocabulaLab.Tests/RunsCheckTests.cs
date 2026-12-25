@@ -129,6 +129,38 @@ public sealed class RunsCheckTests : IDisposable
     }
 
     [Fact]
+    public void The_change_by_entry_adds_the_runs_together()
+    {
+        var r = RunsCheck.Run(ThreeRuns(), cancel: Cancel);
+        var e = r.ByEntry;
+
+        // The printer +1, -1 and +2 of two pairs each time, the power cable +1 of one each time.
+        Assert.Equal((3, 9), (e.Runs, e.Pairs));
+        Assert.Equal([("printer", 6, 2), ("power cable", 3, 3)], e.Entries.Select(x => (x.SourceTerms[0], x.Pairs, x.Net)));
+        Assert.Equal(["power cable", "printer"], e.Changed.Select(x => x.SourceTerms[0]));
+        // With nothing untranslated, the change is the mean of the runs.
+        Assert.Equal(r.Figures[0].Change!.Mean * 100, e.Change!.Value, 9);
+        // The printer twice gives 2 of 6, the cable twice 3 of 3; of ±2 ±3, 5 and -5 are as far from 0 as 5.
+        Assert.Equal((100.0 / 3, 100), e.Interval);
+        Assert.Equal(0.5, e.P!.Value, 12);
+
+        var (text, summary) = (Report.Markdown(r), Report.Summary(r, null));
+        foreach (var output in new[] { text, summary })
+        {
+            Assert.Contains("the 3 runs added together", output);
+            Assert.Contains("- Change: +55.6 points; 95% interval +33.3 to +100.0 points; exact sign-flip test p = 0.5.", output);
+            Assert.Contains("- Too few entries to tell: 2 changed", output);
+            Assert.Contains("the interval by entry, whether other terms would show it too", output);
+            Assert.Contains("It counts every pair as separate evidence", output);
+        }
+        Assert.Contains("## By entry", text);
+        Assert.Contains("| Entry | Source terms | Pairs, all runs | Net change in pairs | Part of the change |", text);
+        Assert.Contains("| power cable | 3 | +3 | +33.3 points |", text);
+        Assert.Contains("| printer | 6 | +2 | +22.2 points |", text);
+        Assert.Contains("(power cable) +33.3 points, net +3 of 3 pairs; entry", summary);
+    }
+
+    [Fact]
     public void Runs_of_one_condition_are_set_beside_the_two_conditions()
     {
         var r = RunsCheck.Run(ThreeRuns(), cancel: Cancel);
@@ -158,6 +190,9 @@ public sealed class RunsCheckTests : IDisposable
         Assert.Contains(r.Warnings, w => w.Contains("Run 2 is left out: there is no run2-with.tmx"));
         Assert.Contains(r.Warnings, w => w.StartsWith("Run 1 has untranslated segments (without the termbase 1, with it 0, of 4)", StringComparison.Ordinal));
         Assert.Equal(1, r.WithToWith.Comparisons);
+        // By entry the pairs are pooled, 4 of 5; the runs' mean gives each run the same weight, (1/2 + 1) / 2.
+        Assert.Equal((2, 80.0), (r.ByEntry.Runs, Math.Round(r.ByEntry.Change!.Value, 9)));
+        Assert.Equal(0.75, r.Figures[0].Change!.Mean, 9);
     }
 
     [Fact]

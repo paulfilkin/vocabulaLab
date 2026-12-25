@@ -136,7 +136,10 @@ public sealed record CompareResult(
             .OrderByDescending(e => e.First.Segments).ThenBy(e => e.First.Entry).ToList();
     }
 
-    private List<CompareFinding> TranslatedOnBoth() => Findings.Where(f => f.First.Outcome is not null && f.Second.Outcome is not null).ToList();
+    /// <summary>The change in the preferred term's share by entry, over the pairs translated on both sides.</summary>
+    public EntryEffect ByEntry() => EntryEffect.Of([this]);
+
+    internal List<CompareFinding> TranslatedOnBoth() => Findings.Where(f => f.First.Outcome is not null && f.Second.Outcome is not null).ToList();
 
     private static IReadOnlyList<EntryConsistency> Consistency(List<CompareFinding> pairs, Func<CompareFinding, CompareSide> side) =>
         EntryConsistency.OfEach(pairs.Select(p => (p.Entry, side(p).Rendering!)));

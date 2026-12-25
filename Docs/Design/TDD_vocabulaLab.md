@@ -170,7 +170,7 @@ termbase without a status field, forbidden terms and mixed terms, a forbidden co
 SDLXLIFF targets and TMX, the refusals, the report, and the tool without a source language.  The classes share one
 collection, as `DocumentTools.ReportFolder` is static, and `TestFiles` makes their SDLXLIFF files.
 
-## 4. Comparing two translations (`lab/Checks/CompareCheck.cs`, `Report.cs`; tool `compare_translations`)
+## 4. Comparing two translations (`lab/Checks/CompareCheck.cs`, `EntryEffect.cs`, `Statistics.cs`, `Report.cs`; tool `compare_translations`)
 
 Two translations of one source (with and without the termbase or a reference, human and machine), `.sdlxliff` and
 `.tmx` in any mix, against one termbase and language pair.
@@ -193,6 +193,24 @@ Two translations of one source (with and without the termbase or a reference, hu
   change is the second rate minus the first in percentage points (`TermEffect.Points`).  The pairs the second
   improved (closer: second), made worse (closer: first) or left the same, and the net.  Pairs untranslated on either
   side are left out of all of it and counted for each side: an empty target isn't a terminology choice.
+- **By entry** (`CompareResult.ByEntry`, `EntryEffect`, #77): how sure the change in the preferred term's share is.  The
+  segments one entry is in aren't separate evidence, so the figures are over entries: each one's pairs translated on
+  both sides, and its net change (the pairs that gained the preferred term minus those that lost it).
+  - **Interval** (`Statistics.BootstrapEntries`): a 95% percentile bootstrap with the reviews' 10,000 resamples and fixed
+    seed (section 5), drawing entries with all their pairs.  A resample's change is its net change over its pairs, in
+    points.  There is none with one entry or when no entry changed.
+  - **Test** (`Statistics.SignFlip`): the exact two-sided sign-flip test on the net changes, those of 0 left out: the
+    share of the sign patterns whose sum is at least as far from 0.  The sums are counted by adding one entry at a time,
+    so it is exact for any number of entries, without sampling.
+  - **The result in one sentence** (`Report.EntryLines`), from the test: shown (p below 0.05), not shown, or too few
+    entries to tell when fewer than six changed, as five can't give less than 2 in 32.  The interval shows the size and
+    doesn't decide: in 8 of the 15 pairs of runs of the December 2026 experiment it left out 0 with p above 0.05.  The
+    descriptions of both tools ask the model to give this result whenever it gives the change: without that, gpt-5.5
+    gave the change alone when it was tried.
+  - **Parts** (`EntryEffect.Part`): an entry's net change over all the pairs, in points, so the parts add up to the
+    change.  Per cent of the change could pass 100 when other entries lose.
+  - A segment can hold several entries, so entries aren't fully separate from each other either; the figures don't allow
+    for that, and the summary and report explain it.
 - **Result**: pairs, the unpaired locations, every paired segment and entry with both sides (outcome, term found,
   forbidden terms, target), per entry both sides' counts and how many segments differ and which side is closer, the
   entries that can't be checked, and readiness on the entries used (the termbase opened again).  Totals are over the
@@ -201,11 +219,11 @@ Two translations of one source (with and without the termbase or a reference, hu
   they are the same.
 - **Mixed entries** (`CompareResult.Mixed`): the entries mixed on either side over the pairs translated on both, with
   each side's renderings, the most segments first.
-- **Report**: `Summary` (the terminology effect, the totals side by side, the 15 entries that differ most, the first 15
-  mixed entries, the report's path), `Markdown` (the terminology effect table with the change in points, the totals
-  table, every entry, the mixed entries with the index of each mixed side, the segments that differ with both targets,
-  the unpaired segments, the entries that can't be checked, readiness), written as
-  `compare_<first file>_<yyyyMMdd-HHmmss>.md`.
+- **Report**: `Summary` (the terminology effect, the change by entry with its three largest parts, the totals side by
+  side, the 15 entries that differ most, the first 15 mixed entries, the report's path), `Markdown` (the terminology
+  effect table with the change in points, the change by entry with every entry that changed, the totals table, every
+  entry, the mixed entries with the index of each mixed side, the segments that differ with both targets, the unpaired
+  segments, the entries that can't be checked, readiness), written as `compare_<first file>_<yyyyMMdd-HHmmss>.md`.
 - **Tool**: `compare_translations(first, second, termbase, sourceLanguage, targetLanguage, firstLabel, secondLabel)`
   (`lab/Tools/CompareTools.cs`), writing to the same folder as `check_document` (`DocumentTools.ReportFolder`), and the
   blind review workbook beside the report (section 5).
@@ -214,7 +232,10 @@ Two translations of one source (with and without the termbase or a reference, hu
 the ranks on each side, Used and Inflected as one rank, a repeated sentence, an untranslated segment, per-entry counts
 and an entry that can't be checked, the labels and the report, the tool and an error; the effect's rates over the
 pairs translated on both sides, an entry only the second side uses, the improved, worse and same pairs both ways round,
-no terms (no rates), and the effect and the mixed entries in the report and summary.
+no terms (no rates), and the effect, the change by entry and the mixed entries in the report and summary.
+(`EntryEffectTests`, on plain values): the test and the interval against values worked out by hand, the test against
+trying every pattern and against the sign test, one entry, no entry changed, five and six entries changed, gains and
+losses together, the parts, and the same figures from the same entries.
 
 ## 5. Review workbook and scoring (`lab/Checks/ReviewWorkbook.cs`, `ReviewSummary.cs`, `CompareWorkbook.cs`, `CompareReview.cs`, `CombinedReview.cs`, `CombinedReviewReport.cs`, `Report.cs`; tools `summarise_review`, `combine_reviews`)
 
@@ -441,11 +462,16 @@ termbase)` takes a run's ID or folder and reads the source, termbase and languag
 
 - **Each run**: `CompareCheck` on its pair, the file without the termbase first: the terminology effect (section 4),
   the pairs that gained and lost the preferred term, and the exact sign test on those two counts (McNemar's test in
-  its exact form).
+  its exact form).  It counts every pair as separate evidence, and the summary and report point that out.
 - **Over the runs** (`Spread`): for each share (preferred, preferred or admitted, forbidden, consistent and mixed
   entries), without, with and the change: the mean, lowest, highest and the mean's 95% confidence interval by Student's
   t over the runs, as there are too few runs to resample.  One run has no interval.  The interval covers this text and
   model only.
+- **By entry** (`RunsResult.ByEntry`, #77): section 4's figures with the runs added together: each entry's pairs and net
+  changes are summed over the runs first, so more runs don't count as more entries.  The interval over the runs covers
+  whether this model would do it again on this text, the one by entry whether other terms would show it too.  Where
+  segments are untranslated, the change can differ slightly from the mean over the runs, which gives every run the same
+  weight.
 - **Run to run** (`Variation`): for every two runs of one condition, the share of segments whose text differs and of
   segment and entry pairs whose term outcome (rank, forbidden) differs, averaged; and the same between the two
   conditions of each run.  Segments untranslated in either are left out.
@@ -455,8 +481,9 @@ termbase)` takes a run's ID or folder and reads the source, termbase and languag
 It measures terminology only.  The blind review (section 5) is of one run's pair, chosen before the figures are read.
 
 **Tests** (`RunsCheckTests`, `TranslationTests`): three runs against figures worked out by hand, run to run and between
-the conditions; Student's t against published tables; untranslated segments, a missing file, a failed condition, a
-changed model, termbase and state; one run; a run made by `run_translations`; the tool by ID and by folder.
+the conditions; the change by entry over the runs; Student's t against published tables; untranslated segments, a
+missing file, a failed condition, a changed model, termbase and state; one run; a run made by `run_translations`; the
+tool by ID and by folder.
 
 ## 8. Automatic scores (`lab/Checks/ScoreCheck.cs`, `ChrF.cs`, `CometScores.cs`, `ScoreReport.cs`; tool `score_translations`) (#53)
 

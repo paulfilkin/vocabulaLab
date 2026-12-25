@@ -46,6 +46,7 @@ and shows little about a large one.
 - One specialist text, or several on the same subject, of about 3,000 words or 75 segments and more.  With less, the
   intervals are too wide to show anything.
 - Dense with terms: at least 100 places where a termbase term occurs.
+- Many different terms, not a few that repeat.  The test by entry (step 4) needs at least six entries that change.
 - One the model gets wrong without help.  General vocabulary shows no effect, because the model already knows it.
 - A `.txt` or Word file, with one paragraph for each segment, or an `.sdlxliff`.  For several texts, make a Trados
   Studio project and give that: every file goes into the same runs.
@@ -151,17 +152,27 @@ influence a review.
 Read, in this order:
 
 1. **The warnings.**  A changed model name or termbase means that the runs aren't comparable: start again.
-2. **Preferred term, change.**  How many percentage points the termbase added, with the 95% confidence interval.  When
-   the interval leaves out 0, chance is an unlikely explanation.
-3. **Run to run.**  Two runs of the same condition differ too.  The share of term outcomes that differ between the
+2. **Preferred term, change.**  How many percentage points the termbase added, with the 95% confidence interval over the
+   runs.  When the interval leaves out 0, the model's own variation is an unlikely explanation: it would do the same
+   again on this text.
+3. **By entry.**  The same change, counting each entry once instead of every segment it is in, so a few repeated terms
+   can't make the result look surer than it is.  It covers whether other terms would show the change too.  Go by its
+   one-sentence result: the change is shown, it isn't shown, or there are too few entries to tell.  The interval by
+   entry shows the size of the change, and doesn't decide.  The largest parts are the entries most of the change comes
+   from.
+4. **Run to run.**  Two runs of the same condition differ too.  The share of term outcomes that differ between the
    conditions should be well above the share that differs between two runs of the same condition.
-4. **With a forbidden term.**  This should fall.
-5. **Consistent and mixed entries.**  Of the entries in two or more segments, the share with the same preferred or
+5. **With a forbidden term.**  This should fall.
+6. **Consistent and mixed entries.**  Of the entries in two or more segments, the share with the same preferred or
    admitted term throughout, and the share that changes: a text that uses "Produkt" in some segments and the deprecated
    "Gerät" or another wording in others is mixed.  A mixed entry isn't always an error, as the wording can be a pronoun.
    Set the share beside the person's translation in step 2.
-6. **Each run's sign test.**  This is McNemar's test in its exact form.  A p below 0.05 means that the pairs gained and
-   lost in that run are unlikely to be chance.
+7. **Each run's sign test.**  This is McNemar's test in its exact form.  A p below 0.05 means that the pairs gained and
+   lost in that run are unlikely to be chance.  It counts every pair as separate evidence, also the pairs of one entry,
+   so rely on the result by entry when the two differ.
+
+When the interval over the runs leaves out 0 and the change isn't shown by entry, the model follows the termbase on this
+text, but the change may come from a few terms.  More runs don't help then; a text with more different terms does.
 
 ### Step 5: make the review workbook
 
@@ -243,8 +254,8 @@ source's SHA-256 (all in `run.json`), who reviewed, and the COMET model if you u
 
 ### What it doesn't show
 
-- **Other texts, languages and models.**  The intervals cover this model on this text.  Repeat the experiment on other
-  texts before drawing a general conclusion.
+- **Other texts, languages and models.**  The intervals cover this model on this text; the one by entry also covers other
+  terms like these.  Repeat the experiment on other texts before drawing a general conclusion.
 - **Other ways of giving terminology.**  The Lab sends each segment's own terms, not the whole glossary.
 - **A reviewer can guess.**  The workbook hides which translation is which, but it lists each segment's approved terms,
   so a reviewer may work out which version used them.
@@ -273,6 +284,10 @@ took 22 minutes, and no segment failed.
 In run 1, 135 pairs gained the preferred term and none lost it (p < 0.0001).  The interval leaves out 0, and the two
 conditions differ far more than two runs of the same one.  The model follows the terminology.  The person's translation
 reaches 98.5%.
+
+**By entry**, the change is shown too: 30 of the 46 entries changed, 29 of them for the better, with p < 0.0001.  The
+interval is +26.9 to +73.5 points, about seven times as wide as the one over the runs.  The largest parts of the change
+are "device" (+9.6 points), "incident" (+8.8) and "serious incident" (+7.7).
 
 **chrF (step 7)**, by segment: +13.3 (+9.8 to +17.3); 62 segments better, 9 worse, 4 the same.  Part of that comes from
 the terms alone, so it isn't evidence of better quality.  **COMET** (`wmt22-comet-da`), by segment: +0.0514 (+0.0365 to

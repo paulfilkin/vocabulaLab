@@ -231,6 +231,9 @@ public sealed class CompareCheckTests : IDisposable
 
         Assert.Equal(new TermEffect(0, 0, 0, new SideRates(null, null, null, null, null), new SideRates(null, null, null, null, null), 0, 0, 0, 0), r.Effect);
         Assert.Contains("- Preferred term: n/a / n/a (n/a)", Report.Summary(r, null));
+        Assert.Empty(r.ByEntry().Entries);
+        Assert.DoesNotContain("by entry", Report.Summary(r, null), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("by entry", Report.Markdown(r), StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -255,6 +258,45 @@ public sealed class CompareCheckTests : IDisposable
         Assert.Contains("Pairs improved: 2; worse: 0; the same: 3; net +2.", text);
         Assert.Contains("- Preferred or admitted: 80.0% / 100.0% (+20.0 points)", summary);
         Assert.True(summary.IndexOf("Terminology effect", StringComparison.Ordinal) < summary.IndexOf("Totals over", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_change_by_entry_covers_the_pairs_translated_on_both()
+    {
+        var r = RunBaseline();
+        var e = r.ByEntry();
+
+        // The power cable's third segment is untranslated on one side; the paper tray is the same on both.
+        Assert.Equal([(_printer, 2, 1), (_cable, 2, 1), (_tray, 1, 0)], e.Entries.Select(x => (x.Entry, x.Pairs, x.Net)));
+        Assert.Equal(TermEffect.Points(r.Effect.First.Preferred, r.Effect.Second.Preferred)!.Value, e.Change!.Value, 9);
+        // Of the 27 resamples, one is the tray three times (0 of 3) and eight are without it (half of the pairs).
+        Assert.Equal((0.0, 50.0), e.Interval);
+        Assert.Equal(0.5, e.P!.Value, 12);
+        Assert.True(e.TooFew);
+
+        var reversed = Run().ByEntry();
+        Assert.Equal((-40.0, 0.5), (Math.Round(reversed.Change!.Value, 9), reversed.P!.Value));
+        Assert.Equal((-50.0, 0.0), reversed.Interval);
+    }
+
+    [Fact]
+    public void The_report_and_summary_give_the_change_by_entry()
+    {
+        var r = RunBaseline();
+        var (text, summary) = (Report.Markdown(r), Report.Summary(r, null));
+
+        foreach (var output in new[] { text, summary })
+        {
+            Assert.Contains("- Entries: 3; with a change in their share: 2 (higher 2, lower 0).", output);
+            Assert.Contains("- Change: +40.0 points; 95% interval 0.0 to +50.0 points; exact sign-flip test p = 0.5.", output);
+            Assert.Contains("- Too few entries to tell: 2 changed", output);
+            Assert.Contains("The test decides, and the interval shows the size", output);
+        }
+        Assert.Contains("### By entry", text);
+        Assert.Contains("| Entry | Source terms | Pairs | Net change in pairs | Part of the change |", text);
+        Assert.Contains($"| {_cable} | power cable | 2 | +1 | +20.0 points |", text);
+        Assert.DoesNotContain($"| {_tray} | paper tray | 1 | 0 |", text);
+        Assert.Contains($"- Largest parts of the change: entry {_printer} (printer) +20.0 points, net +1 of 2 pairs; entry {_cable} (power cable) +20.0 points, net +1 of 2 pairs.", summary);
     }
 
     [Fact]
