@@ -43,6 +43,8 @@ what it finds.
   an Excel workbook for a person to review.
 - **Compares two translations.**  Without and with the termbase, or human and machine, with the change in percentage
   points and a blind review workbook: the reviewer can't see which translation is which.
+- **Measures its own term check.**  A person judges a random sample of the check's results in an Excel workbook, and the
+  Lab works out how often it is wrong.
 - **Puts several blind reviews together.**  More than one reviewer, run or text in one result, with how far the
   reviewers agree.
 - **Translates with an LLM.**  Anthropic, OpenAI or an OpenAI-compatible service, without and with the termbase, as many
@@ -112,6 +114,7 @@ step by step, from choosing the text to drawing a conclusion, so that you can te
 | `check_document`, mode `target_only` | A translation without its source: the termbase's terms it uses by status (preferred, admitted, forbidden), and the entries found with more than one of their terms. |
 | `compare_translations` | Two translations of one source: the after check on both, segment by segment, with the change from the first to the second in percentage points and, optionally, a person's translation beside them.  Also writes a blind review workbook, in which a person marks the errors in each version of each segment. |
 | `summarise_review` | A review workbook a person has filled in: the counts, the penalties and the MQM quality score, with pass or fail against a threshold.  For a blind review, the figures for both translations and the difference, with a 95% confidence interval and a sign test. |
+| `sample_term_check` | How often the term check is wrong on a translation: writes an Excel workbook with a random sample of each of its results, which a person judges without seeing what the check found.  `summarise_review` then gives the matching errors, the misses and the false alarms, each with a 95% interval. |
 | `combine_reviews` | Several filled-in blind review workbooks together, from more than one reviewer, run or text: the difference overall and for each, and how far the reviewers agree. |
 | `run_translations`, `translation_status` | Translates a source with an LLM in the background: a TMX file per run and condition, and a record of the settings, prompts and the models that answered. |
 | `compare_runs` | All the runs of a translation run together: each share's mean, range and 95% confidence interval, each run's figures, how much runs of the same condition differ and, optionally, a person's translation beside them. |
@@ -144,7 +147,7 @@ includes it).
    its Properties and unpack it to a folder of your own.
 2. In vocabula, open Settings › Assistant › MCP servers › Add.  Choose "A command on this computer (stdio)" and give the
    path of `VocabulaLab.exe`, with no arguments.
-3. Save.  The server's status should read "Connected, 9 tools".
+3. Save.  The server's status should read "Connected, 10 tools".
 4. Ask the Assistant, with your own paths:
 
    > Check C:\\Work\\Manual.docx against C:\\Work\\Termbases\\Products.ttb before translation, from English to German.

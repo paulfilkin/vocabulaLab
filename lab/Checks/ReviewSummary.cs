@@ -47,13 +47,16 @@ public static class ReviewSummary
     }
 
     /// <summary>Whether the file is the blind comparison workbook compare_translations writes (<see cref="CompareWorkbook"/>).</summary>
-    public static bool IsComparison(string workbook) =>
-        File.Exists(workbook) && Open(workbook, book => Sheet(book, ReviewWorkbook.SettingsSheet)?.Get(1, 0)) == CompareWorkbook.Marker;
+    public static bool IsComparison(string workbook) => MarkerOf(workbook) == CompareWorkbook.Marker;
+
+    /// <summary>What the Settings sheet names the file as; null without a file or a Settings sheet.</summary>
+    internal static string? MarkerOf(string workbook) =>
+        File.Exists(workbook) ? Open(workbook, book => Sheet(book, ReviewWorkbook.SettingsSheet)?.Get(1, 0)) : null;
 
     /// <summary>Refuses a missing file and a threshold outside 0 to 100.</summary>
     internal static void Check(string workbook, double? passThreshold)
     {
-        if (!File.Exists(workbook)) throw new CheckException($"The workbook {workbook} isn't there: give the full path of the .xlsx the after check or compare_translations wrote.");
+        if (!File.Exists(workbook)) throw new CheckException($"The workbook {workbook} isn't there: give the full path of the .xlsx the after check, compare_translations or sample_term_check wrote.");
         if (passThreshold is < 0 or > 100) throw new CheckException("The pass threshold is a quality score from 0 to 100, such as 99.");
     }
 
@@ -153,7 +156,7 @@ public static class ReviewSummary
     }
 
     internal static CheckException NotReview(string workbook) =>
-        new($"{Path.GetFileName(workbook)} isn't a vocabulaLab review workbook: give the .xlsx that check_document's after mode or compare_translations wrote.");
+        new($"{Path.GetFileName(workbook)} isn't a vocabulaLab review workbook: give the .xlsx that check_document's after mode, compare_translations or sample_term_check wrote.");
 
     internal static Grid? Sheet(WorkbookPart book, string name)
     {

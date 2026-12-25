@@ -16,6 +16,9 @@ public sealed record Spread(int Count, double Mean, double Low, double High, (do
     }
 }
 
+/// <summary>A share worked out from a sample, and its 95% interval.  Low and high are the share itself when every place was looked at.</summary>
+public sealed record Estimate(double Share, double Low, double High);
+
 /// <summary>Statistics over a few runs and over termbase entries.  The figures over many segments are in <see cref="CompareReview"/>.</summary>
 public static class Statistics
 {
@@ -114,6 +117,46 @@ public static class Statistics
         for (var s = -most; s <= most; s++)
             if (Math.Abs(s) >= observed) sum += chance[most + s];
         return Math.Min(1, sum);
+    }
+
+    /// <summary>
+    /// A share over groups sampled apart, each weighted by its size (stratified sampling), with its 95% interval.  Each
+    /// group has the places found, those looked at and its size; empty groups are left out.  Null while a group has no
+    /// place looked at, or when all are empty.  A group's interval is Wilson's, with the number looked at raised for a
+    /// finite group (n (N - 1) / (N - n)).  The groups' distances to their limits are put together as the root of their
+    /// weighted squares (Zou and Donner's MOVER), so a group in which nothing was found still widens the interval, which
+    /// the usual normal interval doesn't do.  The whole is never beyond what the places looked at settle.  That limit is
+    /// for the total only: on each group it makes the interval too narrow when several are near theirs.
+    /// </summary>
+    public static Estimate? Combine(IReadOnlyList<(int Found, int LookedAt, int Size)> groups)
+    {
+        var used = groups.Where(g => g.Size > 0).ToList();
+        if (used.Count == 0 || used.Any(g => g.LookedAt == 0)) return null;
+        double total = used.Sum(g => g.Size), share = 0, below = 0, above = 0;
+        foreach (var (found, lookedAt, size) in used)
+        {
+            var weight = size / total;
+            var p = (double)found / lookedAt;
+            var (low, high) = Wilson(found, lookedAt, size);
+            share += weight * p;
+            below += weight * (p - low) * (weight * (p - low));
+            above += weight * (high - p) * (weight * (high - p));
+        }
+        var known = used.Sum(g => g.Found) / total;
+        var possible = 1 - used.Sum(g => g.LookedAt - g.Found) / total;
+        // Not Math.Clamp: known and possible can pass the share by rounding when nearly every place was looked at.
+        return new Estimate(share, Math.Min(share, Math.Max(known, share - Math.Sqrt(below))), Math.Max(share, Math.Min(possible, share + Math.Sqrt(above))));
+    }
+
+    private static (double Low, double High) Wilson(int found, int lookedAt, int size)
+    {
+        const double z = 1.959963984540054;
+        var p = (double)found / lookedAt;
+        if (lookedAt >= size) return (p, p);
+        var n = lookedAt * (size - 1.0) / (size - lookedAt);
+        var centre = (p + z * z / (2 * n)) / (1 + z * z / n);
+        var margin = z * Math.Sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / (1 + z * z / n);
+        return (Math.Max(0, centre - margin), Math.Min(1, centre + margin));
     }
 
     /// <summary>

@@ -38,7 +38,7 @@ If there is no Unblock box in Properties, the zip isn't marked and there is noth
    the key.  vocabula keeps the values encrypted.  You can add a key later; switch the server off and on after.
 6. Make sure "On: connect and offer its tools" is ticked, and save.
 
-The server's status should read "Connected, 9 tools".
+The server's status should read "Connected, 10 tools".
 
 ## 4. Check it works
 
@@ -91,7 +91,7 @@ address bar to open the folder.
 
 1. In vocabula, switch the server off: untick "On" in its settings.
 2. Download the new release, unblock it as in section 2, and unpack it over the old files.
-3. Tick "On" again.  The status should read "Connected, 9 tools".  Fewer means that vocabula still starts an older
+3. Tick "On" again.  The status should read "Connected, 10 tools".  Fewer means that vocabula still starts an older
    copy: check the path in Command.
 
 Your settings, keys and earlier reports stay as they are.  The PDFs in the zip belong to the release they came with, so

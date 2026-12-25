@@ -43,6 +43,10 @@ public sealed record AfterFile(string File, int Segments, int Untranslated, int 
 public sealed record AfterEntry(int Entry, IReadOnlyList<string> SourceTerms, IReadOnlyList<string> Preferred, int Segments,
     int Used, int Inflected, int Admitted, int NotUsed, int ForbiddenSegments, EntryConsistency? Consistency, string? Unchecked)
 {
+    /// <summary>Its admitted target terms, and its deprecated or superseded ones.</summary>
+    public IReadOnlyList<string> AdmittedTerms { get; init; } = [];
+    public IReadOnlyList<string> DeprecatedTerms { get; init; } = [];
+
     /// <summary>The preferred and admitted terms it was rendered by.</summary>
     public IReadOnlyList<Rendering> Renderings => Consistency?.Renderings.Where(r => r.Approved).ToList() ?? [];
 
@@ -90,6 +94,9 @@ public sealed record AfterCheckResult(
 
     /// <summary>Where the input's locales differ by region from the termbase's, the line saying so (<see cref="Inputs.Regions"/>).</summary>
     public string? Regions { get; init; }
+
+    /// <summary>The source language's culture.</summary>
+    public CultureInfo SourceCulture { get; init; } = CultureInfo.InvariantCulture;
 }
 
 /// <summary>
@@ -201,7 +208,7 @@ public static class AfterCheck
                 findings.Add((i, new AfterFinding(translated[i].Location, translated[i].Source, text, id, sourceTerm, item.Preferred, outcome, term, forbidden, pairOf[i], translated[i].Document, rendering)));
             }
             entries.Add(new AfterEntry(id, found, item.Preferred, termIn.Count, outcomes[0], outcomes[1], outcomes[2], outcomes[3], forbiddenSegments,
-                EntryConsistency.Of(id, renderings), null));
+                EntryConsistency.Of(id, renderings), null) { AdmittedTerms = item.Admitted, DeprecatedTerms = item.Forbidden });
         }
 
         var readiness = entries.Count == 0 ? null : termbase.CheckReadiness(entries.Select(e => e.Entry).ToHashSet(), cancel: cancel);
@@ -209,7 +216,7 @@ public static class AfterCheck
             pairs.Count - translated.Count, covered.Count, ids.Count,
             entries.OrderByDescending(e => e.Segments).ThenBy(e => e.Entry).ToList(),
             findings.OrderBy(f => f.Segment).ThenBy(f => f.Finding.Entry).Select(f => f.Finding).ToList(), readiness,
-            pairs.Select(s => new SegmentPair(s.Location, s.Source, !string.IsNullOrWhiteSpace(s.Target), s.Document, s.Target)).ToList(), project) { Regions = regions };
+            pairs.Select(s => new SegmentPair(s.Location, s.Source, !string.IsNullOrWhiteSpace(s.Target), s.Document, s.Target)).ToList(), project) { Regions = regions, SourceCulture = sourceCulture };
     }
 
     /// <summary>The outcome in one target text, and the target term found: preferred as it is, preferred inflected, admitted.</summary>

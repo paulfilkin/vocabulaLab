@@ -124,20 +124,24 @@ public static partial class Report
     /// <summary>Never replaces a report: when the name is taken, -2, -3 and so on follow the time.</summary>
     private static string Save(string document, string markdown, string? folder, DateTime? now)
     {
+        var (file, path) = Reserve(document, ".md", folder, now);
+        using var writer = new StreamWriter(file, new UTF8Encoding(false));
+        writer.Write(markdown);
+        return path;
+    }
+
+    /// <summary>Creates the file under the first name that is free, and leaves it open.</summary>
+    private static (FileStream File, string Path) Reserve(string document, string extension, string? folder, DateTime? now)
+    {
         folder ??= DefaultFolder;
         Directory.CreateDirectory(folder);
         var stamp = (now ?? DateTime.Now).ToString("yyyyMMdd-HHmmss", Invariant);
         var name = $"{Path.GetFileNameWithoutExtension(document)}_{stamp}";
-        var path = Path.Combine(folder, name + ".md");
+        var path = Path.Combine(folder, name + extension);
         for (var n = 2; ; n++)
         {
-            if (Create(path) is { } file)
-            {
-                using var writer = new StreamWriter(file, new UTF8Encoding(false));
-                writer.Write(markdown);
-                return path;
-            }
-            path = Path.Combine(folder, string.Create(Invariant, $"{name}-{n}.md"));
+            if (Create(path) is { } file) return (file, path);
+            path = Path.Combine(folder, string.Create(Invariant, $"{name}-{n}{extension}"));
         }
 
         // Creating the file is what takes the name: a client can call tools at the same moment, and two calls that
