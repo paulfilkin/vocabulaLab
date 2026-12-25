@@ -22,10 +22,12 @@ public enum TermOutcome
 /// <summary>
 /// One segment and one entry whose source term is in it: where the segment is, its texts, the entry's source term
 /// found, the preferred terms expected, the outcome, the target term found (null for none), the deprecated or
-/// superseded terms found, and the segment's place in <see cref="AfterCheckResult.Pairs"/>.
+/// superseded terms found, the segment's place in <see cref="AfterCheckResult.Pairs"/>, its file, and what the entry
+/// was rendered by there.
 /// </summary>
 public sealed record AfterFinding(string Location, string Source, string Target, int Entry, string SourceTerm,
-    IReadOnlyList<string> Expected, TermOutcome Outcome, string? Found, IReadOnlyList<string> Forbidden, int Segment, string File);
+    IReadOnlyList<string> Expected, TermOutcome Outcome, string? Found, IReadOnlyList<string> Forbidden, int Segment, string File,
+    SegmentRendering Rendering);
 
 /// <summary>A segment pair as read: where it is, its source, whether it has target text, its file and its target text.</summary>
 public sealed record SegmentPair(string Location, string Source, bool Translated, string File, string? Target = null);
@@ -33,19 +35,19 @@ public sealed record SegmentPair(string Location, string Source, bool Translated
 /// <summary>A file's figures after translation: its segments, the untranslated ones, those with a term, the outcomes and the segments with a forbidden term.</summary>
 public sealed record AfterFile(string File, int Segments, int Untranslated, int WithTerms, int Used, int Inflected, int Admitted, int NotUsed, int Forbidden);
 
-/// <summary>A target term an entry was rendered by, and in how many segments.</summary>
-public sealed record Rendering(string Term, int Segments);
-
 /// <summary>
 /// An entry whose source terms the translated segments use: its source terms found, its preferred target terms, the
-/// segments, the outcome counts, the segments with a forbidden term and the target terms it was rendered by.  An entry
-/// that can't be checked has <see cref="Unchecked"/> (why) and no outcomes.
+/// segments, the outcome counts, the segments with a forbidden term and how it was rendered over the segments.  An
+/// entry that can't be checked has <see cref="Unchecked"/> (why), no outcomes and no renderings.
 /// </summary>
 public sealed record AfterEntry(int Entry, IReadOnlyList<string> SourceTerms, IReadOnlyList<string> Preferred, int Segments,
-    int Used, int Inflected, int Admitted, int NotUsed, int ForbiddenSegments, IReadOnlyList<Rendering> Renderings, string? Unchecked)
+    int Used, int Inflected, int Admitted, int NotUsed, int ForbiddenSegments, EntryConsistency? Consistency, string? Unchecked)
 {
-    /// <summary>Rendered by more than one target term.</summary>
-    public bool Inconsistent => Renderings.Count > 1;
+    /// <summary>The preferred and admitted terms it was rendered by.</summary>
+    public IReadOnlyList<Rendering> Renderings => Consistency?.Renderings.Where(r => r.Approved).ToList() ?? [];
+
+    /// <summary>In two or more segments, with two approved terms or with one in some segments and none in others.</summary>
+    public bool Mixed => Consistency is { Mixed: true };
 }
 
 /// <summary>
@@ -180,11 +182,11 @@ public static class AfterCheck
             if (TranslationCheck.Item(entry, source.Name, target.Name, status, null) is not { } item)
             {
                 var (_, note) = DocumentCheck.Targets(entry, source.Name, target.Name, status);
-                entries.Add(new AfterEntry(id, found, [], termIn.Count, 0, 0, 0, 0, 0, [], note ?? "no preferred target term"));
+                entries.Add(new AfterEntry(id, found, [], termIn.Count, 0, 0, 0, 0, 0, null, note ?? "no preferred target term"));
                 continue;
             }
 
-            var renderings = new Dictionary<string, (string Term, int Segments)>(StringComparer.Ordinal);
+            var renderings = new List<SegmentRendering>();
             var forbiddenSegments = 0;
             var outcomes = new int[4];
             foreach (var (i, sourceTerm) in termIn)
@@ -194,15 +196,12 @@ public static class AfterCheck
                 var forbidden = item.Forbidden.Where(f => Has(text, f, targetCulture, targetStemmer)).ToList();
                 outcomes[(int)outcome]++;
                 if (forbidden.Count > 0) forbiddenSegments++;
-                if (term is not null)
-                {
-                    var key = DocumentCheck.WordsKey(term, targetCulture);
-                    renderings[key] = renderings.TryGetValue(key, out var r) ? (r.Term, r.Segments + 1) : (term, 1);
-                }
-                findings.Add((i, new AfterFinding(translated[i].Location, translated[i].Source, text, id, sourceTerm, item.Preferred, outcome, term, forbidden, pairOf[i], translated[i].Document)));
+                var rendering = SegmentRendering.Of(term, forbidden, targetCulture);
+                renderings.Add(rendering);
+                findings.Add((i, new AfterFinding(translated[i].Location, translated[i].Source, text, id, sourceTerm, item.Preferred, outcome, term, forbidden, pairOf[i], translated[i].Document, rendering)));
             }
             entries.Add(new AfterEntry(id, found, item.Preferred, termIn.Count, outcomes[0], outcomes[1], outcomes[2], outcomes[3], forbiddenSegments,
-                renderings.Values.OrderByDescending(r => r.Segments).Select(r => new Rendering(r.Term, r.Segments)).ToList(), null));
+                EntryConsistency.Of(id, renderings), null));
         }
 
         var readiness = entries.Count == 0 ? null : termbase.CheckReadiness(entries.Select(e => e.Entry).ToHashSet(), cancel: cancel);

@@ -7,6 +7,8 @@ public static partial class Report
 {
     private const string RunsNote = "The term figures are counted from the term statuses, not a judgement of the translation.  The confidence interval is Student's t over the runs: it covers how the model varies from run to run on this text, not other texts.  The termbase's effect stands out from that variation when the change's interval leaves out 0 and the conditions differ by more than two runs of the same condition do.";
 
+    private const string RunsEntriesNote = "Consistent and mixed entries are shares of the entries in two or more segments.  " + ConsistentNote + "  " + MixedNote + "  compare_translations lists one run's mixed entries.";
+
     /// <summary>Saves the runs' Markdown report, named runs_ and the run's ID and the time; returns its path.</summary>
     public static string Write(RunsResult r, string? folder = null, DateTime? now = null) =>
         Save("runs_" + Path.GetFileName(Path.TrimEndingDirectorySeparator(r.Folder)) + ".x", Markdown(r), folder, now);
@@ -19,6 +21,7 @@ public static partial class Report
         sb.Append("\nOver the runs, without / with the termbase, and the change (mean; lowest to highest; 95% confidence interval):\n");
         foreach (var f in r.Figures) sb.Append(Invariant, $"- {f.Name}: {ShareText(f.Without)} / {ShareText(f.With)}; change {PointsText(f.Change)}\n");
         sb.Append(Invariant, $"- {DirectionText(r)}\n");
+        sb.Append(Invariant, $"- {RunsEntriesNote}\n");
         sb.Append("\nEach run, preferred term without / with the termbase:\n");
         foreach (var x in r.Runs) sb.Append(Invariant, $"- run {x.Run}: {Rate(x.Effect.First.Preferred)} / {Rate(x.Effect.Second.Preferred)} ({Change(x.Effect.First.Preferred, x.Effect.Second.Preferred)}); gained {x.Gained}, lost {x.Lost}, {SignText(x.P)}\n");
         sb.Append("\nRun to run (segments whose text differs; segment and entry pairs whose term outcome differs):\n");
@@ -46,14 +49,14 @@ public static partial class Report
         sb.Append("## Over the runs\n\nEach figure is the mean, the lowest and highest run, and the mean's 95% confidence interval.\n\n");
         sb.Append("| | Without the termbase | With the termbase | Change |\n|---|---|---|---|\n");
         foreach (var f in r.Figures) sb.Append(Invariant, $"| {f.Name} | {ShareText(f.Without)} | {ShareText(f.With)} | {PointsText(f.Change)} |\n");
-        sb.Append('\n').Append(DirectionText(r)).Append("\n\n");
+        sb.Append('\n').Append(DirectionText(r)).Append("\n\n").Append(RunsEntriesNote).Append("\n\n");
 
         sb.Append("## Each run\n\nEach rate is without / with the termbase.  Gained and lost are the segment and entry pairs that have the preferred term only with, and only without, the termbase; p is the exact sign test on them (McNemar's test).\n\n");
-        sb.Append("| Run | Segments | Untranslated | Pairs | Preferred term | Change | Preferred or admitted | Forbidden | Consistent | Gained | Lost | p |\n|---|---|---|---|---|---|---|---|---|---|---|---|\n");
+        sb.Append("| Run | Segments | Untranslated | Pairs | Preferred term | Change | Preferred or admitted | Forbidden | Consistent | Mixed | Gained | Lost | p |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
         foreach (var x in r.Runs)
         {
             var (a, b) = (x.Effect.First, x.Effect.Second);
-            sb.Append(Invariant, $"| {x.Run} | {x.Segments} | {x.UntranslatedWithout} / {x.UntranslatedWith} | {x.Effect.Compared} | {Rate(a.Preferred)} / {Rate(b.Preferred)} | {Change(a.Preferred, b.Preferred)} | {Rate(a.Accepted)} / {Rate(b.Accepted)} | {Rate(a.Forbidden)} / {Rate(b.Forbidden)} | {Rate(a.Consistent)} / {Rate(b.Consistent)} | {x.Gained} | {x.Lost} | {(x.P is { } p ? PValue(p) : "n/a")} |\n");
+            sb.Append(Invariant, $"| {x.Run} | {x.Segments} | {x.UntranslatedWithout} / {x.UntranslatedWith} | {x.Effect.Compared} | {Rate(a.Preferred)} / {Rate(b.Preferred)} | {Change(a.Preferred, b.Preferred)} | {Rate(a.Accepted)} / {Rate(b.Accepted)} | {Rate(a.Forbidden)} / {Rate(b.Forbidden)} | {Rate(a.Consistent)} / {Rate(b.Consistent)} | {Rate(a.Mixed)} / {Rate(b.Mixed)} | {x.Gained} | {x.Lost} | {(x.P is { } p ? PValue(p) : "n/a")} |\n");
         }
 
         sb.Append("\n## Run to run\n\nHow much two translations of the same text differ, averaged over the comparisons.\n\n");

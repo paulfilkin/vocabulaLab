@@ -116,6 +116,16 @@ public sealed class RunsCheckTests : IDisposable
         // Forbidden (Printer) without: 1/3, 0 and 2/3; never with.
         Assert.Equal(1.0 / 3, r.Figures[2].Without!.Mean, 6);
         Assert.Equal(0, r.Figures[2].With!.Mean, 6);
+
+        // Only the printer is in two segments.  Without: mixed, consistent, never; with: consistent, mixed, consistent.
+        var (consistent, mixed) = (r.Figures[3], r.Figures[4]);
+        Assert.Equal(("Consistent entries", "Mixed entries"), (consistent.Name, mixed.Name));
+        Assert.Equal((1.0 / 3, 2.0 / 3, 1.0 / 3), (consistent.Without!.Mean, consistent.With!.Mean, consistent.Change!.Mean), Close);
+        Assert.Equal((1.0 / 3, 1.0 / 3, 0), (mixed.Without!.Mean, mixed.With!.Mean, mixed.Change!.Mean), Close);
+        Assert.Contains("| 1 | 4 | 0 / 0 | 3 | 33.3% / 100.0% | +66.7 points | 66.7% / 100.0% | 33.3% / 0.0% | 0.0% / 100.0% | 100.0% / 0.0% | 2 | 0 | 0.5 |", Report.Markdown(r));
+
+        static bool Close((double A, double B, double C) x, (double A, double B, double C) y) =>
+            Math.Abs(x.A - y.A) < 1e-6 && Math.Abs(x.B - y.B) < 1e-6 && Math.Abs(x.C - y.C) < 1e-6;
     }
 
     [Fact]
