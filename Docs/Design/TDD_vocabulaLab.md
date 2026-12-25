@@ -111,9 +111,10 @@ input in another script is left out, as one the termbase lacks is.
   index can be too high.  It isn't averaged over a text or over runs: an entry with none in 33 of 34 segments has 0.94,
   the same as one with the approved term in 30 of 31.
 - **Result**: segments read and untranslated, translated segments with a term (coverage), entries used (most segments
-  first) with their outcome counts, forbidden segments and renderings, every segment-entry finding (location, source,
-  target, entry, source term, expected, outcome, found, forbidden, the pair's place) for the review workbook (section 5),
-  every pair read (location, source, translated: `Pairs`), and readiness on the entries used.
+  first) with their outcome counts, forbidden segments, renderings and admitted and deprecated terms, every
+  segment-entry finding (location, source, target, entry, source term, expected, outcome, found, forbidden, the pair's
+  place) for the workbooks of section 5, every pair read (location, source, translated: `Pairs`), the source culture,
+  and readiness on the entries used.
 
 **Target only** (`TargetOnlyCheck`).
 
@@ -145,7 +146,8 @@ has every entry's terms by status, the forbidden terms with their segments, the 
 `-2`, `-3` and so on follow the time: `<document>_<yyyyMMdd-HHmmss>-2.md`.  The file is created with
 `FileMode.CreateNew`, and the next number is tried when it exists, so calls made at the same moment get a file each
 (#74).  The review workbooks (section 5) and the COMET folder (section 8) are named after the report's path, number
-included.
+included.  A term check sample has no report beside it, so its workbook gets a free name the same way
+(`sample_<document>_<yyyyMMdd-HHmmss>.xlsx`).
 
 **Errors**: `CheckException` (no file, not a `.ttb`, unknown language, a file kind not read, a mode not built, a
 language left out that the input doesn't give, more than one target language in the input, no text after translation, a file
@@ -280,7 +282,7 @@ untranslated segment; a Studio project as the reference; the reports, the tools,
 Checked by hand on the December runs: 98.5%, 100% and 86.1%, and the shares over half of a reference, agree with a
 separate calculation.
 
-## 5. Review workbook and scoring (`lab/Checks/ReviewWorkbook.cs`, `ReviewSummary.cs`, `CompareWorkbook.cs`, `CompareReview.cs`, `CombinedReview.cs`, `CombinedReviewReport.cs`, `EntryDependence.cs`, `Statistics.cs`, `Report.cs`; tools `summarise_review`, `combine_reviews`)
+## 5. Review workbook and scoring (`lab/Checks/ReviewWorkbook.cs`, `ReviewSummary.cs`, `CompareWorkbook.cs`, `CompareReview.cs`, `CombinedReview.cs`, `CombinedReviewReport.cs`, `EntryDependence.cs`, `CheckSample.cs`, `SampleWorkbook.cs`, `SampleReview.cs`, `SampleReport.cs`, `Statistics.cs`, `Report.cs`; tools `summarise_review`, `combine_reviews`, `sample_term_check`)
 
 The after check's findings for a person to classify in Excel, and their MQM score.  The model never fills in a
 category or severity; the tool's description says so.
@@ -383,10 +385,10 @@ More than one reviewer, run or text of the blind comparison review, in one figur
   the segments with the same verdict, Cohen's kappa (null when both gave every segment the same one verdict), those
   where both saw a difference and those in the same direction.  The segments with identical translations are counted
   beside it: they have one row, so their verdict is always the same, and they are in the agreement and in kappa.
-- **Refused**, naming the workbooks: none given, a path given twice, an after check's workbook, nothing classified, no
-  source texts, other languages (the region aside), other severity weights, the same two translations the other way
-  round, the same two with other texts or segments, and a comparison with no segment classified by all its reviewers.
-  Different names for the translations are a warning.
+- **Refused**, naming the workbooks: none given, a path given twice, an after check's workbook or a term check sample,
+  nothing classified, no source texts, other languages (the region aside), other severity weights, the same two
+  translations the other way round, the same two with other texts or segments, and a comparison with no segment
+  classified by all its reviewers.  Different names for the translations are a warning.
 - **Report**: `combined_reviews_<yyyyMMdd-HHmmss>.md`: the grouping, the two tables of figures, the agreement, the
   severity weights and what is still to classify.
 
@@ -438,6 +440,63 @@ Checked by hand on the nine December workbooks: the figures the tools gave befor
 and "guard" move Machinery most, of which the first stands out.  The six workbooks written again from the same
 translations have the same Review sheets and give the same figures by number as by terms, and the version before this one
 reads them.
+
+### How often the term check is wrong (`CheckSample`, tool `sample_term_check`) (#80)
+
+The after check matches words, so it can miss a term that is there, take another word for it, or pass a term that is
+wrong in its context.  A person judges a random sample of its results, and `summarise_review` works out the error rates.
+The model never fills in or suggests an answer; the tools' descriptions forbid it.
+
+- **Outcomes** (`CheckOutcome`): Used, Inflected, Admitted, Not used, and Forbidden term found.  A place (a segment and
+  an entry) with a forbidden term counts only as the last, also when it has the preferred term.  The check **passes**
+  the first three and **flags** the other two.
+- **Sample** (`CheckSample.Draw`): `perOutcome` places of each outcome (default 30), or all when there are fewer, drawn
+  without replacement and then shuffled together.  The seed is random unless given, and recorded.  There is no limit per
+  entry; the answer gives how many entries the sample covers.
+- **Workbook** (`SampleWorkbook.Write`): the **Review** sheet has a place per row: No., File, Segment, Source term,
+  Source, Target, Preferred, Admitted, Deprecated, Answer, Note.  The check's result isn't there.  The Answer cells pick
+  from a list (the defined name `TermAnswers`).  **Settings**: the marker `vocabulaLab term check sample`, version 1;
+  the document, termbase and languages; the nine answers with their meanings; the rules.  **Key**, very hidden: the
+  seed, the places with the preferred term found, the number of entries, each outcome's places, entries and rows, and
+  each row's outcome, entry, terms found and how often the source has the term.
+- **Answers** (`TermAnswer`): preferred term, preferred term in a wrong form, admitted term, deprecated term, other
+  wording that is acceptable, pronoun or shorter form, left out with nothing missing, wrong or missing, and the entry
+  doesn't apply.  When the source has the term more than once, the person judges the worst translation of it.
+- **Reading** (`SampleReview.Run`): `summarise_review` sends a workbook with this marker here.  Rows are found by their
+  number, so they can be sorted; a deleted row is still to answer.  Rows still to answer are listed and left out, as if
+  they were like the others.  Refused: a lost or unreadable Key, a missing column, an answer without its number, a
+  number twice or not in the sample, and an answer not in the list, naming the row.
+- **Two sets of figures** (`AnsweredPlace`), as the check answers two questions:
+
+  | The check's result | Matching error unless the answer is | Counts as a miss or false alarm when |
+  |---|---|---|
+  | Used, Inflected | preferred, also in a wrong form | miss: deprecated, or wrong or missing |
+  | Admitted | admitted | miss: deprecated, or wrong or missing |
+  | Not used | other wording, pronoun, left out, or wrong or missing | false alarm: anything but deprecated, wrong or missing |
+  | Forbidden term found | deprecated | false alarm: anything but deprecated, wrong or missing |
+
+  An entry that doesn't apply is always a matching error.  A preferred term in a wrong form isn't a miss; its share is
+  given separately.
+- **Over the document** (`SampleReviewResult`): the matching errors, the preferred term's share by the check and by the
+  person's answers, the misses of the places passed, and the false alarms of the places flagged.  Each outcome counts by
+  how often it occurs in the document, not in the sample.  A figure that needs an outcome without an answered row isn't
+  given.
+- **Interval** (`Statistics.Combine`): Wilson's for each outcome, with the number of places looked at raised for a
+  finite group (n (N − 1) / (N − n)), combined over the outcomes as the root of the weighted squares of the distances to
+  the limits (Zou and Donner's MOVER), and never beyond what the places looked at settle.  With every place answered
+  there is no interval.  In a simulation of 25 cases (the sizes of the December texts and of a larger manual, 0.2% to
+  92% wrong, 6,000 samples of 30 from each outcome), it held the true share in 89% to 100% of the samples.  The usual
+  normal interval held it in 36% to 95%: it has no width when a sample has no errors.
+- **Report**: `review_<workbook>_<yyyyMMdd-HHmmss>.md`: the figures, a table by outcome, the answers for each, every
+  place that counts as an error, the matching errors by entry, and the rows still to answer.
+- **Limits**, in the summary and the report: the figures are for one translation and termbase, by one person, and source
+  terms the check didn't find aren't in the sample.  The rows show the terms, so the person can often guess the result.
+
+**Tests** (`SampleTests`, on a termbase and files made there, the answers filled in as Excel saves them): the draw by
+outcome, the seed and that each place is as likely; how often the source has a term; the workbook, its hidden sheet and
+the SDK's validator; every answer for every outcome; the rates and intervals against values worked out separately and
+published Wilson intervals; rows not answered, sorted and deleted; each refusal; the report; both tools.  Checked by
+hand on a translation of the Machinery text: 90 rows, answered with made-up answers, sorted and saved in Excel.
 
 ## 6. Studio projects (`lab/Checks/Inputs.cs`; tool `list_studio_projects`)
 

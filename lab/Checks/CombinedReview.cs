@@ -153,7 +153,7 @@ public static class CombinedReview
     {
         var name = Path.GetFileName(path);
         if (File.Exists(path) && !ReviewSummary.IsComparison(path))
-            throw new CheckException($"{name} isn't a blind comparison workbook: give the .xlsx files compare_translations wrote.  summarise_review scores the after check's.");
+            throw new CheckException($"{name} isn't a blind comparison workbook: give the .xlsx files compare_translations wrote.  summarise_review takes the after check's and sample_term_check's, one at a time.");
         var r = CompareReview.Run(path);
         if (r.Scored == 0) throw new CheckException($"{name} has no segment fully classified: leave it out, or have it reviewed first.");
         if (r.Reviewed.Any(s => s.Scored && s.Source.Length == 0))

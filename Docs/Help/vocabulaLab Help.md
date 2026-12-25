@@ -36,6 +36,7 @@ name, which costs money, and writes the translations to its own folder.
 | `compare_translations` | Two translations of the same source, side by side: for example with and without the termbase, or human and machine, with the termbase's effect in percentage points and, if you have one, a person's translation beside them.  Also writes a blind review workbook. |
 | `list_studio_projects` | The Trados Studio projects on this computer, so you can pick one instead of typing a path. |
 | `summarise_review` | A review workbook a person has filled in: the counts, the penalties and the MQM quality score.  For a blind comparison, both translations and the difference. |
+| `sample_term_check` | How often the term check itself is wrong: a random sample of its results in an Excel workbook, for a person to judge.  `summarise_review` then works out the error rates. |
 | `combine_reviews` | Several filled-in blind comparison workbooks together: more than one reviewer, run or text, and how far the reviewers agree. |
 | `compare_runs` | All the runs of a translation run together: the termbase's effect over the runs, how much the model varies by itself and, if you have one, a person's translation beside them. |
 | `run_translations` | Translating a document with an LLM, without and with the termbase, once or several times, for an experiment.  The translations come back as files to compare. |
@@ -175,6 +176,58 @@ What comes back:
 
 In the example, one Major (5) and one Minor (1) give a penalty of 6 in 64 words: 93.75 per 1,000 words and a score of
 90.63, which fails a threshold of 95.
+
+### How often the check itself is wrong
+
+The check matches words.  It can miss a term that has other words in between, or pass a word that isn't the term.  To
+find out how often that happens in your translation, ask for a sample of its results:
+
+> How often is the term check wrong for C:\\Work\\Manual_de.sdlxliff against C:\\Work\\Products.ttb?  Make me a sample
+> to judge.
+
+The Lab runs the after check and draws 30 places at random from each of its results: Used, Inflected, Admitted, Not
+used, and a forbidden term found.  When there are fewer than 30, it takes them all.  A place is a segment and an entry
+whose source term is in it.  Ask for more, "50 of each", for narrower intervals.  The answer gives the path of an Excel
+workbook.
+
+Someone who reads both languages fills in the **Review** sheet.  Each row has the segment, the source term, and the
+entry's preferred, admitted and deprecated terms.  The check's result isn't shown, so that it doesn't influence them.
+They shouldn't look at a report on the translation first either.  In the **Answer** column they pick what the
+translation has for the source term:
+
+| Answer | When |
+|---|---|
+| Preferred term | In any grammatical form, also in a compound or with other words in between. |
+| Preferred term in a wrong form | The right term with a grammar error, such as a wrong ending. |
+| Admitted term, Deprecated term | One of the entry's terms with that status, in any grammatical form. |
+| Other wording, acceptable | None of the entry's terms, but right here. |
+| Pronoun or shorter form | It is clear what is meant without the full term. |
+| Left out, nothing missing | The translation doesn't mention it, and its meaning is complete. |
+| Wrong or missing | A wrong term, or left out although the meaning needs it. |
+| The entry doesn't apply here | The source uses the word for something else. |
+
+When the source has the term more than once, they judge the worst translation of it.  The Settings sheet has these
+rules too.  Rows can be sorted, and can be left empty.  Then save and close the workbook, and ask with its
+full path:
+
+> The sample in C:\\Work\\sample_Manual_de_20261225-120000.xlsx is filled in.  Summarise it.
+
+What comes back, each figure with its 95% interval:
+
+- **Matching errors**: how often the check's result isn't what the person found, for each result and over the document.
+- **The preferred term's share**, by the check and by the person's answers.  When the two are close, you can rely on the
+  term figures for this translation.
+- **Misses**: of the places the check passes (Used, Inflected or Admitted), how many have a deprecated, wrong or missing
+  term.
+- **False alarms**: of the places it flags (Not used, or a forbidden term), how many have nothing wrong.  Expect many:
+  Not used includes pronouns and acceptable synonyms.
+- the entries with the most matching errors, and in the report every place that counts as an error.
+
+Each result counts by how often it occurs in the document, so a sample with 30 of a rare result doesn't distort the
+total.  With no errors in a sample, the interval still shows how many there could be.
+
+The figures are for this translation and termbase, and for one person's judgement.  Source terms the check didn't find
+at all aren't in the sample.  The rows show the entry's terms, so the person can often guess what the check found.
 
 ## 6. Target only
 
@@ -550,7 +603,8 @@ time, the third `-3`, and so on:
 |---|---|
 | the document's name | A before, after or target-only check.  The after check's review workbook has the same name and `.xlsx`. |
 | `compare_` | A comparison of two translations.  Its blind review workbook has the same name and `.xlsx`. |
-| `review_` | The summary of a review workbook. |
+| `sample_` | A sample of the term check's results: an Excel workbook, without a report. |
+| `review_` | The summary of a review workbook or of a filled-in sample. |
 | `combined_reviews_` | Several blind reviews together. |
 | `runs_` | The figures over all the runs of a translation run. |
 | `scores_` | Scores against a reference.  The folder with the same name and `_comet` holds the files for COMET. |
@@ -585,6 +639,8 @@ the findings to review with their source and target text, the mixed entries, and
 - **A segment counts once per entry**, however often the term is in it.
 - **Not used is not an error.**  It means the term wasn't found.  A synonym, a pronoun or a rephrasing all give Not
   used.  A person decides, in the review workbook.
+- **The check can be wrong.**  It compares words and doesn't understand them.  Section 5 shows how to measure how often
+  it is wrong for a translation.
 - **Inflected** is counted apart from Used, as it may or may not be acceptable in your style guide.
 - **Statuses come from the termbase.**  The Lab reads each term's status field as vocabula's translation check does.
   Without a status field, the first target term is preferred and the others admitted.
@@ -654,6 +710,9 @@ The Lab stops with a message that explains what to do.  The Assistant passes it 
 | … have different severity weights | The weights on the Settings sheets differ.  Set the same ones in every workbook, then combine again. |
 | … compare the same two translations the other way round | One comparison had the translations in the other order.  Compare them again with the same one first. |
 | The … sheet has lost its list, or has no … column | The review workbook's layout was changed.  Copy the reviewer's choices into the workbook as the Lab wrote it. |
+| There is nothing to sample | No translated segment has a source term whose entry can be checked.  Check that the termbase and the languages are the right ones. |
+| Row … has the answer '…', which isn't in the Settings sheet's list | An answer was typed in.  Pick one from the list in that row. |
+| … use the workbook as sample_term_check wrote it | The sample's layout, numbers or hidden sheet were changed.  Copy the answers into the workbook as the Lab wrote it, or ask for the sample again with the same seed. |
 | The Assistant gives up waiting | A large document can take longer than the Assistant waits.  Raise "Wait for answers" in the server's settings in vocabula. |
 | The server doesn't start, or shows no tools | See the install guide, `Installing vocabulaLab.pdf`: the .NET 10 runtime, the exe's path, and Unblock. |
 
