@@ -15,7 +15,7 @@ public sealed class AfterCheckTests : IDisposable
 {
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "VocabulaLabTests", Guid.NewGuid().ToString("N"));
     private readonly string _termbase;
-    private readonly int _printer, _cable, _led, _paper, _toner;
+    private readonly int _printer, _cable, _led, _paper, _toner, _whitepaper;
 
     public AfterCheckTests()
     {
@@ -33,6 +33,7 @@ public sealed class AfterCheckTests : IDisposable
         _led = Add(tb, ["LED"], ("LED", "preferred"), ("Leuchtdiode", "preferred"));
         _paper = Add(tb, ["paper tray"], ("Papierfach", "preferred"));
         _toner = Add(tb, ["toner"], ("Toner", "admitted"), ("Tonerpulver", "admitted"));
+        _whitepaper = Add(tb, ["crypto-asset white paper"], ("Kryptowerte-Whitepaper", "preferred"), ("Kryptowert-Whitepaper", "deprecated"));
     }
 
     private static int Add(TtbTermbase tb, string[] en, params (string Term, string Status)[] de)
@@ -97,6 +98,22 @@ public sealed class AfterCheckTests : IDisposable
         Assert.Equal(TermOutcome.NotUsed, Finding(r, "11", _cable).Outcome);
         // The source term inflected ("printers") is still found.
         Assert.Equal(TermOutcome.Used, Finding(r, "2", _printer).Outcome);
+    }
+
+    [Fact]
+    public void Only_the_last_part_of_a_hyphenated_german_compound_inflects()
+    {
+        var r = Run(Sdlxliff("offer.sdlxliff", "en-GB", "de-DE",
+            ("The crypto-asset white paper is ready.", "Das Kryptowerte-Whitepaper ist fertig."),
+            ("The content of the crypto-asset white paper is clear.", "Der Inhalt des Kryptowerte-Whitepapers ist klar."),
+            ("Read the crypto-asset white paper.", "Lesen Sie das Kryptowert-Whitepaper.")));
+
+        var (used, inflected, other) = (Finding(r, "1", _whitepaper), Finding(r, "2", _whitepaper), Finding(r, "3", _whitepaper));
+        Assert.Equal((TermOutcome.Used, TermOutcome.Inflected, TermOutcome.NotUsed), (used.Outcome, inflected.Outcome, other.Outcome));
+        // The first part's ending makes the forbidden term a different one: only the third segment has it.
+        Assert.Empty(used.Forbidden);
+        Assert.Empty(inflected.Forbidden);
+        Assert.Equal(["Kryptowert-Whitepaper"], other.Forbidden);
     }
 
     [Fact]

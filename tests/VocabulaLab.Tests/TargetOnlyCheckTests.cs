@@ -15,7 +15,7 @@ public sealed class TargetOnlyCheckTests : IDisposable
 {
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "VocabulaLabTests", Guid.NewGuid().ToString("N"));
     private readonly string _termbase;
-    private readonly int _printer, _cable, _tray, _toner;
+    private readonly int _printer, _cable, _tray, _toner, _whitepaper;
 
     public TargetOnlyCheckTests()
     {
@@ -32,6 +32,7 @@ public sealed class TargetOnlyCheckTests : IDisposable
         _cable = Add(tb, ["power cable"], ("Netzkabel", "preferred"), ("Stromkabel", "admitted"));
         _tray = Add(tb, [], ("Papierfach", "preferred"));
         _toner = Add(tb, ["toner"], ("Toner", null), ("Tonerpulver", "preferred"));
+        _whitepaper = Add(tb, ["crypto-asset white paper"], ("Kryptowerte-Whitepaper", "preferred"), ("Kryptowert-Whitepaper", "deprecated"));
     }
 
     private static int Add(TtbTermbase tb, string[] en, params (string Term, string? Status)[] de)
@@ -132,6 +133,21 @@ public sealed class TargetOnlyCheckTests : IDisposable
         Assert.Equal(1, printer.ForbiddenSegments);
         Assert.True(r.Entries.Single(e => e.Entry == _cable).Inconsistent);
         Assert.False(r.Entries.Single(e => e.Entry == _tray).Inconsistent);
+    }
+
+    [Fact]
+    public void A_forbidden_compound_isnt_found_in_one_whose_first_part_differs()
+    {
+        var r = Run(Document("offer.txt",
+            "Das Kryptowerte-Whitepaper ist fertig.",
+            "Der Inhalt des Kryptowerte-Whitepapers ist klar."));
+
+        Assert.Empty(r.Forbidden);
+        var term = Assert.Single(Assert.Single(r.Entries).Terms);
+        Assert.Equal(("Kryptowerte-Whitepaper", TermStatus.Preferred, 1, 1), (term.Term, term.Status, term.Exact, term.Inflected));
+
+        var other = Assert.Single(Run(Document("other.txt", "Lesen Sie das Kryptowert-Whitepaper.")).Forbidden);
+        Assert.Equal((_whitepaper, "Kryptowert-Whitepaper"), (other.Entry, other.Term));
     }
 
     [Fact]
