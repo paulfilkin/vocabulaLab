@@ -121,14 +121,32 @@ public static partial class Report
     /// <inheritdoc cref="Write(DocumentCheckResult, string?, DateTime?)"/>
     public static string Write(AfterCheckResult r, string? folder = null, DateTime? now = null) => Save(r.Document, Markdown(r), folder, now);
 
+    /// <summary>Never replaces a report: when the name is taken, -2, -3 and so on follow the time.</summary>
     private static string Save(string document, string markdown, string? folder, DateTime? now)
     {
         folder ??= DefaultFolder;
         Directory.CreateDirectory(folder);
         var stamp = (now ?? DateTime.Now).ToString("yyyyMMdd-HHmmss", Invariant);
-        var path = Path.Combine(folder, $"{Path.GetFileNameWithoutExtension(document)}_{stamp}.md");
-        File.WriteAllText(path, markdown, new UTF8Encoding(false));
-        return path;
+        var name = $"{Path.GetFileNameWithoutExtension(document)}_{stamp}";
+        var path = Path.Combine(folder, name + ".md");
+        for (var n = 2; ; n++)
+        {
+            if (Create(path) is { } file)
+            {
+                using var writer = new StreamWriter(file, new UTF8Encoding(false));
+                writer.Write(markdown);
+                return path;
+            }
+            path = Path.Combine(folder, string.Create(Invariant, $"{name}-{n}.md"));
+        }
+
+        // Creating the file is what takes the name: a client can call tools at the same moment, and two calls that
+        // only looked for a free name could both find the same one.
+        static FileStream? Create(string path)
+        {
+            try { return new FileStream(path, FileMode.CreateNew, FileAccess.Write); }
+            catch (IOException) when (File.Exists(path)) { return null; }
+        }
     }
 
     /// <summary>The after check's headline figures, and the entries with the most findings to review.</summary>

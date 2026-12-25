@@ -130,6 +130,12 @@ Admitted, or a forbidden term; Used and Inflected are counted only), the inconsi
 only, the summary gives the counts by status and the entries with a forbidden term or more than one term; the Markdown
 has every entry's terms by status, the forbidden terms with their segments, the inconsistent entries and readiness.
 
+**Report names** (`Report.Save`, for every tool's report): a report never replaces another.  When the name is taken,
+`-2`, `-3` and so on follow the time: `<document>_<yyyyMMdd-HHmmss>-2.md`.  The file is created with
+`FileMode.CreateNew`, and the next number is tried when it exists, so calls made at the same moment get a file each
+(#74).  The review workbooks (section 5) and the COMET folder (section 8) are named after the report's path, number
+included.
+
 **Errors**: `CheckException` (no file, not a `.ttb`, unknown language, a file kind not read, a mode not built, a
 language left out that the input doesn't give, more than one target language in the input, no text after translation, a file
 in other languages) and
@@ -139,10 +145,11 @@ as the tool's error.
 **Tests** (`DocumentCheckTests`): entries found as they are and inflected, synonyms in one entry, segment and entry
 counts and order; spellings that differ in case or separator as one term; the region finding with the language's own
 code; preferred targets and the no-target note; readiness on the entries used only, and none without
-them; languages by name, locale and code, and an unknown one; refusals; TMX; the report file; the tool's summary and
-its errors; missing terms (covered as they are and inflected, the ranking, the first segment, the cap and 0, the
-report).  (`AfterCheckTests`, on a termbase with a status field and SDLXLIFF and TMX files made there): each
-outcome, inflected forms and a compound split in two words, a hyphenated compound whose first part differs, a forbidden
+them; languages by name, locale and code, and an unknown one; refusals; TMX; the report file; reports with the same name
+and time, one after the other and at the same moment; the tool's summary and its errors; missing terms (covered as
+they are and inflected, the ranking, the first segment, the cap and 0, the report).
+(`AfterCheckTests`, on a termbase with a status field and SDLXLIFF and TMX files made there): each outcome,
+inflected forms and a compound split in two words, a hyphenated compound whose first part differs, a forbidden
 term beside the outcome, an inconsistent entry, an entry that can't be checked, untranslated segments, TMX, the
 refusals, the report and the tool's summary.
 (`TargetOnlyCheckTests`): each status and inflected forms, a term without a status, an entry without a source term, a

@@ -177,6 +177,43 @@ public sealed class DocumentCheckTests : IDisposable
     }
 
     [Fact]
+    public void Reports_with_the_same_name_and_time_have_their_own_files()
+    {
+        var folder = Path.Combine(_folder, "reports");
+        var now = new DateTime(2026, 12, 25, 9, 15, 0);
+        var first = Report.Write(Run(Document("guide.txt", "Switch the printer off."), _termbase, "en", "de"), folder, now);
+        var second = Report.Write(Run(Document("guide.html", "<p>Refill the ink.</p>"), _termbase, "en", "de"), folder, now);
+
+        Assert.Equal("guide_20261225-091500.md", Path.GetFileName(first));
+        Assert.Equal("guide_20261225-091500-2.md", Path.GetFileName(second));
+        Assert.Equal(2, Directory.GetFiles(folder).Length);
+        Assert.Contains("# Document check: guide.txt", File.ReadAllText(first));
+        Assert.Contains("# Document check: guide.html", File.ReadAllText(second));
+    }
+
+    [Fact]
+    public async Task Reports_written_at_the_same_moment_have_their_own_files()
+    {
+        const int count = 32;
+        var folder = Path.Combine(_folder, "reports");
+        var now = new DateTime(2026, 12, 25, 9, 15, 0);
+        var r = Run(Office(), _termbase, "en", "de");
+        using var start = new Barrier(count);
+        var cancel = TestContext.Current.CancellationToken;
+        // A thread for each, let go together, so that they ask for the same name at once.
+        var paths = await Task.WhenAll(Enumerable.Range(1, count).Select(n => Task.Factory.StartNew(() =>
+        {
+            start.SignalAndWait(cancel);
+            return Report.Write(r with { Document = Path.Combine($"copy {n}", "office.txt") }, folder, now);
+        }, cancel, TaskCreationOptions.LongRunning, TaskScheduler.Default)));
+
+        Assert.Equal(count, paths.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.Equal(count, Directory.GetFiles(folder).Length);
+        for (var n = 1; n <= count; n++)
+            Assert.Contains($"Document: {Path.Combine($"copy {n}", "office.txt")}  \n", File.ReadAllText(paths[n - 1]));
+    }
+
+    [Fact]
     public void The_tool_returns_the_summary_and_the_reports_path()
     {
         DocumentTools.ReportFolder = Path.Combine(_folder, "tool");
