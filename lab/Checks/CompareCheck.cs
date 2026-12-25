@@ -2,8 +2,11 @@ using Vocabula.Terminology.Storage;
 
 namespace VocabulaLab.Checks;
 
-/// <summary>One side of a paired segment and entry: the outcome (null when the segment is untranslated), the term found and the forbidden terms.</summary>
-public sealed record CompareSide(TermOutcome? Outcome, string? Found, IReadOnlyList<string> Forbidden, string? Target)
+/// <summary>
+/// One side of a paired segment and entry: the outcome (null when the segment is untranslated), the term found, the
+/// forbidden terms, the target and what the entry was rendered by (null when untranslated).
+/// </summary>
+public sealed record CompareSide(TermOutcome? Outcome, string? Found, IReadOnlyList<string> Forbidden, string? Target, SegmentRendering? Rendering)
 {
     /// <summary>Preferred (as it is or inflected) 3, admitted 2, not used 1, untranslated 0.</summary>
     public int Rank => Outcome switch
@@ -43,31 +46,36 @@ public sealed record SideCounts(int Used, int Inflected, int Admitted, int NotUs
 
 /// <summary>
 /// One side's rates over the pairs translated on both sides, 0 to 1: the preferred term (as it is or inflected),
-/// accepted (preferred or admitted), a forbidden term, and the entries found with only one target term among the
-/// entries found.  Null when there is nothing to divide by.
+/// accepted (preferred or admitted), a forbidden term, and of the entries in two or more of those segments, the
+/// consistent and the mixed ones (<see cref="EntryConsistency"/>); the rest have no approved term in any segment.  Null
+/// when there is nothing to divide by.
 /// </summary>
-public sealed record SideRates(double? Preferred, double? Accepted, double? Forbidden, double? Consistent)
+public sealed record SideRates(double? Preferred, double? Accepted, double? Forbidden, double? Consistent, double? Mixed)
 {
-    internal static SideRates Of(IReadOnlyList<CompareFinding> pairs, Func<CompareFinding, CompareSide> side)
+    internal static SideRates Of(IReadOnlyList<CompareFinding> pairs, Func<CompareFinding, CompareSide> side, IReadOnlyList<EntryConsistency> entries)
     {
         double? Share(Func<CompareSide, bool> test) => pairs.Count == 0 ? null : (double)pairs.Count(p => test(side(p))) / pairs.Count;
-        var found = pairs.Where(p => side(p).Found is not null).GroupBy(p => p.Entry)
-            .Select(g => g.Select(p => side(p).Found!).Distinct(StringComparer.OrdinalIgnoreCase).Count()).ToList();
+        // Every repeated entry counts, found or not: both sides then have the same entries, and one that the second
+        // side starts to use can't lower its share.
+        var repeated = entries.Where(e => e.Repeated).ToList();
+        double? OfEntries(Func<EntryConsistency, bool> test) => repeated.Count == 0 ? null : (double)repeated.Count(test) / repeated.Count;
         return new SideRates(
             Share(s => s.Rank == 3),
             Share(s => s.Rank >= 2),
             Share(s => s.Forbidden.Count > 0),
-            found.Count == 0 ? null : (double)found.Count(n => n == 1) / found.Count);
+            OfEntries(e => e.Consistent),
+            OfEntries(e => e.Mixed));
     }
 }
 
 /// <summary>
 /// The termbase's effect, the first translation being the baseline: both sides' rates over the pairs translated on
-/// both sides, and how many of those pairs the second improved, made worse or left the same.  Pairs untranslated on
-/// either side are left out and counted.
+/// both sides, how many of those pairs the second improved, made worse or left the same, and how many entries are in two
+/// or more of those segments (<see cref="Repeated"/>), which the consistent and mixed rates are of.  Pairs untranslated
+/// on either side are left out and counted.
 /// </summary>
 public sealed record TermEffect(int Compared, int UntranslatedFirst, int UntranslatedSecond, SideRates First, SideRates Second,
-    int Improved, int Worse, int Same)
+    int Improved, int Worse, int Same, int Repeated)
 {
     public int Net => Improved - Worse;
 
@@ -111,16 +119,27 @@ public sealed record CompareResult(
     {
         get
         {
-            var both = Findings.Where(f => f.First.Outcome is not null && f.Second.Outcome is not null).ToList();
+            var both = TranslatedOnBoth();
+            var (first, second) = (Consistency(both, f => f.First), Consistency(both, f => f.Second));
             return new TermEffect(both.Count, Findings.Count(f => f.First.Outcome is null), Findings.Count(f => f.Second.Outcome is null),
-                SideRates.Of(both, f => f.First), SideRates.Of(both, f => f.Second),
-                both.Count(f => f.Closer == 2), both.Count(f => f.Closer == 1), both.Count(f => !f.Differs));
+                SideRates.Of(both, f => f.First, first), SideRates.Of(both, f => f.Second, second),
+                both.Count(f => f.Closer == 2), both.Count(f => f.Closer == 1), both.Count(f => !f.Differs), first.Count(e => e.Repeated));
         }
     }
 
-    /// <summary>Entries found with more than one target term on a side.</summary>
-    public int Inconsistent(bool first) => Findings.GroupBy(f => f.Entry)
-        .Count(g => g.Select(f => (first ? f.First : f.Second).Found).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1);
+    /// <summary>The entries mixed on either side over the pairs translated on both, with how each side rendered them; the most segments first.</summary>
+    public IReadOnlyList<(EntryConsistency First, EntryConsistency Second)> Mixed()
+    {
+        // The same pairs on both sides, so the same entries in the same order.
+        var both = TranslatedOnBoth();
+        return Consistency(both, f => f.First).Zip(Consistency(both, f => f.Second)).Where(e => e.First.Mixed || e.Second.Mixed)
+            .OrderByDescending(e => e.First.Segments).ThenBy(e => e.First.Entry).ToList();
+    }
+
+    private List<CompareFinding> TranslatedOnBoth() => Findings.Where(f => f.First.Outcome is not null && f.Second.Outcome is not null).ToList();
+
+    private static IReadOnlyList<EntryConsistency> Consistency(List<CompareFinding> pairs, Func<CompareFinding, CompareSide> side) =>
+        EntryConsistency.OfEach(pairs.Select(p => (p.Entry, side(p).Rendering!)));
 }
 
 /// <summary>
@@ -193,7 +212,7 @@ public static class CompareCheck
 
     /// <summary>A side from its after-check finding; none means the segment is untranslated there.</summary>
     private static CompareSide Side(AfterFinding? f) =>
-        f is null ? new CompareSide(null, null, [], null) : new CompareSide(f.Outcome, f.Found, f.Forbidden, f.Target);
+        f is null ? new CompareSide(null, null, [], null, null) : new CompareSide(f.Outcome, f.Found, f.Forbidden, f.Target, f.Rendering);
 
     /// <summary>The labels given, or the file names (with "first" and "second" when the names are the same).</summary>
     internal static (string, string) Labels(string first, string second, string? firstLabel, string? secondLabel)

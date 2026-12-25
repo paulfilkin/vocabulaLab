@@ -129,14 +129,34 @@ public sealed class AfterCheckTests : IDisposable
     }
 
     [Fact]
-    public void An_entry_rendered_by_two_target_terms_is_inconsistent()
+    public void An_entry_with_two_approved_terms_or_with_none_in_some_segments_is_mixed()
     {
         var r = Run(Manual());
 
         var led = r.Entries.Single(e => e.Entry == _led);
-        Assert.True(led.Inconsistent);
+        Assert.True(led.Mixed);
         Assert.Equal(["LED", "Leuchtdiode"], led.Renderings.Select(x => x.Term).Order());
-        Assert.False(r.Entries.Single(e => e.Entry == _printer).Inconsistent);
+        // Drucker in two segments and only the forbidden Printer in the third; the approved term is its one rendering.
+        var printer = r.Entries.Single(e => e.Entry == _printer);
+        Assert.True(printer.Mixed);
+        Assert.Equal(["Drucker"], printer.Renderings.Select(x => x.Term));
+        // One translated segment, so nothing to be consistent with; and an entry that can't be checked.
+        Assert.False(r.Entries.Single(e => e.Entry == _paper).Mixed);
+        Assert.Null(r.Entries.Single(e => e.Entry == _toner).Consistency);
+    }
+
+    [Fact]
+    public void The_summary_counts_the_entries_in_two_segments_or_more()
+    {
+        var r = Run(Sdlxliff("short.sdlxliff", "en-GB", "de-DE",
+            ("Open the paper tray.", "Öffnen Sie das Papierfach."),
+            ("The paper tray is empty.", "Das Papierfach ist leer."),
+            ("Connect the power cable.", "Schließen Sie die Leitung an."),
+            ("The power cable is long.", "Die Leitung ist lang."),
+            ("The printer is ready.", "Der Drucker ist bereit.")));
+
+        Assert.Contains("Entries in two or more translated segments: 2; consistent (one preferred or admitted term throughout) 1, mixed (two or more, or one in some segments and none in others) 0, none in any segment 1.", Report.Summary(r, null));
+        Assert.DoesNotContain("## Mixed entries", Report.Markdown(r));
     }
 
     [Fact]
@@ -196,7 +216,10 @@ public sealed class AfterCheckTests : IDisposable
         Assert.Contains("| 8 | " + _paper + " | not used | Papierfach |", text);
         Assert.Contains("| 3 | " + _cable + " | admitted | Netzkabel | Stromkabel |", text);
         Assert.DoesNotContain("| 1 | " + _printer + " | used", text);
-        Assert.Contains("## Inconsistent entries", text);
+        Assert.Contains("## Mixed entries", text);
+        Assert.Contains("something to look at, not an error", text);
+        Assert.Contains("| " + _led + " | LED | 2 | LED (1), Leuchtdiode (1) | 0.50 |", text);
+        Assert.Contains("| " + _printer + " | printer | 3 | Drucker (2), forbidden: Printer (1) | 0.56 |", text);
         Assert.Contains("no target term marked preferred", text);
     }
 

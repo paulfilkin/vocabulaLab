@@ -15,7 +15,7 @@ itself and deterministically; the AI model only calls it and talks about the res
 - Logging only to standard error: standard output carries MCP.
 - `Vocabula.Terminology` by project reference to the vocabula checkout beside this one.
 
-## 3. Document check (`lab/Checks/DocumentCheck.cs`, `AfterCheck.cs`, `TargetOnlyCheck.cs`, `Report.cs`; tool `check_document`)
+## 3. Document check (`lab/Checks/DocumentCheck.cs`, `AfterCheck.cs`, `Consistency.cs`, `TargetOnlyCheck.cs`, `Report.cs`; tool `check_document`)
 
 Modes: `before` (a document prepared for translation), `after` (a translated document, its segment pairs) and
 `target_only` (the translation alone).  The tool's `sourceLanguage` is required for `before` and `after` and not used
@@ -99,8 +99,17 @@ input in another script is left out, as one the termbase lacks is.
   says the term wasn't found, not that the translation is wrong.
 - **Can't be checked**: an entry without a preferred target term (`Item` null: no target term, or none marked
   preferred) is listed with the reason and left out of the outcomes.
-- **Consistency**: the target terms each entry was rendered by (grouped by their words after folding), with segment
-  counts; more than one is inconsistent, preferred synonyms included.
+- **Consistency** (`EntryConsistency`, #76): what each segment has for an entry (`SegmentRendering`): the approved
+  (preferred or admitted) term found, otherwise the first forbidden term found, otherwise none.  Terms are grouped by
+  their words after folding, with segment counts.  An entry in two or more translated segments is **consistent** (the
+  same one approved term in every segment), **mixed** (two approved terms or more, preferred synonyms included, or one
+  in some segments and none in others) or **never** rendered by an approved term.  An entry in one segment isn't
+  counted.  None can be a pronoun or a term left out on purpose, so a mixed entry is something to look at, not an
+  error; the report explains that.
+- **Consistency index**, beside each mixed entry in the report only: the sum of the renderings' squared shares (Itagaki
+  et al. 2007), 1 when every segment has the same one.  None is one rendering, as the wording there isn't known, so the
+  index can be too high.  It isn't averaged over a text or over runs: an entry with none in 33 of 34 segments has 0.94,
+  the same as one with the approved term in 30 of 31.
 - **Result**: segments read and untranslated, translated segments with a term (coverage), entries used (most segments
   first) with their outcome counts, forbidden segments and renderings, every segment-entry finding (location, source,
   target, entry, source term, expected, outcome, found, forbidden, the pair's place) for the review workbook (section 5),
@@ -119,14 +128,16 @@ input in another script is left out, as one the termbase lacks is.
 - **Result**: segments read (and left out), segments with a term, entries used with each term found (status, segments
   as it is and inflected), the forbidden findings (location, text, entry, term), entries found with more than one of
   their terms (inconsistent), and readiness on the entries used.  Without the source, a term the translation should
-  have used and didn't can't be counted; the summary and report say so.
+  have used and didn't can't be counted; the summary and report say so.  For the same reason there are no mixed entries
+  here.
 
 **Report** (`Report`): `Summary` (the tool's answer: the headline figures, the 15 most used entries, the report's path),
 `Markdown` (every entry in a table, the readiness findings in sentences: `Describe`), `Write` (to
 `%LOCALAPPDATA%\vocabulaLab\reports\<document>_<yyyyMMdd-HHmmss>.md`, UTF-8 without a byte order mark).  After
-translation the summary gives the outcome counts and the 15 entries with the most to review (not used, admitted,
-forbidden, inconsistent); the Markdown has every entry's counts and renderings, the findings to review (Not used,
-Admitted, or a forbidden term; Used and Inflected are counted only), the inconsistent entries and readiness.  Target
+translation the summary gives the outcome counts, the entries in two or more segments by group, and the 15 entries with
+the most to review (not used, admitted, forbidden, mixed); the Markdown has every entry's counts and renderings, the
+findings to review (Not used, Admitted, or a forbidden term; Used and Inflected are counted only), the mixed entries
+with their renderings and index, and readiness.  Target
 only, the summary gives the counts by status and the entries with a forbidden term or more than one term; the Markdown
 has every entry's terms by status, the forbidden terms with their segments, the inconsistent entries and readiness.
 
@@ -150,8 +161,10 @@ and time, one after the other and at the same moment; the tool's summary and its
 they are and inflected, the ranking, the first segment, the cap and 0, the report).
 (`AfterCheckTests`, on a termbase with a status field and SDLXLIFF and TMX files made there): each outcome,
 inflected forms and a compound split in two words, a hyphenated compound whose first part differs, a forbidden
-term beside the outcome, an inconsistent entry, an entry that can't be checked, untranslated segments, TMX, the
-refusals, the report and the tool's summary.
+term beside the outcome, mixed entries, the counts of the entries in two or more segments, an entry that can't be
+checked, untranslated segments, TMX, the refusals, the report and the tool's summary.
+(`ConsistencyTests`, on plain values): the three groups, a forbidden term in some segments and beside an approved one,
+an entry in one segment, spellings of one term, and the index.
 (`TargetOnlyCheckTests`): each status and inflected forms, a term without a status, an entry without a source term, a
 termbase without a status field, forbidden terms and mixed terms, a forbidden compound whose first part differs,
 SDLXLIFF targets and TMX, the refusals, the report, and the tool without a source language.  The classes share one
@@ -171,8 +184,12 @@ Two translations of one source (with and without the termbase or a reference, hu
   the summary and report say so.
 - **Effect** (`CompareResult.Effect`, `TermEffect`, `SideRates`): the first translation is the baseline; the tool's
   description asks for the one without the termbase first.  Over the pairs translated on both sides, each side's
-  rates: the preferred term (rank 3), preferred or admitted (rank 2 or more), a forbidden term, and the entries found
-  with only one target term among the entries found.  Each rate is null when there is nothing to divide by.  The
+  rates: the preferred term (rank 3), preferred or admitted (rank 2 or more), a forbidden term, and the consistent and
+  the mixed entries (section 3) among all the entries in two or more of those segments (`TermEffect.Repeated`).  An
+  entry counts whether or not an approved term was found, so both sides have the same entries: counting only the
+  entries found, a side that starts to use a term in some segments would lower its own share.  Reports from v0.5.0 and
+  earlier counted the entries found with only one approved term, segments without one left out, and can't be compared
+  with later ones.  Each rate is null when there is nothing to divide by.  The
   change is the second rate minus the first in percentage points (`TermEffect.Points`).  The pairs the second
   improved (closer: second), made worse (closer: first) or left the same, and the net.  Pairs untranslated on either
   side are left out of all of it and counted for each side: an empty target isn't a terminology choice.
@@ -182,9 +199,13 @@ Two translations of one source (with and without the termbase or a reference, hu
   paired segments only.
 - **Labels**: optional names for the two translations; the file names otherwise, with "first" and "second" added when
   they are the same.
-- **Report**: `Summary` (the terminology effect, the totals side by side, the 15 entries that differ most, the
-  report's path), `Markdown` (the terminology effect table with the change in points, the totals table, every entry, the segments that differ with both targets, the unpaired segments, the entries that can't
-  be checked, readiness), written as `compare_<first file>_<yyyyMMdd-HHmmss>.md`.
+- **Mixed entries** (`CompareResult.Mixed`): the entries mixed on either side over the pairs translated on both, with
+  each side's renderings, the most segments first.
+- **Report**: `Summary` (the terminology effect, the totals side by side, the 15 entries that differ most, the first 15
+  mixed entries, the report's path), `Markdown` (the terminology effect table with the change in points, the totals
+  table, every entry, the mixed entries with the index of each mixed side, the segments that differ with both targets,
+  the unpaired segments, the entries that can't be checked, readiness), written as
+  `compare_<first file>_<yyyyMMdd-HHmmss>.md`.
 - **Tool**: `compare_translations(first, second, termbase, sourceLanguage, targetLanguage, firstLabel, secondLabel)`
   (`lab/Tools/CompareTools.cs`), writing to the same folder as `check_document` (`DocumentTools.ReportFolder`), and the
   blind review workbook beside the report (section 5).
@@ -192,8 +213,8 @@ Two translations of one source (with and without the termbase or a reference, hu
 **Tests** (`CompareCheckTests`, an SDLXLIFF that applies the termbase against a TMX that doesn't): totals and pairing,
 the ranks on each side, Used and Inflected as one rank, a repeated sentence, an untranslated segment, per-entry counts
 and an entry that can't be checked, the labels and the report, the tool and an error; the effect's rates over the
-pairs translated on both sides, the improved, worse and same pairs both ways round, no terms (no rates), and the effect
-in the report and summary.
+pairs translated on both sides, an entry only the second side uses, the improved, worse and same pairs both ways round,
+no terms (no rates), and the effect and the mixed entries in the report and summary.
 
 ## 5. Review workbook and scoring (`lab/Checks/ReviewWorkbook.cs`, `ReviewSummary.cs`, `CompareWorkbook.cs`, `CompareReview.cs`, `CombinedReview.cs`, `CombinedReviewReport.cs`, `Report.cs`; tools `summarise_review`, `combine_reviews`)
 
@@ -421,9 +442,10 @@ termbase)` takes a run's ID or folder and reads the source, termbase and languag
 - **Each run**: `CompareCheck` on its pair, the file without the termbase first: the terminology effect (section 4),
   the pairs that gained and lost the preferred term, and the exact sign test on those two counts (McNemar's test in
   its exact form).
-- **Over the runs** (`Spread`): for each share (preferred, preferred or admitted, forbidden, consistent), without, with
-  and the change: the mean, lowest, highest and the mean's 95% confidence interval by Student's t over the runs, as
-  there are too few runs to resample.  One run has no interval.  The interval covers this text and model only.
+- **Over the runs** (`Spread`): for each share (preferred, preferred or admitted, forbidden, consistent and mixed
+  entries), without, with and the change: the mean, lowest, highest and the mean's 95% confidence interval by Student's
+  t over the runs, as there are too few runs to resample.  One run has no interval.  The interval covers this text and
+  model only.
 - **Run to run** (`Variation`): for every two runs of one condition, the share of segments whose text differs and of
   segment and entry pairs whose term outcome (rank, forbidden) differs, averaged; and the same between the two
   conditions of each run.  Segments untranslated in either are left out.

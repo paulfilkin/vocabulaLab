@@ -104,6 +104,7 @@ public static class RunsCheck
         [
             Figure("Preferred term", s => s.Preferred), Figure("Preferred or admitted", s => s.Accepted),
             Figure("With a forbidden term", s => s.Forbidden), Figure("Consistent entries", s => s.Consistent),
+            Figure("Mixed entries", s => s.Mixed),
         ];
 
         var without = compared.Select(c => Version.Of(c.Result, first: true)).ToList();

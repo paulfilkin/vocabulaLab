@@ -112,9 +112,23 @@ For each segment whose source has an entry's source term, the target gets one ou
 | **Admitted** | An admitted target term is there, and no preferred one. |
 | **Not used** | None of the entry's preferred or admitted terms is there. |
 
-Alongside the outcome, the check records any **deprecated or superseded** term found in the target, and lists
-**inconsistent entries**: those translated by more than one target term across the document.  Entries with no target
-term marked preferred can't be checked, and are listed with the reason.
+Alongside the outcome, the check records any **deprecated or superseded** term found in the target.  Entries with no
+target term marked preferred can't be checked, and are listed with the reason.
+
+Each entry in two or more translated segments is also in one of three groups:
+
+| Group | Meaning |
+|---|---|
+| **Consistent** | Every segment has the same one preferred or admitted term. |
+| **Mixed** | Two or more of those terms were used, or one in some segments and none in others. |
+| **None** | No segment has a preferred or admitted term. |
+
+The report lists the mixed entries with each term's segments and a **consistency index**: 1 when every segment has the
+same term, lower the more evenly the terms are split.  "None found" counts as one term there, whatever the translation
+has in its place, so the index can be too high.
+
+**A mixed entry is something to look at, not an error.**  "None found" can be a pronoun or a term left out on purpose,
+and people's translations have mixed entries too.
 
 Segments without a translation are counted and left out.
 
@@ -201,15 +215,23 @@ The result opens with the terminology effect, over the segment and entry pairs t
 - **Preferred term**: the share with the preferred term, as it is or inflected.
 - **Preferred or admitted**: the share with an acceptable term.
 - **With a forbidden term**: the share with a deprecated or superseded term.  Here a fall is the improvement.
-- **Consistent entries**: the share of the entries found that were translated with only one of their preferred and
-  admitted terms.  Forbidden terms and other wordings aren't counted here.
+- **Consistent entries**: of the entries in two or more segments, the share with the same one preferred or admitted
+  term in every segment.
+- **Mixed entries**: of the same entries, the share with two or more of those terms, or with one in some segments and
+  none in others (section 4).  Here a fall is usually the improvement.  The rest have no preferred or admitted term in
+  any segment.
+
+Reports made with v0.5.0 or earlier counted consistent entries in another way: they left out the segments where no
+preferred or admitted term was found.  Don't compare that figure with one from a later version; make the comparison
+again.
 
 Each figure is given for both translations, with the change from the first to the second in percentage points.  Below
 them, the pairs the second translation improved, made worse or left the same, and the net.  Pairs untranslated in
 either file are left out and counted.  The figures come from the term statuses in the termbase.  They measure
 terminology only, not the quality of the translation.
 
-The report has the same figures as a table, before the totals, the entries and the segments that differ:
+The report has the same figures as a table, before the totals, the entries, the mixed entries and the segments that
+differ:
 
 ![The report's terminology effect](images/compare-report.jpg)
 
@@ -364,8 +386,8 @@ Then have the blind review workbook reviewed and summarised (section 7).
 `compare_runs` compares each run's two files and takes the runs together:
 
 - **Over the runs**: each share of section 7 (preferred term, preferred or admitted, with a forbidden term,
-  consistent entries), without and with the termbase, and the change: the mean, the lowest and highest run, and a 95%
-  confidence interval.  When the change's interval includes 0, the runs don't show an effect.
+  consistent and mixed entries), without and with the termbase, and the change: the mean, the lowest and highest run,
+  and a 95% confidence interval.  When the change's interval includes 0, the runs don't show an effect.
 - **Each run**: its own figures, the pairs that gained and lost the preferred term with the termbase, and a sign test
   on them (McNemar's test).  A small p means the split is unlikely to be chance.
 - **Run to run**: how many segments two runs of the same condition translate differently, and how many term outcomes
@@ -467,7 +489,7 @@ Entries in segments: used 4, inflected 1, admitted 0, not used 2.
 ```
 
 It goes on with a table per file, every entry used with its outcome counts and the target terms it was rendered by,
-the findings to review with their source and target text, the inconsistent entries, and the readiness findings.
+the findings to review with their source and target text, the mixed entries, and the readiness findings.
 
 ## 11. Reading the results
 

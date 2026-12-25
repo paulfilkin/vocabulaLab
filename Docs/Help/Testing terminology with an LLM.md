@@ -38,7 +38,7 @@ around those terms rose from 22 to 34, mostly grammar and spelling, while style 
 | Terminology | A glossary pasted into the prompt | Each segment's terms, from the termbase |
 | Terms checked | The first three occurrences of ten or so terms in each text | Every term of the termbase, in every segment |
 | Review | The phrase with the term, one error at most; the reviewer knew which translation was which | The whole segment, up to three errors; blind |
-| Consistency through the text | Not measured | Measured between a termbase entry's preferred and admitted terms only |
+| Consistency through the text | Not measured | Measured for each termbase entry in two or more segments: the same approved term throughout, or mixed |
 | Significance | McNemar's test on term use | The same test in its exact form for each run, and intervals and a sign test on the review and the scores |
 
 ## 2. What you need
@@ -134,6 +134,7 @@ Lab warns you of it.
 
 This checks the person's translation.  Even a good one doesn't use every preferred term: a pronoun or a rephrasing
 counts as not used.  Its share is the most you can expect from the model.  In the example it is 270 of 274, 98.5%.
+Note its mixed entries too, to compare with the model's in step 4: 3 of the 25 entries in two or more segments.
 
 A term with a low share here is a fault in the termbase, not in the translation.  Correct the entry or take it out.
 This step found such a fault in the example: "Nutzer", listed as a deprecated term for user, was also found in
@@ -171,9 +172,10 @@ Read, in this order:
 3. **Run to run.**  Two runs of the same condition differ too.  The share of term outcomes that differ between the
    conditions should be well above the share that differs between two runs of the same condition.
 4. **With a forbidden term.**  This should fall.
-5. **Consistent entries.**  The share of entries translated with only one of their preferred and admitted terms.  It
-   tells you something only when entries have more than one such term.  It doesn't count other wordings: a text that
-   changes between "Produkt" and the deprecated "Gerät" still counts as consistent.  The forbidden share shows those.
+5. **Consistent and mixed entries.**  Of the entries in two or more segments, the share with the same preferred or
+   admitted term throughout, and the share that changes: a text that uses "Produkt" in some segments and the deprecated
+   "Gerät" or another wording in others is mixed.  A mixed entry isn't always an error, as the wording can be a pronoun.
+   Set the share beside the person's translation in step 2.
 6. **Each run's sign test.**  This is the thesis's McNemar test.  A p below 0.05 means that the pairs gained and lost
    in that run are unlikely to be chance.
 

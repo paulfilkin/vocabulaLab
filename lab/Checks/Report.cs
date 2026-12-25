@@ -173,7 +173,7 @@ public static partial class Report
         return sb.ToString();
     }
 
-    /// <summary>The whole after check as Markdown: every entry, the findings to review, the inconsistent entries, readiness.</summary>
+    /// <summary>The whole after check as Markdown: every entry, the findings to review, the mixed entries, readiness.</summary>
     public static string Markdown(AfterCheckResult r)
     {
         var sb = new StringBuilder();
@@ -220,11 +220,13 @@ public static partial class Report
             sb.Append('\n');
         }
 
-        var inconsistent = r.Entries.Where(e => e.Inconsistent).ToList();
-        if (inconsistent.Count > 0)
+        var mixed = r.Entries.Where(e => e.Mixed).ToList();
+        if (mixed.Count > 0)
         {
-            sb.Append("## Inconsistent entries\n\n");
-            foreach (var e in inconsistent) sb.Append(Invariant, $"- Entry {e.Entry} ({Cell(string.Join("; ", e.SourceTerms))}): {Cell(Renderings(e))}.\n");
+            sb.Append("## Mixed entries\n\n").Append(MixedNote).Append("  ").Append(IndexNote).Append("\n\n");
+            sb.Append("| Entry | Source terms | Segments | Rendered by | Index |\n|---|---|---|---|---|\n");
+            foreach (var e in mixed)
+                sb.Append(Invariant, $"| {e.Entry} | {Cell(string.Join("; ", e.SourceTerms))} | {e.Segments} | {Cell(Renderings(e.Consistency!))} | {e.Consistency!.Index:0.00} |\n");
             sb.Append('\n');
         }
 
@@ -237,6 +239,10 @@ public static partial class Report
         }
         return sb.ToString();
     }
+
+    private const string MixedNote = "None found can be a pronoun or a term left out on purpose, so a mixed entry is something to look at, not an error.";
+
+    private const string IndexNote = "The index is the sum of the renderings' squared shares: 1 when every segment has the same rendering, lower the more evenly they are split.  None found counts as one rendering, whatever the wording, so the index can be too high.";
 
     private static void AfterHeading(StringBuilder sb, AfterCheckResult r, bool markdown = false)
     {
@@ -258,13 +264,14 @@ public static partial class Report
         sb.Append(Invariant, $"Entries used: {r.Entries.Count} of {r.EntriesInTermbase}; can't be checked (no preferred {r.TargetLanguage} term): {cannotCheck}.{end}");
         sb.Append(Invariant, $"Entries in segments: used {r.Count(TermOutcome.Used)}, inflected {r.Count(TermOutcome.Inflected)}, admitted {r.Count(TermOutcome.Admitted)}, not used {r.Count(TermOutcome.NotUsed)}.{end}");
         sb.Append(Invariant, $"Segments with a forbidden term: {r.Findings.Where(f => f.Forbidden.Count > 0).Select(f => f.Location).Distinct().Count()}.{end}");
-        sb.Append(Invariant, $"Inconsistent entries (more than one target term): {r.Entries.Count(e => e.Inconsistent)}.{end}");
+        var repeated = r.Entries.Select(e => e.Consistency).OfType<EntryConsistency>().Where(c => c.Repeated).ToList();
+        sb.Append(Invariant, $"Entries in two or more translated segments: {repeated.Count}; consistent (one preferred or admitted term throughout) {repeated.Count(c => c.Consistent)}, mixed (two or more, or one in some segments and none in others) {repeated.Count(c => c.Mixed)}, none in any segment {repeated.Count(c => c.Never)}.{end}");
         if (r.Readiness is { } ready) sb.Append(Invariant, $"Readiness findings for the entries used: {ready.Findings.Count}.{end}");
     }
 
-    /// <summary>Entries with something to review, the most first: not used, admitted, forbidden, inconsistent.</summary>
+    /// <summary>Entries with something to review, the most first: not used, admitted, forbidden, mixed.</summary>
     private static IEnumerable<AfterEntry> ToReview(AfterCheckResult r) => r.Entries
-        .Where(e => e.Unchecked is null && (e.NotUsed + e.Admitted + e.ForbiddenSegments > 0 || e.Inconsistent))
+        .Where(e => e.Unchecked is null && (e.NotUsed + e.Admitted + e.ForbiddenSegments > 0 || e.Mixed))
         .OrderByDescending(e => e.NotUsed + e.Admitted + e.ForbiddenSegments).ThenByDescending(e => e.Segments).ThenBy(e => e.Entry);
 
     private static string AfterEntryLine(AfterEntry e)
@@ -273,11 +280,15 @@ public static partial class Report
         if (e.NotUsed > 0) parts.Add($"not used {e.NotUsed}");
         if (e.Admitted > 0) parts.Add($"admitted {e.Admitted}");
         if (e.ForbiddenSegments > 0) parts.Add($"forbidden in {e.ForbiddenSegments}");
-        if (e.Inconsistent) parts.Add($"rendered by {Renderings(e)}");
+        if (e.Mixed) parts.Add($"mixed: {Renderings(e.Consistency!)}");
         return $"entry {e.Entry}, {e.Segments} segment{(e.Segments == 1 ? "" : "s")}: {string.Join("; ", e.SourceTerms)} → {string.Join("; ", e.Preferred)}: {string.Join(", ", parts)}";
     }
 
     private static string Renderings(AfterEntry e) => string.Join(", ", e.Renderings.Select(x => $"{x.Term} ({x.Segments})"));
+
+    /// <summary>Every rendering with its segments, the forbidden ones marked, and the segments where no term was found.</summary>
+    private static string Renderings(EntryConsistency c) => string.Join(", ", c.Renderings.Select(x =>
+        $"{(x.Term is null ? "none found" : x.Approved ? x.Term : $"forbidden: {x.Term}")} ({x.Segments})"));
 
     private static string OutcomeText(TermOutcome o) => o switch
     {
@@ -401,7 +412,7 @@ public static partial class Report
     public static string Write(CompareResult r, string? folder = null, DateTime? now = null) =>
         Save("compare_" + Path.GetFileName(r.First), Markdown(r), folder, now);
 
-    /// <summary>The comparison's totals side by side, and the entries that differ most.</summary>
+    /// <summary>The comparison's effect and totals side by side, the entries that differ most and the mixed entries.</summary>
     public static string Summary(CompareResult r, string? reportPath, int top = 15, string? workbookPath = null)
     {
         var sb = new StringBuilder();
@@ -410,15 +421,24 @@ public static partial class Report
         sb.Append(Invariant, $"\n{EffectHeading(r, effect)}:\n");
         foreach (var (name, x, y) in EffectRows(effect)) sb.Append(Invariant, $"- {name}: {Rate(x)} / {Rate(y)} ({Change(x, y)})\n");
         sb.Append(Invariant, $"- {EffectPairs(effect)}\n");
-        var (a, b) = (r.FirstTotals, r.SecondTotals);
+        sb.Append(Invariant, $"- {EffectEntries(effect)}\n");
+        var (a, b, mixed) = (r.FirstTotals, r.SecondTotals, r.Mixed());
         sb.Append(Invariant, $"\nTotals over the paired segments ({r.FirstLabel} / {r.SecondLabel}):\n");
-        foreach (var (name, x, y) in TotalRows(r, a, b)) sb.Append(Invariant, $"- {name}: {x} / {y}\n");
+        foreach (var (name, x, y) in TotalRows(a, b, mixed)) sb.Append(Invariant, $"- {name}: {x} / {y}\n");
         var differing = r.Entries.Where(e => e.Differing > 0).ToList();
         if (differing.Count > 0)
         {
             sb.Append(Invariant, $"\nEntries that differ (of {differing.Count}):\n");
             foreach (var e in differing.Take(top))
                 sb.Append(Invariant, $"- entry {e.Entry}: {string.Join("; ", e.SourceTerms)} → {string.Join("; ", e.Preferred)}: {e.Differing} of {e.Segments} segment{(e.Segments == 1 ? "" : "s")} differ; closer: {r.FirstLabel} {e.FirstCloser}, {r.SecondLabel} {e.SecondCloser}\n");
+        }
+        if (mixed.Count > 0)
+        {
+            var terms = r.Entries.ToDictionary(e => e.Entry, e => e.SourceTerms);
+            sb.Append(Invariant, $"\nMixed entries (of {mixed.Count}):\n");
+            foreach (var (x, y) in mixed.Take(top))
+                sb.Append(Invariant, $"- entry {x.Entry}, {x.Segments} segments: {string.Join("; ", terms[x.Entry])}: {r.FirstLabel} {Renderings(x)}; {r.SecondLabel} {Renderings(y)}\n");
+            sb.Append(MixedNote).Append('\n');
         }
         sb.Append('\n').Append(CloserNote).Append('\n');
         if (workbookPath is not null)
@@ -430,7 +450,7 @@ public static partial class Report
         return sb.ToString();
     }
 
-    /// <summary>The whole comparison as Markdown: totals, every entry, the differing segments, the unpaired segments, readiness.</summary>
+    /// <summary>The whole comparison as Markdown: totals, every entry, the mixed entries, the differing segments, the unpaired segments, readiness.</summary>
     public static string Markdown(CompareResult r)
     {
         var sb = new StringBuilder();
@@ -442,12 +462,12 @@ public static partial class Report
         sb.Append("## Terminology effect\n\n").Append(EffectHeading(r, effect)).Append(".\n\n");
         sb.Append(Invariant, $"| | {Cell(r.FirstLabel)} | {Cell(r.SecondLabel)} | Change |\n|---|---|---|---|\n");
         foreach (var (name, x, y) in EffectRows(effect)) sb.Append(Invariant, $"| {name} | {Rate(x)} | {Rate(y)} | {Change(x, y)} |\n");
-        sb.Append('\n').Append(EffectPairs(effect)).Append("\n\n");
+        sb.Append('\n').Append(EffectPairs(effect)).Append("\n\n").Append(EffectEntries(effect)).Append("\n\n");
 
-        var (a, b) = (r.FirstTotals, r.SecondTotals);
+        var (a, b, mixed) = (r.FirstTotals, r.SecondTotals, r.Mixed());
         sb.Append("## Totals over the paired segments\n\n");
         sb.Append(Invariant, $"| | {Cell(r.FirstLabel)} | {Cell(r.SecondLabel)} |\n|---|---|---|\n");
-        foreach (var (name, x, y) in TotalRows(r, a, b)) sb.Append(Invariant, $"| {name} | {x} | {y} |\n");
+        foreach (var (name, x, y) in TotalRows(a, b, mixed)) sb.Append(Invariant, $"| {name} | {x} | {y} |\n");
         sb.Append('\n');
 
         sb.Append("## Entries\n\n");
@@ -458,6 +478,17 @@ public static partial class Report
             sb.Append("|---|---|---|---|---|---|---|---|---|\n");
             foreach (var e in r.Entries)
                 sb.Append(Invariant, $"| {e.Entry} | {Cell(string.Join("; ", e.SourceTerms))} | {Cell(string.Join("; ", e.Preferred))} | {e.Segments} | {Counts(e.First)} | {Counts(e.Second)} | {e.Differing} | {e.FirstCloser} | {e.SecondCloser} |\n");
+            sb.Append('\n');
+        }
+
+        if (mixed.Count > 0)
+        {
+            var terms = r.Entries.ToDictionary(e => e.Entry, e => e.SourceTerms);
+            static string Index(EntryConsistency c) => c.Mixed ? c.Index.ToString("0.00", Invariant) : "";
+            sb.Append("## Mixed entries\n\n").Append(MixedNote).Append("  ").Append(IndexNote).Append("\n\n");
+            sb.Append(Invariant, $"| Entry | Source terms | Segments | {Cell(r.FirstLabel)} | Index | {Cell(r.SecondLabel)} | Index |\n|---|---|---|---|---|---|---|\n");
+            foreach (var (x, y) in mixed)
+                sb.Append(Invariant, $"| {x.Entry} | {Cell(string.Join("; ", terms[x.Entry]))} | {x.Segments} | {Cell(Renderings(x))} | {Index(x)} | {Cell(Renderings(y))} | {Index(y)} |\n");
             sb.Append('\n');
         }
 
@@ -524,7 +555,14 @@ public static partial class Report
         ("Preferred or admitted", e.First.Accepted, e.Second.Accepted),
         ("With a forbidden term", e.First.Forbidden, e.Second.Forbidden),
         ("Consistent entries", e.First.Consistent, e.Second.Consistent),
+        ("Mixed entries", e.First.Mixed, e.Second.Mixed),
     ];
+
+    private const string ConsistentNote = "Consistent entries have the same one preferred or admitted term in every segment; mixed entries have two or more, or one in some segments and none in others.";
+
+    /// <summary>Which entries the consistent and mixed shares are of, and what the two are.</summary>
+    private static string EffectEntries(TermEffect e) => string.Create(Invariant,
+        $"Consistent and mixed entries are shares of the {e.Repeated} {(e.Repeated == 1 ? "entry" : "entries")} in two or more of those segments.  {ConsistentNote}");
 
     private static string EffectPairs(TermEffect e) => string.Create(Invariant,
         $"Pairs improved: {e.Improved}; worse: {e.Worse}; the same: {e.Same}; net {e.Net:+0;-0;0}.");
@@ -534,7 +572,7 @@ public static partial class Report
     private static string Change(double? first, double? second) =>
         TermEffect.Points(first, second) is { } p ? string.Create(Invariant, $"{p:+0.0;-0.0;0.0} points") : "n/a";
 
-    private static IEnumerable<(string, int, int)> TotalRows(CompareResult r, SideCounts a, SideCounts b) =>
+    private static IEnumerable<(string, int, int)> TotalRows(SideCounts a, SideCounts b, IReadOnlyList<(EntryConsistency First, EntryConsistency Second)> mixed) =>
     [
         ("Used", a.Used, b.Used),
         ("Inflected", a.Inflected, b.Inflected),
@@ -542,7 +580,7 @@ public static partial class Report
         ("Not used", a.NotUsed, b.NotUsed),
         ("Untranslated", a.Untranslated, b.Untranslated),
         ("With a forbidden term", a.Forbidden, b.Forbidden),
-        ("Inconsistent entries", r.Inconsistent(true), r.Inconsistent(false)),
+        ("Mixed entries (segments translated on both sides)", mixed.Count(e => e.First.Mixed), mixed.Count(e => e.Second.Mixed)),
     ];
 
     private static string Counts(SideCounts c)

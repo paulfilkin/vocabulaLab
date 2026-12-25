@@ -182,8 +182,31 @@ public sealed class CompareCheckTests : IDisposable
         Assert.Equal(0.6, e.First.Preferred!.Value, 6);
         Assert.Equal(0.8, e.First.Accepted!.Value, 6);
         Assert.Equal(0.2, e.First.Forbidden!.Value, 6);
-        Assert.Equal(2.0 / 3, e.First.Consistent!.Value, 6);
-        Assert.Equal(new SideRates(1, 1, 0, 1), e.Second);
+        // The printer and the power cable are in two of the five; the paper tray is in one, so it isn't counted.
+        Assert.Equal(2, e.Repeated);
+        Assert.Equal((0, 1), (e.First.Consistent!.Value, e.First.Mixed!.Value));
+        Assert.Equal(new SideRates(1, 1, 0, 1, 0), e.Second);
+    }
+
+    [Fact]
+    public void An_entry_only_the_second_side_uses_counts_on_both()
+    {
+        // The second side starts to use Papierfach, in one of two segments: its consistent share mustn't fall for it.
+        var first = TestFiles.Sdlxliff(_folder, "tray1.sdlxliff", "en-GB", "de-DE",
+            ("Open the paper tray.", "Öffnen Sie das Fach."), ("The paper tray is empty.", "Das Fach ist leer."),
+            ("Connect the power cable.", "Schließen Sie das Netzkabel an."), ("Check the power cable.", "Prüfen Sie das Netzkabel."));
+        var second = TestFiles.Sdlxliff(_folder, "tray2.sdlxliff", "en-GB", "de-DE",
+            ("Open the paper tray.", "Öffnen Sie das Papierfach."), ("The paper tray is empty.", "Das Fach ist leer."),
+            ("Connect the power cable.", "Schließen Sie das Netzkabel an."), ("Check the power cable.", "Prüfen Sie das Netzkabel."));
+        var r = CompareCheck.Run(first, second, _termbase, "en", "de", cancel: TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, r.Effect.Repeated);
+        Assert.Equal((0.5, 0), (r.Effect.First.Consistent!.Value, r.Effect.First.Mixed!.Value));
+        Assert.Equal((0.5, 0.5), (r.Effect.Second.Consistent!.Value, r.Effect.Second.Mixed!.Value));
+        var (x, y) = Assert.Single(r.Mixed());
+        Assert.Equal((_tray, true, true), (x.Entry, x.Never, y.Mixed));
+        // An index only beside a mixed side: the first has no approved term at all.
+        Assert.Contains($"| {_tray} | paper tray | 2 | none found (2) |  | Papierfach (1), none found (1) | 0.50 |", Report.Markdown(r));
     }
 
     [Fact]
@@ -206,7 +229,7 @@ public sealed class CompareCheckTests : IDisposable
         var second = TestFiles.Sdlxliff(_folder, "plain2.sdlxliff", "en-GB", "de-DE", ("Good morning.", "Hallo."));
         var r = CompareCheck.Run(first, second, _termbase, "en", "de", cancel: TestContext.Current.CancellationToken);
 
-        Assert.Equal(new TermEffect(0, 0, 0, new SideRates(null, null, null, null), new SideRates(null, null, null, null), 0, 0, 0), r.Effect);
+        Assert.Equal(new TermEffect(0, 0, 0, new SideRates(null, null, null, null, null), new SideRates(null, null, null, null, null), 0, 0, 0, 0), r.Effect);
         Assert.Contains("- Preferred term: n/a / n/a (n/a)", Report.Summary(r, null));
     }
 
@@ -222,7 +245,13 @@ public sealed class CompareCheckTests : IDisposable
         Assert.Contains("left out as untranslated: without termbase 0, with termbase 1", text);
         Assert.Contains("| Preferred term | 60.0% | 100.0% | +40.0 points |", text);
         Assert.Contains("| With a forbidden term | 20.0% | 0.0% | -20.0 points |", text);
-        Assert.Contains("| Consistent entries | 66.7% | 100.0% | +33.3 points |", text);
+        Assert.Contains("| Consistent entries | 0.0% | 100.0% | +100.0 points |", text);
+        Assert.Contains("| Mixed entries | 100.0% | 0.0% | -100.0 points |", text);
+        Assert.Contains("shares of the 2 entries in two or more of those segments", text);
+        Assert.Contains("| Mixed entries (segments translated on both sides) | 2 | 0 |", text);
+        Assert.Contains($"| {_cable} | power cable | 2 | Stromkabel (1), Netzkabel (1) | 0.50 | Netzkabel (2) |  |", text);
+        Assert.Contains($"- entry {_printer}, 2 segments: printer: without termbase forbidden: Printer (1), Drucker (1); with termbase Drucker (2)", summary);
+        Assert.Contains("something to look at, not an error", summary);
         Assert.Contains("Pairs improved: 2; worse: 0; the same: 3; net +2.", text);
         Assert.Contains("- Preferred or admitted: 80.0% / 100.0% (+20.0 points)", summary);
         Assert.True(summary.IndexOf("Terminology effect", StringComparison.Ordinal) < summary.IndexOf("Totals over", StringComparison.Ordinal));
