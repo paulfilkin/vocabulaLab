@@ -65,10 +65,14 @@ git config --global pull.ff only
 git config --global fetch.prune true
 ```
 
-**Get the code.**  Go to the folder where you keep projects, then clone and enter the repository:
+**Get the code.**  Go to the folder where you keep projects, then clone the repository.  Clone vocabula beside it, as the build uses its terminology library.  Then enter the repository:
 
 ```powershell
 gh repo clone paulfilkin/vocabulaLab
+```
+
+```powershell
+gh repo clone paulfilkin/vocabula Vocabula
 ```
 
 ```powershell
@@ -84,7 +88,7 @@ git config core.hooksPath .githooks
 **Check it works.**  Run the checks; they should pass.
 
 ```powershell
-dotnet test "tests\VocabulaLab.Tests\VocabulaLab.Tests.csproj"
+dotnet test --project tests\VocabulaLab.Tests
 ```
 
 ## 3. Before you start each piece of work
@@ -143,7 +147,7 @@ You can't push to `main`: every change goes through a branch and a pull request.
 
 | To | Run |
 |---|---|
-| Run the checks | `dotnet test "tests\VocabulaLab.Tests\VocabulaLab.Tests.csproj"` |
+| Run the checks | `dotnet test --project tests\VocabulaLab.Tests` |
 | See which files you changed | `git status` |
 | See the changes themselves | `git diff` |
 | Save a step as a commit | `git add -A`, then `git commit -m "Add feedback export"` |

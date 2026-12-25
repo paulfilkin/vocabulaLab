@@ -110,14 +110,14 @@ step by step, from choosing the text to drawing a conclusion, so that you can te
 | Tool | What it does |
 |---|---|
 | `check_document`, mode `before` | A document being prepared for translation: the termbase entries its source terms use and in how many segments, the share of segments with a termbase term, each entry's preferred target term, the termbase's readiness for the entries used, and the frequent terms it lacks. |
-| `check_document`, mode `after` | A translation: for each segment whose source has an entry's term, whether the target used the preferred term (as it is or inflected), an admitted term or none, any deprecated term, and the entries translated in more than one way.  Also writes an Excel review workbook of the findings. |
+| `check_document`, mode `after` | A translation: for each segment whose source has an entry's term, whether the target used the preferred term (as it is or inflected), an admitted term or none, any deprecated term, and the mixed entries: more than one approved term, or one in some segments and none in others.  Also writes an Excel review workbook of the findings. |
 | `check_document`, mode `target_only` | A translation without its source: the termbase's terms it uses by status (preferred, admitted, forbidden), and the entries found with more than one of their terms. |
-| `compare_translations` | Two translations of one source: the after check on both, segment by segment, with the change from the first to the second in percentage points and, optionally, a person's translation beside them.  Also writes a blind review workbook, in which a person marks the errors in each version of each segment. |
-| `summarise_review` | A review workbook a person has filled in: the counts, the penalties and the MQM quality score, with pass or fail against a threshold.  For a blind review, the figures for both translations and the difference, with a 95% confidence interval and a sign test. |
+| `compare_translations` | Two translations of one source: the after check on both, segment by segment, with the change from the first to the second in percentage points, whether it holds across the termbase entries and, optionally, a person's translation beside them.  Also writes a blind review workbook, in which a person marks the errors in each version of each segment. |
+| `summarise_review` | A review workbook a person has filled in: the counts, the penalties and the MQM quality score, with pass or fail against a threshold.  For a blind review, the figures for both translations and the difference, with a 95% confidence interval and a sign test, and the difference without each termbase entry. |
 | `sample_term_check` | How often the term check is wrong on a translation: writes an Excel workbook with a random sample of each of its results, which a person judges without seeing what the check found.  `summarise_review` then gives the matching errors, the misses and the false alarms, each with a 95% interval. |
-| `combine_reviews` | Several filled-in blind review workbooks together, from more than one reviewer, run or text: the difference overall and for each, and how far the reviewers agree. |
+| `combine_reviews` | Several filled-in blind review workbooks together, from more than one reviewer, run or text: the difference overall and for each, how far the reviewers agree, and the difference without each termbase entry. |
 | `run_translations`, `translation_status` | Translates a source with an LLM in the background: a TMX file per run and condition, and a record of the settings, prompts and the models that answered. |
-| `compare_runs` | All the runs of a translation run together: each share's mean, range and 95% confidence interval, each run's figures, how much runs of the same condition differ and, optionally, a person's translation beside them. |
+| `compare_runs` | All the runs of a translation run together: each share's mean, range and 95% confidence interval, each run's figures, how much runs of the same condition differ, whether the change holds across the termbase entries and, optionally, a person's translation beside them. |
 | `score_translations` | Two translations, or every run of a translation run, scored against a reference translation. |
 | `list_studio_projects` | The Trados Studio projects on this computer, so the Assistant can offer them instead of asking for a path. |
 
@@ -125,10 +125,10 @@ step by step, from choosing the text to drawing a conclusion, so that you can te
 needs an `.sdlxliff` or `.tmx`.  It also takes a Trados Studio project (`.sdlproj`), project package (`.sdlppx`) or return
 package (`.sdlrpx`), with totals and figures per file.  Termbases are vocabula `.ttb` files.
 
-**Languages.**  A Studio project, package or `.sdlxliff` file names its own languages, so they can be left out for those.
-A file's languages match the termbase's whatever the region (an en-GB file against a termbase whose English is EN-US),
-and the result notes when the regions differ.  A language in another script isn't matched: the tools refuse a zh-TW file
-against a termbase whose Chinese is ZH-CN.
+**Languages.**  A Studio project, package or `.sdlxliff` file names its own languages, so they can be left out for
+those; only `compare_translations` always needs them.  A file's languages match the termbase's whatever the region (an
+en-GB file against a termbase whose English is EN-US), and the result notes when the regions differ.  A language in
+another script isn't matched: the tools refuse a zh-TW file against a termbase whose Chinese is ZH-CN.
 
 **Results.**  The Assistant gets the headline figures, and the full reports and review workbooks go to
 `%LOCALAPPDATA%\vocabulaLab\reports\`.  Translation runs go in `runs\` under it.
