@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Security;
 using Microsoft.Data.Sqlite;
 using ModelContextProtocol;
@@ -304,12 +305,171 @@ public sealed class CompareCheckTests : IDisposable
     {
         DocumentTools.ReportFolder = Path.Combine(_folder, "tool");
         var cancel = TestContext.Current.CancellationToken;
-        var text = CompareTools.CompareTranslations(WithTermbase(), WithoutTermbase(), _termbase, "en", "de", "with termbase", "without termbase", cancel);
+        var text = CompareTools.CompareTranslations(WithTermbase(), WithoutTermbase(), _termbase, "en", "de", "with termbase", "without termbase", cancellationToken: cancel);
 
         Assert.Contains("Totals over the paired segments (with termbase / without termbase):", text);
         Assert.Contains("- Used: 5 / 3", text);
         Assert.Contains("The full report: " + DocumentTools.ReportFolder, text);
         Assert.Throws<McpException>(() => CompareTools.CompareTranslations(WithTermbase(), WithoutTermbase(), _termbase, "en", "fr", cancellationToken: cancel));
+    }
+
+    /// <summary>
+    /// A person's translation: the printer once as a pronoun, once as the term; the cable's admitted term; the paper tray
+    /// missing; the last segment untranslated.
+    /// </summary>
+    private string Reference() => TestFiles.Sdlxliff(_folder, "reference.sdlxliff", "en-GB", "de-DE",
+        ("The printer is ready.", "Er ist bereit."),
+        ("Connect the power cable.", "Schließen Sie das Stromkabel an."),
+        ("The  printer is ready.", "Der Drucker ist bereit."),
+        ("Add toner.", "Toner nachfüllen."),
+        ("The power cable is long.", "Das Netzkabel ist lang."),
+        ("Check the power cable.", null));
+
+    private CompareResult RunBeside(string reference, string? first = null, string? second = null) =>
+        CompareCheck.Run(first ?? WithoutTermbase(), second ?? WithTermbase(), _termbase, "en", "de", "without termbase", "with termbase",
+            ReferenceTranslation.At(reference, _termbase, "en", "de"), TestContext.Current.CancellationToken);
+
+    [Fact]
+    public void The_reference_and_both_translations_are_scored_over_the_same_segments()
+    {
+        var r = RunBeside(Reference());
+        var beside = r.Reference!;
+
+        // The printer twice and the cable once: the tray isn't in the reference, the last cable is untranslated in it, and
+        // the long cable is untranslated in the second translation.
+        Assert.Equal([(0, _printer), (1, _cable), (3, _printer)], beside.Pairs.Select(p => (p.Segment, p.Finding.Entry)));
+        Assert.Equal([r.Pairs[2].FirstLocation], beside.Absent);
+        Assert.Equal([r.Pairs[6].FirstLocation], beside.Untranslated);
+        Assert.Equal(new SideRates(1.0 / 3, 2.0 / 3, 1.0 / 3, 0, 1), beside.First);
+        Assert.Equal(new SideRates(1, 1, 0, 1, 0), beside.Second);
+        Assert.Equal(new SideRates(1.0 / 3, 2.0 / 3, 0, 0, 1), beside.Reference);
+
+        // The first translation's shares are the reference's, not higher; a forbidden term is never "higher".
+        var figures = r.Beside()!.Figures;
+        Assert.DoesNotContain(figures, f => f.FirstHigher);
+        Assert.Equal(["Preferred term", "Preferred or admitted", "Consistent entries"], figures.Where(f => f.SecondHigher).Select(f => f.Name));
+    }
+
+    [Fact]
+    public void The_entries_without_a_preferred_term_in_the_reference_are_listed_with_what_it_has()
+    {
+        var b = RunBeside(Reference()).Beside()!;
+
+        Assert.Equal((1, 3), (b.Runs, b.Pairs));
+        Assert.Equal([(_printer, 1, 0, 1), (_cable, 1, 0, 1)], b.Without.Select(e => (e.Entry, e.Pairs, e.First, e.Second)));
+        Assert.Equal([null, "Stromkabel"], b.Without.Select(e => Assert.Single(e.Instead.Renderings).Term));
+        Assert.All(b.Without, e => Assert.Single(e.Segments));
+    }
+
+    [Fact]
+    public void A_reference_changes_nothing_else()
+    {
+        var (with, without) = (RunBeside(Reference()), RunBaseline());
+        Assert.Null(without.Reference);
+        Assert.Null(without.Beside());
+        Assert.Equal((without.Effect, without.FirstTotals, without.SecondTotals), (with.Effect, with.FirstTotals, with.SecondTotals));
+
+        // Without one, no line of the summary or the report is about a reference; with one, every other line is the same.
+        foreach (var (plain, beside) in new[] { (Report.Summary(without, null), Report.Summary(with, null)), (Report.Markdown(without), Report.Markdown(with)) })
+        {
+            Assert.DoesNotContain("reference", plain, StringComparison.OrdinalIgnoreCase);
+            var lines = beside.Split('\n').ToList();
+            Assert.All(plain.Split('\n'), l => Assert.True(lines.Remove(l), l));
+            Assert.Contains(lines, l => l.Contains("Beside the reference", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
+    public void A_sentence_repeated_more_often_than_in_the_reference_takes_its_last_translation()
+    {
+        var one = TestFiles.Sdlxliff(_folder, "one.sdlxliff", "en-GB", "de-DE", ("The printer is ready.", "Der Drucker ist bereit."));
+        var r = RunBeside(one);
+        Assert.Equal([3, 3], r.Reference!.Pairs.Select(p => p.Reference.Rank));
+        Assert.Equal(5, r.Reference.Absent.Count);
+
+        // An untranslated repeat keeps its place: the first sentence has no reference then, the second has.
+        var second = TestFiles.Sdlxliff(_folder, "second.sdlxliff", "en-GB", "de-DE", ("The printer is ready.", null), ("The printer is ready.", "Der Drucker ist bereit."));
+        r = RunBeside(second);
+        Assert.Equal([3], r.Reference!.Pairs.Select(p => p.Segment));
+        Assert.Equal([r.Pairs[0].FirstLocation], r.Reference.Untranslated);
+    }
+
+    [Fact]
+    public void The_report_and_summary_show_the_reference()
+    {
+        var r = RunBeside(Reference());
+        var (text, summary) = (Report.Markdown(r), Report.Summary(r, null));
+        var (tray, last) = (r.Pairs[2].FirstLocation, r.Pairs[6].FirstLocation);
+
+        Assert.Contains("| | Without termbase | With termbase | Reference |", text);
+        Assert.Contains("| Preferred term | 33.3% | 100.0% | 33.3% |", text);
+        Assert.Contains("| With a forbidden term | 33.3% | 0.0% | 0.0% |", text);
+        Assert.Contains("### Where the reference has no preferred term", text);
+        Assert.Contains($"| {_printer} | printer | Drucker | none found (1) | {r.Pairs[0].FirstLocation} | 0 of 1 | 1 of 1 |", text);
+        Assert.Contains($"| {_cable} | power cable | Netzkabel | Stromkabel (1) | {r.Pairs[1].FirstLocation} | 0 of 1 | 1 of 1 |", text);
+        Assert.Contains("Beside the reference (without termbase / with termbase / the reference), over the 3 segment and entry pairs translated in all three:", summary);
+        Assert.Contains("- Preferred or admitted: 66.7% / 100.0% / 66.7%", summary);
+        Assert.Contains($"entry {_printer} (printer → Drucker), 1 segment: none found (1); entry {_cable} (power cable → Netzkabel), 1 segment: Stromkabel (1).  None found means", summary);
+        foreach (var output in new[] { text, summary })
+        {
+            Assert.Contains("Reference: " + Path.Combine(_folder, "reference.sdlxliff"), output);
+            Assert.Contains("- Higher than the reference: with termbase (preferred term, preferred or admitted, consistent entries).  That isn't necessarily better", output);
+            Assert.Contains("- The reference has no preferred term in 2 of the 3 pairs.  In those pairs, the translations have it: without termbase 0 of 2; with termbase 2 of 2.", output);
+            Assert.Contains($"1 segment not in the reference ({tray}); 1 segment untranslated in the reference ({last}).", output);
+        }
+
+        // One that has the preferred term everywhere has nothing to list, and no share can be higher.
+        var full = RunBeside(TestFiles.Sdlxliff(_folder, "full.sdlxliff", "en-GB", "de-DE", ("Connect the power cable.", "Schließen Sie das Netzkabel an.")));
+        Assert.Contains("- The reference has a preferred term in every one of these pairs.", Report.Markdown(full));
+        Assert.DoesNotContain("Higher than the reference", Report.Markdown(full));
+        Assert.DoesNotContain("Where the reference has no preferred term", Report.Markdown(full));
+    }
+
+    [Fact]
+    public void A_reference_that_cant_be_used_is_refused()
+    {
+        string Refused(string reference, string? termbase = null) => Assert.Throws<CheckException>(() => CompareCheck.Run(WithoutTermbase(), WithTermbase(), termbase ?? _termbase,
+            "en", "de", null, null, ReferenceTranslation.At(reference, termbase ?? _termbase, "en", "de"), TestContext.Current.CancellationToken)).Message;
+
+        // One of the translations, however its path is written.
+        Assert.Contains("is one of the translations compared", Refused(WithTermbase().ToUpperInvariant()));
+        Assert.Contains("is one of the translations compared", Refused(Path.Combine(_folder, "x", "..", "without.tmx")));
+
+        var french = TestFiles.Sdlxliff(_folder, "french.sdlxliff", "en-GB", "fr-FR", ("The printer is ready.", "L'imprimante est prête."));
+        Assert.StartsWith("The reference can't be used.  french.sdlxliff is en-GB to fr-FR", Refused(french), StringComparison.Ordinal);
+        var tmx = Path.Combine(_folder, "french.tmx");
+        File.WriteAllText(tmx, File.ReadAllText(WithoutTermbase()).Replace("de-DE", "fr-FR", StringComparison.Ordinal));
+        Assert.StartsWith("The reference can't be used.  The TMX file has no de-DE text.", Refused(tmx), StringComparison.Ordinal);
+        Assert.StartsWith("The reference can't be used.  There is no document at", Refused(Path.Combine(_folder, "none.tmx")), StringComparison.Ordinal);
+        Assert.StartsWith("The reference can't be used.", Refused(TestFiles.Sdlxliff(_folder, "empty.sdlxliff", "en-GB", "de-DE", ("The printer is ready.", null))), StringComparison.Ordinal);
+        Assert.StartsWith("No segment that is in both translations is translated in other.sdlxliff",
+            Refused(TestFiles.Sdlxliff(_folder, "other.sdlxliff", "en-GB", "de-DE", ("Another text.", "Ein anderer Text."), ("Open the paper tray.", null))), StringComparison.Ordinal);
+
+        // A missing termbase isn't the reference's fault.
+        Assert.StartsWith("There is no termbase at", Refused(Reference(), Path.Combine(_folder, "none.ttb")), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_tool_takes_a_reference_and_keeps_it_out_of_the_blind_workbook()
+    {
+        DocumentTools.ReportFolder = Path.Combine(_folder, "tool");
+        var cancel = TestContext.Current.CancellationToken;
+        var text = CompareTools.CompareTranslations(WithoutTermbase(), WithTermbase(), _termbase, "en", "de", "without termbase", "with termbase", Reference(), cancel);
+        Assert.Contains("- Preferred term: 33.3% / 100.0% / 33.3%", text);
+
+        using (var zip = ZipFile.OpenRead(Assert.Single(Directory.GetFiles(DocumentTools.ReportFolder, "*.xlsx"))))
+            Assert.All(zip.Entries, e =>
+            {
+                using var reader = new StreamReader(e.Open());
+                var part = reader.ReadToEnd();
+                Assert.DoesNotContain("reference.sdlxliff", part);
+                Assert.DoesNotContain("Er ist bereit.", part);
+            });
+
+        // An empty one is none, and a refusal reaches the model as an error it can act on.
+        Assert.DoesNotContain("Beside the reference", CompareTools.CompareTranslations(WithoutTermbase(), WithTermbase(), _termbase, "en", "de", reference: " ", cancellationToken: cancel));
+        Assert.Contains("one of the translations compared", Assert.Throws<McpException>(() =>
+            CompareTools.CompareTranslations(WithoutTermbase(), WithTermbase(), _termbase, "en", "de", reference: WithTermbase(), cancellationToken: cancel)).Message);
     }
 
     public void Dispose()

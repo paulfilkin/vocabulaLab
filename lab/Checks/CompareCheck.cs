@@ -52,9 +52,17 @@ public sealed record SideCounts(int Used, int Inflected, int Admitted, int NotUs
 /// </summary>
 public sealed record SideRates(double? Preferred, double? Accepted, double? Forbidden, double? Consistent, double? Mixed)
 {
-    internal static SideRates Of(IReadOnlyList<CompareFinding> pairs, Func<CompareFinding, CompareSide> side, IReadOnlyList<EntryConsistency> entries)
+    /// <summary>The five shares with their names, and whether each is a share of approved terms or of consistent entries, which a termbase should raise.</summary>
+    internal static IReadOnlyList<(string Name, bool Approved, Func<SideRates, double?> Rate)> All { get; } =
+    [
+        ("Preferred term", true, s => s.Preferred), ("Preferred or admitted", true, s => s.Accepted),
+        ("With a forbidden term", false, s => s.Forbidden), ("Consistent entries", true, s => s.Consistent),
+        ("Mixed entries", false, s => s.Mixed),
+    ];
+
+    internal static SideRates Of(IReadOnlyList<CompareSide> sides, IReadOnlyList<EntryConsistency> entries)
     {
-        double? Share(Func<CompareSide, bool> test) => pairs.Count == 0 ? null : (double)pairs.Count(p => test(side(p))) / pairs.Count;
+        double? Share(Func<CompareSide, bool> test) => sides.Count == 0 ? null : (double)sides.Count(test) / sides.Count;
         // Every repeated entry counts, found or not: both sides then have the same entries, and one that the second
         // side starts to use can't lower its share.
         var repeated = entries.Where(e => e.Repeated).ToList();
@@ -111,6 +119,9 @@ public sealed record CompareResult(
     ReadinessReport? Readiness,
     IReadOnlyList<ComparePair> Pairs)
 {
+    /// <summary>The two translations beside a person's; null when no reference was given.</summary>
+    public ReferenceComparison? Reference { get; init; }
+
     public SideCounts FirstTotals => SideCounts.Of(Findings.Select(f => f.First));
     public SideCounts SecondTotals => SideCounts.Of(Findings.Select(f => f.Second));
 
@@ -122,7 +133,7 @@ public sealed record CompareResult(
             var both = TranslatedOnBoth();
             var (first, second) = (Consistency(both, f => f.First), Consistency(both, f => f.Second));
             return new TermEffect(both.Count, Findings.Count(f => f.First.Outcome is null), Findings.Count(f => f.Second.Outcome is null),
-                SideRates.Of(both, f => f.First, first), SideRates.Of(both, f => f.Second, second),
+                SideRates.Of(both.Select(f => f.First).ToList(), first), SideRates.Of(both.Select(f => f.Second).ToList(), second),
                 both.Count(f => f.Closer == 2), both.Count(f => f.Closer == 1), both.Count(f => !f.Differs), first.Count(e => e.Repeated));
         }
     }
@@ -139,6 +150,9 @@ public sealed record CompareResult(
     /// <summary>The change in the preferred term's share by entry, over the pairs translated on both sides.</summary>
     public EntryEffect ByEntry() => EntryEffect.Of([this]);
 
+    /// <summary>The shares beside the reference's, and where the reference has no preferred term; null without a reference.</summary>
+    public BesideReference? Beside() => BesideReference.Of([this]);
+
     internal List<CompareFinding> TranslatedOnBoth() => Findings.Where(f => f.First.Outcome is not null && f.Second.Outcome is not null).ToList();
 
     private static IReadOnlyList<EntryConsistency> Consistency(List<CompareFinding> pairs, Func<CompareFinding, CompareSide> side) =>
@@ -153,12 +167,18 @@ public sealed record CompareResult(
 public static class CompareCheck
 {
     public static CompareResult Run(string first, string second, string termbasePath, string sourceLanguage, string? targetLanguage,
-        string? firstLabel = null, string? secondLabel = null, CancellationToken cancel = default)
+        string? firstLabel = null, string? secondLabel = null, CancellationToken cancel = default) =>
+        Run(first, second, termbasePath, sourceLanguage, targetLanguage, firstLabel, secondLabel, null, cancel);
+
+    /// <summary>With a <paramref name="reference"/>, a person's translation, its shares are worked out too; nothing else changes.</summary>
+    public static CompareResult Run(string first, string second, string termbasePath, string sourceLanguage, string? targetLanguage,
+        string? firstLabel, string? secondLabel, ReferenceTranslation? reference, CancellationToken cancel = default)
     {
         if (Inputs.IsProject(first) || Inputs.IsProject(second))
             throw new CheckException("compare_translations compares two files, not Studio projects: give an .sdlxliff or .tmx file for each translation.");
         var a = AfterCheck.Run(first, termbasePath, sourceLanguage, targetLanguage, cancel);
         var b = AfterCheck.Run(second, termbasePath, sourceLanguage, targetLanguage, cancel);
+        reference?.MustDiffer(first, second);
         var (labelA, labelB) = Labels(first, second, firstLabel, secondLabel);
 
         // Pair by source text, in order.
@@ -180,16 +200,17 @@ public static class CompareCheck
 
         var byA = a.Findings.ToLookup(f => f.Segment);
         var byB = b.Findings.ToLookup(f => f.Segment);
-        var findings = new List<CompareFinding>();
+        var placed = new List<(int Segment, CompareFinding Finding)>();
         foreach (var (i, j) in pairs.OrderBy(p => p.A))
         {
             cancel.ThrowIfCancellationRequested();
             var fa = byA[i].ToDictionary(f => f.Entry);
             var fb = byB[j].ToDictionary(f => f.Entry);
             foreach (var entry in fa.Keys.Union(fb.Keys).Order())
-                findings.Add(new CompareFinding(a.Pairs[i].Location, b.Pairs[j].Location, a.Pairs[i].Source, entry,
-                    Side(fa.GetValueOrDefault(entry)), Side(fb.GetValueOrDefault(entry))));
+                placed.Add((i, new CompareFinding(a.Pairs[i].Location, b.Pairs[j].Location, a.Pairs[i].Source, entry,
+                    Side(fa.GetValueOrDefault(entry)), Side(fb.GetValueOrDefault(entry)))));
         }
+        var findings = placed.Select(p => p.Finding).ToList();
 
         var known = a.Entries.Concat(b.Entries).GroupBy(e => e.Entry).ToDictionary(g => g.Key, g => g.First());
         var entries = findings.GroupBy(f => f.Entry).Select(g =>
@@ -210,11 +231,14 @@ public static class CompareCheck
         var paired = pairs.OrderBy(p => p.A).Select(p => new ComparePair(a.Pairs[p.A].Location, b.Pairs[p.B].Location, a.Pairs[p.A].Source,
             a.Pairs[p.A].Target, b.Pairs[p.B].Target)).ToList();
         return new CompareResult(first, second, labelA, labelB, termbasePath, a.SourceLanguage, a.TargetLanguage, pairs.Count,
-            onlyInFirst, onlyInSecond, entries, findings, uncheckedEntries, readiness, paired);
+            onlyInFirst, onlyInSecond, entries, findings, uncheckedEntries, readiness, paired)
+        {
+            Reference = reference?.Beside(a.Pairs, pairs.Select(p => p.A).Order().ToList(), placed, cancel),
+        };
     }
 
     /// <summary>A side from its after-check finding; none means the segment is untranslated there.</summary>
-    private static CompareSide Side(AfterFinding? f) =>
+    internal static CompareSide Side(AfterFinding? f) =>
         f is null ? new CompareSide(null, null, [], null, null) : new CompareSide(f.Outcome, f.Found, f.Forbidden, f.Target, f.Rendering);
 
     /// <summary>The labels given, or the file names (with "first" and "second" when the names are the same).</summary>

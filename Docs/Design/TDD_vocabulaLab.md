@@ -170,7 +170,7 @@ termbase without a status field, forbidden terms and mixed terms, a forbidden co
 SDLXLIFF targets and TMX, the refusals, the report, and the tool without a source language.  The classes share one
 collection, as `DocumentTools.ReportFolder` is static, and `TestFiles` makes their SDLXLIFF files.
 
-## 4. Comparing two translations (`lab/Checks/CompareCheck.cs`, `EntryEffect.cs`, `Statistics.cs`, `Report.cs`; tool `compare_translations`)
+## 4. Comparing two translations (`lab/Checks/CompareCheck.cs`, `EntryEffect.cs`, `ReferenceCheck.cs`, `ReferenceReport.cs`, `Statistics.cs`, `Report.cs`; tool `compare_translations`)
 
 Two translations of one source (with and without the termbase or a reference, human and machine), `.sdlxliff` and
 `.tmx` in any mix, against one termbase and language pair.
@@ -224,7 +224,8 @@ Two translations of one source (with and without the termbase or a reference, hu
   effect table with the change in points, the change by entry with every entry that changed, the totals table, every
   entry, the mixed entries with the index of each mixed side, the segments that differ with both targets, the unpaired
   segments, the entries that can't be checked, readiness), written as `compare_<first file>_<yyyyMMdd-HHmmss>.md`.
-- **Tool**: `compare_translations(first, second, termbase, sourceLanguage, targetLanguage, firstLabel, secondLabel)`
+- **Tool**: `compare_translations(first, second, termbase, sourceLanguage, targetLanguage, firstLabel, secondLabel,
+  reference)`
   (`lab/Tools/CompareTools.cs`), writing to the same folder as `check_document` (`DocumentTools.ReportFolder`), and the
   blind review workbook beside the report (section 5).
 
@@ -236,6 +237,46 @@ no terms (no rates), and the effect, the change by entry and the mixed entries i
 (`EntryEffectTests`, on plain values): the test and the interval against values worked out by hand, the test against
 trying every pattern and against the sign test, one entry, no entry changed, five and six entries changed, gains and
 losses together, the parts, and the same figures from the same entries.
+
+### Beside a reference (`ReferenceCheck`) (#79)
+
+A share needs something to be read against: a good translation doesn't reach 100% either.  `compare_translations` and
+`compare_runs` take an optional `reference`, a person's translation of the same source, and set its shares beside those
+of the translations.  The [WMT 2026 terminology task](https://aclanthology.org/2026.wmt-main.51.pdf) scores its human
+references in the same way, and in Chinese to English six systems scored higher than the reference.
+
+- **The reference** (`ReferenceTranslation`): `.tmx`, `.sdlxliff` or a Studio project, given the same after check
+  (`AfterCheck.Run`).  It is read after the translations, so an error in the termbase isn't put down to the reference,
+  and once for all the runs.  What the after check refuses is refused as "The reference can't be used".  A file that is
+  one of the translations is refused, and so is a reference without any segment that both translations have.  The Lab
+  can't tell a person's translation from a machine's: the parameter's description asks for a person's.
+- **Matching** (`ReferenceSegments`): by source text with its white space evened out, repeats in order.
+  `score_translations` uses the same code (section 8).
+- **The same segments** (`ReferenceComparison`): every share beside the reference is over the segment and entry pairs
+  translated in both translations and in the reference, as shares over different segments can't be compared.  In the
+  Machinery text of the December 2026 experiment, run 1 without the termbase has 84.3% in the first half and 76.5% in
+  the second.  So these shares have a table of their own.  The effect, the change by entry and the totals don't use the
+  reference.  The paired segments that aren't in the reference, or are untranslated in it, are listed.
+- **Over the runs** (`BesideReference`): the translations' shares have the mean, range and interval, the reference's the
+  mean only.  It differs between runs only where a run left a segment untranslated.
+- **Higher than the reference**: a translation whose share with the preferred term, with the preferred or an admitted
+  term, or of consistent entries is above the reference's is named, with a sentence explaining that this isn't
+  necessarily better.  The descriptions of both tools ask the model to pass it on.
+- **Where the reference has no preferred term**: how many pairs, in how many of them each translation has it, and by
+  entry what the reference has instead (an admitted term, a forbidden one, or none found).  The answer has the three
+  entries in the most segments, the report all of them.  A segment counts once for the reference, and once for each run
+  for the translations.
+- **None found isn't always a different wording.**  Two of the four such places in the medical text have the term with
+  other words in between ("zuständigen nationalen Behörde"), which the check doesn't find.  A small difference from the
+  reference can come from the check.
+- The blind review workbook doesn't mention the reference.
+
+**Tests** (`CompareCheckTests`, `RunsCheckTests`, `ProjectTests`): the shares of all three against values worked out by
+hand, with a segment missing from the reference and one untranslated in it; a repeated sentence; the entries listed;
+the same results as before without a reference, and every other line the same with one; several runs, one of them with an
+untranslated segment; a Studio project as the reference; the reports, the tools, the workbook and each refusal.
+Checked by hand on the December runs: 98.5%, 100% and 86.1%, and the shares over half of a reference, agree with a
+separate calculation.
 
 ## 5. Review workbook and scoring (`lab/Checks/ReviewWorkbook.cs`, `ReviewSummary.cs`, `CompareWorkbook.cs`, `CompareReview.cs`, `CombinedReview.cs`, `CombinedReviewReport.cs`, `EntryDependence.cs`, `Statistics.cs`, `Report.cs`; tools `summarise_review`, `combine_reviews`)
 
@@ -502,7 +543,7 @@ holding the key; both tools.
 ### Figures across the runs (`lab/Checks/RunsCheck.cs`, `RunsReport.cs`, `Statistics.cs`; tool `compare_runs`) (#52)
 
 One run of each condition can't tell the termbase's effect from the model's own variation.  `compare_runs(run,
-termbase)` takes a run's ID or folder and reads the source, termbase and languages from its `run.json`.
+termbase, reference)` takes a run's ID or folder and reads the source, termbase and languages from its `run.json`.
 
 - **Each run**: `CompareCheck` on its pair, the file without the termbase first: the terminology effect (section 4),
   the pairs that gained and lost the preferred term, and the exact sign test on those two counts (McNemar's test in
@@ -522,6 +563,8 @@ termbase)` takes a run's ID or folder and reads the source, termbase and languag
 - **Warnings**: a run without both files or with nothing translated in one (left out), untranslated segments, a run
   not finished, a termbase whose SHA-256 isn't the record's, and more than one model name returned.
 
+- **Beside a reference** (`RunsResult.Reference`): section 4's table for all the runs, when one is given.
+
 It measures terminology only.  The blind review (section 5) is of one run's pair, chosen before the figures are read.
 
 **Tests** (`RunsCheckTests`, `TranslationTests`): three runs against figures worked out by hand, run to run and between
@@ -535,8 +578,8 @@ tool by ID and by folder.
 cometFile)` scores two translations, or every run of a translation run, against a person's translation of the same
 source.  No termbase is read.
 
-- **Matching**: by source text with its white space evened out, repeats in order; a text repeated more often than in
-  the reference takes the reference's last translation of it.  Segments without a reference, not translated in both or
+- **Matching** (`ReferenceSegments`, shared with section 4): by source text with its white space evened out, repeats in
+  order; a text repeated more often than in the reference takes the reference's last translation of it.  Segments without a reference, not translated in both or
   in one file only are left out of both translations' figures and listed.
   An untranslated segment of the reference keeps its place among the repeats.  A run's locales are read from its
   TMX files, as the record names the termbase's languages, which can be another region.  An unfinished run and a

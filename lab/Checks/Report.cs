@@ -423,6 +423,7 @@ public static partial class Report
         sb.Append(Invariant, $"- {EffectPairs(effect)}\n");
         sb.Append(Invariant, $"- {EffectEntries(effect)}\n");
         ByEntrySummary(sb, r.ByEntry());
+        ReferenceSummary(sb, r.Beside(), r.FirstLabel, r.SecondLabel);
         var (a, b, mixed) = (r.FirstTotals, r.SecondTotals, r.Mixed());
         sb.Append(Invariant, $"\nTotals over the paired segments ({r.FirstLabel} / {r.SecondLabel}):\n");
         foreach (var (name, x, y) in TotalRows(a, b, mixed)) sb.Append(Invariant, $"- {name}: {x} / {y}\n");
@@ -465,6 +466,7 @@ public static partial class Report
         foreach (var (name, x, y) in EffectRows(effect)) sb.Append(Invariant, $"| {name} | {Rate(x)} | {Rate(y)} | {Change(x, y)} |\n");
         sb.Append('\n').Append(EffectPairs(effect)).Append("\n\n").Append(EffectEntries(effect)).Append("\n\n");
         ByEntryMarkdown(sb, r.ByEntry(), "###");
+        ReferenceMarkdown(sb, r.Beside(), r.FirstLabel, r.SecondLabel);
 
         var (a, b, mixed) = (r.FirstTotals, r.SecondTotals, r.Mixed());
         sb.Append("## Totals over the paired segments\n\n");
@@ -539,6 +541,7 @@ public static partial class Report
         sb.Append(Invariant, $"Comparison of two translations against the termbase{end}");
         sb.Append(Invariant, $"First: {r.FirstLabel} ({r.First}){end}");
         sb.Append(Invariant, $"Second: {r.SecondLabel} ({r.Second}){end}");
+        if (r.Reference is { } reference) sb.Append(Invariant, $"Reference: {reference.Path}{end}");
         sb.Append(Invariant, $"Termbase: {r.Termbase}{end}");
         sb.Append(Invariant, $"Source language: {r.SourceLanguage}; target language: {r.TargetLanguage}{end}");
         sb.Append(Invariant, $"Segments paired by source text: {r.Paired}; only in {r.FirstLabel}: {r.OnlyInFirst.Count}; only in {r.SecondLabel}: {r.OnlyInSecond.Count}.{end}");
@@ -552,13 +555,7 @@ public static partial class Report
         $"Terminology effect, {r.SecondLabel} against {r.FirstLabel} ({r.FirstLabel} / {r.SecondLabel}), over the {e.Compared} segment and entry pair{(e.Compared == 1 ? "" : "s")} translated on both sides; left out as untranslated: {r.FirstLabel} {e.UntranslatedFirst}, {r.SecondLabel} {e.UntranslatedSecond}");
 
     private static IEnumerable<(string, double?, double?)> EffectRows(TermEffect e) =>
-    [
-        ("Preferred term", e.First.Preferred, e.Second.Preferred),
-        ("Preferred or admitted", e.First.Accepted, e.Second.Accepted),
-        ("With a forbidden term", e.First.Forbidden, e.Second.Forbidden),
-        ("Consistent entries", e.First.Consistent, e.Second.Consistent),
-        ("Mixed entries", e.First.Mixed, e.Second.Mixed),
-    ];
+        SideRates.All.Select(s => (s.Name, s.Rate(e.First), s.Rate(e.Second)));
 
     private const string ConsistentNote = "Consistent entries have the same one preferred or admitted term in every segment; mixed entries have two or more, or one in some segments and none in others.";
 

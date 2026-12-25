@@ -73,15 +73,8 @@ public static class ScoreCheck
         var source = Culture(Inputs.SourceOf(named, sourceLanguage, "Scoring needs the source language, as a locale (en-GB) or a language code (en)."));
         var target = Culture(Inputs.TargetOf(named, targetLanguage, "Scoring needs the target language, as a locale (de-DE) or a language code (de).")!);
 
-        // An untranslated segment keeps its place, so a later repeat of its text isn't taken for it.
-        var references = new Dictionary<string, List<string?>>(StringComparer.Ordinal);
-        foreach (var s in Read(reference, source, target))
-        {
-            var key = CometScores.Line(s.Source);
-            if (!references.TryGetValue(key, out var list)) references[key] = list = [];
-            list.Add(string.IsNullOrWhiteSpace(s.Target) ? null : s.Target);
-        }
-        if (references.Values.All(l => l.All(t => t is null))) throw new CheckException($"{Path.GetFileName(reference)} has no translated text to use as the reference.");
+        var references = new ReferenceSegments<string>(Read(reference, source, target).Select(s => (s.Source, string.IsNullOrWhiteSpace(s.Target) ? null : s.Target)));
+        if (!references.AnyTranslated) throw new CheckException($"{Path.GetFileName(reference)} has no translated text to use as the reference.");
         var comet = string.IsNullOrWhiteSpace(cometFile) ? null : CometScores.Read(cometFile);
 
         var pairs = new List<PairScores>();
@@ -132,19 +125,17 @@ public static class ScoreCheck
     }
 
     private static (PairScores, Dictionary<(string, int), SegmentScore>) Score(Input input, CultureInfo source, CultureInfo target,
-        Dictionary<string, List<string?>> references, CometScores? comet)
+        ReferenceSegments<string> references, CometScores? comet)
     {
-        var first = Keyed(Read(input.First, source, target));
-        var second = Keyed(Read(input.Second, source, target)).ToDictionary(x => x.Key, x => x.Segment);
+        var first = ReferenceSegments.Keyed(Read(input.First, source, target), s => s.Source);
+        var second = ReferenceSegments.Keyed(Read(input.Second, source, target), s => s.Source).ToDictionary(x => x.Key, x => x.Segment);
         var segments = new Dictionary<(string, int), SegmentScore>();
         List<string> noReference = [], untranslated = [], unpaired = [];
         foreach (var (key, a) in first)
         {
             if (!second.Remove(key, out var b)) unpaired.Add($"{input.First}: {a.Location}");
             else if (string.IsNullOrWhiteSpace(a.Target) || string.IsNullOrWhiteSpace(b.Target)) untranslated.Add(a.Location);
-            // A text repeated more often than in the reference takes the reference's last translation of it.
-            else if (!references.TryGetValue(key.Text, out var list)
-                || (key.Occurrence < list.Count ? list[key.Occurrence] : list.FindLast(t => t is not null)) is not { } reference) noReference.Add(a.Location);
+            else if (references.Of(key) is not { } reference) noReference.Add(a.Location);
             else
             {
                 segments[key] = new SegmentScore(a.Location, key.Occurrence, a.Source, reference, a.Target, b.Target, ChrF.Segment(a.Target, reference), ChrF.Segment(b.Target, reference),
@@ -153,18 +144,6 @@ public static class ScoreCheck
         }
         unpaired.AddRange(second.Values.Select(b => $"{input.Second}: {b.Location}"));
         return (new PairScores(input.Name, segments.Values.ToList(), noReference, untranslated, unpaired), segments);
-    }
-
-    private static List<((string Text, int Occurrence) Key, SourceSegment Segment)> Keyed(IEnumerable<SourceSegment> segments)
-    {
-        var seen = new Dictionary<string, int>(StringComparer.Ordinal);
-        return segments.Select(s =>
-        {
-            var text = CometScores.Line(s.Source);
-            var n = seen.GetValueOrDefault(text);
-            seen[text] = n + 1;
-            return ((text, n), s);
-        }).ToList();
     }
 
     private static List<SourceSegment> Read(string path, CultureInfo source, CultureInfo target)
