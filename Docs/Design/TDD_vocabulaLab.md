@@ -188,7 +188,7 @@ and an entry that can't be checked, the labels and the report, the tool and an e
 pairs translated on both sides, the improved, worse and same pairs both ways round, no terms (no rates), and the effect
 in the report and summary.
 
-## 5. Review workbook and scoring (`lab/Checks/ReviewWorkbook.cs`, `ReviewSummary.cs`, `CompareWorkbook.cs`, `CompareReview.cs`, `Report.cs`; tool `summarise_review`)
+## 5. Review workbook and scoring (`lab/Checks/ReviewWorkbook.cs`, `ReviewSummary.cs`, `CompareWorkbook.cs`, `CompareReview.cs`, `CombinedReview.cs`, `CombinedReviewReport.cs`, `Report.cs`; tools `summarise_review`, `combine_reviews`)
 
 The after check's findings for a person to classify in Excel, and their MQM score.  The model never fills in a
 category or severity; the tool's description says so.
@@ -267,6 +267,41 @@ rows, Same and A and B against the key, the very hidden key, the lists and the S
 scores, the difference, the interval's bounds, the dimensions and the preferred shares; the same score whichever way the
 blinding falls; segments not fully classified; the sign test and bootstrap against values worked out by hand; a
 category not in the list; the report; both tools.
+
+### Several reviews together (`CombinedReview`, tool `combine_reviews`) (#69)
+
+More than one reviewer, run or text of the blind comparison review, in one figure, with the reviewers' agreement.
+
+- **Reading**: `CompareReview.Run` for each workbook, whose `Reviewed` has every segment unblinded: its number, source,
+  both targets, words, whether the two are identical, whether it is scored, and each translation's errors.
+- **Grouping**: workbooks whose Key names the same two files (slashes and case aside) are reviewers of one comparison.
+  Comparisons that share more than half of the source segments of the one with fewer are runs of one text.  The result
+  lists the grouping with each text's first segment.
+- **Per segment**: a comparison's segments are those every one of its reviewers classified; the others are listed.  A
+  segment's penalties are the mean of its reviewers, then of its runs (matched by source text, a repeated one by its
+  place), as `score_translations` averages runs: neither reviewers nor runs of a segment are independent.
+- **Figures** (`PenaltyFigure`): segments, source words, both penalties, the mean difference, its 95% bootstrap interval,
+  better, worse and the same, and the exact sign test.  The interval resamples the segments within each text
+  (`CompareReview.BootstrapWithin`, the same resamples and seed as for one workbook).  Given overall, and by text, run and
+  reviewer where there is more than one; each with all errors and without the Terminology dimension.  One workbook
+  gives `summarise_review`'s figures.
+- **Agreement** (`Agreement`), for each pair of reviewers of one comparison, over the verdicts better, worse and the same:
+  the segments with the same verdict, Cohen's kappa (null when both gave every segment the same one verdict), those
+  where both saw a difference and those in the same direction.  The segments with identical translations are counted
+  beside it: they have one row, so their verdict is always the same, and they are in the agreement and in kappa.
+- **Refused**, naming the workbooks: none given, a path given twice, an after check's workbook, nothing classified, no
+  source texts, other languages (the region aside), other severity weights, the same two translations the other way
+  round, the same two with other texts or segments, and a comparison with no segment classified by all its reviewers.
+  Different names for the translations are a warning.
+- **Report**: `combined_reviews_<yyyyMMdd-HHmmss>.md`: the grouping, the two tables of figures, the agreement, the
+  severity weights and what is still to classify.
+
+**Tests** (`CombinedReviewTests`, blind workbooks made and filled in there): two reviewers, two runs and two texts
+against figures worked out by hand; the interval within groups; one workbook against `summarise_review`; a segment one
+reviewer hasn't classified; kappa; each refusal; another region, other names and the same
+file name in two folders; the report; the tool.  Checked by hand on the nine workbooks of the OpenAI experiment: the
+means, counts and agreement are those of the script that pooled them, and the intervals differ by at most 0.02, as the
+script draws other random numbers.
 
 ## 6. Studio projects (`lab/Checks/Inputs.cs`; tool `list_studio_projects`)
 
@@ -427,8 +462,7 @@ The COMET file in the tests is made by them, in the format in COMET's own source
 
 - Comparing two Studio projects, and suggested categories for the person to confirm.
 - Comparing two scored review workbooks: the MQM figures of a translation with and without the termbase side by side.
-- A second reviewer of the blind comparison workbook and their agreement (Cohen's kappa).
 - Other conditions (the full glossary, each segment's terms with inflection examples).
-- The quality score over all the runs: the blind review is of one run.
+- The quality score and the errors by dimension over several blind reviews: `combine_reviews` gives the penalties.
 - Missing terms after translation or target only, found by the model, or with the person's stop words.
 - Trados Cloud and `.sdltb`.

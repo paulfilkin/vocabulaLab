@@ -77,7 +77,7 @@ public sealed class CompareReviewTests : IDisposable
     private static string Text(Cell c) => c.InnerText;
 
     /// <summary>A sheet's rows as text, by one-based row and the cells in order.</summary>
-    private static List<(uint Row, string[] Cells)> Rows(string path, string sheet)
+    internal static List<(uint Row, string[] Cells)> Rows(string path, string sheet)
     {
         using var doc = SpreadsheetDocument.Open(path, false);
         return Sheet(doc, sheet).Descendants<Row>().Select(r => (r.RowIndex!.Value, r.Elements<Cell>().Select(Text).ToArray())).ToList();
@@ -96,7 +96,7 @@ public sealed class CompareReviewTests : IDisposable
     }
 
     /// <summary>Sets a cell as Excel saves it, through the shared strings.</summary>
-    private static void Set(string path, string sheet, string reference, string value)
+    internal static void Set(string path, string sheet, string reference, string value)
     {
         using var doc = SpreadsheetDocument.Open(path, true);
         var ws = Sheet(doc, sheet);
@@ -114,7 +114,7 @@ public sealed class CompareReviewTests : IDisposable
     }
 
     /// <summary>Fills one translation's version of a segment: category and severity pairs into the slots.</summary>
-    private static void Classify(string path, string segment, bool first, params (string Category, string? Severity)[] errors)
+    internal static void Classify(string path, string segment, bool first, params (string Category, string? Severity)[] errors)
     {
         var row = RowOf(path, segment, first);
         string[] slots = ["F", "H", "J"];

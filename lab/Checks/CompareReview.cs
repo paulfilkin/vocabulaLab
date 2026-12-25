@@ -14,6 +14,16 @@ public sealed record ReviewSide(string Label, string File, IReadOnlyList<ReviewC
 /// <summary>A dimension's errors and penalty on each side (the dimension is a category's text before its colon).</summary>
 public sealed record DimensionChange(string Dimension, int FirstErrors, int SecondErrors, double FirstPenalty, double SecondPenalty);
 
+/// <summary>An error a reviewer marked in one version of a segment, with its severity's weight.</summary>
+public sealed record ReviewedError(string Category, string Severity, double Weight);
+
+/// <summary>
+/// A segment of a blind comparison workbook, unblinded: its number, texts and source words, whether both translations
+/// are the same, and each translation's errors; not scored (and without errors) while a row is still to classify.
+/// </summary>
+public sealed record ReviewedSegment(string Segment, string Source, string FirstTarget, string SecondTarget, int Words, bool Identical, bool Scored,
+    IReadOnlyList<ReviewedError> First, IReadOnlyList<ReviewedError> Second);
+
 /// <summary>
 /// A filled-in blind comparison workbook, unblinded and scored the MQM way for each translation over the segments whose
 /// rows are all classified, with the paired difference (second minus first) per segment: segments better, worse and the
@@ -43,6 +53,9 @@ public sealed record CompareReviewResult(
     IReadOnlyList<(string Name, double Weight)> Severities,
     double? PassThreshold)
 {
+    /// <summary>Every segment of the workbook, in its order: what <see cref="CombinedReview"/> puts together.</summary>
+    public IReadOnlyList<ReviewedSegment> Reviewed { get; init; } = [];
+
     public double? PerThousand(ReviewSide side) => Words > 0 ? side.Penalty * 1000 / Words : null;
     public double? Score(ReviewSide side) => Words > 0 ? 100 * (1 - side.Penalty / Words) : null;
 
@@ -67,7 +80,7 @@ public static class CompareReview
     }
 
     /// <summary>A reviewed row: its segment and version, and its errors, or why it is still to classify.</summary>
-    private sealed record ReviewedRow(int Row, string Segment, string Version, List<(string Category, string Severity, double Weight)> Errors, bool Classified);
+    private sealed record ReviewedRow(int Row, string Segment, string Version, string Source, string Target, List<(string Category, string Severity, double Weight)> Errors, bool Classified);
 
     private static CompareReviewResult Read(string workbook, WorkbookPart book, double? passThreshold)
     {
@@ -88,6 +101,10 @@ public static class CompareReview
         var (segmentColumn, versionColumn) = (Column("Segment"), Column("Version"));
         var slots = Enumerable.Range(1, CompareWorkbook.Slots).Select(i => (Column($"Category {i}"), Column($"Severity {i}"))).ToList();
 
+        // Only combining several workbooks needs the texts, so a workbook without them is still scored.
+        var (sourceColumn, targetColumn) = (review.Header("Source"), review.Header("Target"));
+        string TextOf(int row, int? column) => column is { } c ? review.Get(row, c) : "";
+
         var rows = new List<ReviewedRow>();
         foreach (var r in review.Rows.Where(r => r > 1).Order())
         {
@@ -106,7 +123,7 @@ public static class CompareReview
                 if (c is null || s is null) { complete = false; continue; }
                 errors.Add((c, s, severities.First(x => x.Name == s).Weight));
             }
-            rows.Add(new ReviewedRow(r, segment, review.Get(r, versionColumn), errors, any && complete));
+            rows.Add(new ReviewedRow(r, segment, review.Get(r, versionColumn), TextOf(r, sourceColumn), TextOf(r, targetColumn), errors, any && complete));
         }
 
         // A segment is scored when every row it should have is there and classified.
@@ -114,24 +131,29 @@ public static class CompareReview
         var second = new List<(string Category, string Severity, double Weight)>();
         var differences = new List<double>();
         var unclassified = new List<string>();
+        var reviewed = new List<ReviewedSegment>();
         var words = 0;
         foreach (var (segment, k) in keys.OrderBy(k => Int(k.Key)))
         {
             var mine = rows.Where(x => x.Segment == segment).ToList();
             var a = mine.FirstOrDefault(x => x.Version is "A" || x.Version == CompareWorkbook.Same);
             var b = k.A == CompareWorkbook.ASame ? a : mine.FirstOrDefault(x => x.Version == "B");
-            if (a is null || b is null || !a.Classified || !b.Classified)
+            var (f, s) = k.A == CompareWorkbook.ASecond ? (b, a) : (a, b);
+            var scored = a is { Classified: true } && b is { Classified: true };
+            reviewed.Add(new ReviewedSegment(segment, (a ?? b)?.Source ?? "", f?.Target ?? "", s?.Target ?? "", k.Words, k.A == CompareWorkbook.ASame, scored,
+                scored ? Errors(f!) : [], scored ? Errors(s!) : []));
+            if (!scored)
             {
                 var open = mine.Where(x => !x.Classified).Select(x => $"row {x.Row}").ToList();
                 unclassified.Add($"segment {segment} ({(open.Count > 0 ? string.Join(", ", open) : "a row is missing")})");
                 continue;
             }
-            var (f, s) = k.A == CompareWorkbook.ASecond ? (b, a) : (a, b);
-            first.AddRange(f.Errors);
-            second.AddRange(s.Errors);
+            first.AddRange(f!.Errors);
+            second.AddRange(s!.Errors);
             differences.Add(s.Errors.Sum(e => e.Weight) - f.Errors.Sum(e => e.Weight));
             words += k.Words;
         }
+        static List<ReviewedError> Errors(ReviewedRow row) => row.Errors.Select(e => new ReviewedError(e.Category, e.Severity, e.Weight)).ToList();
 
         ReviewSide Side(string label, List<(string Category, string Severity, double Weight)> errors) => new(Label(label, 1), Label(label, 2),
             errors.GroupBy(e => (e.Category, e.Severity))
@@ -152,7 +174,7 @@ public static class CompareReview
             keys.Count, differences.Count, words, firstSide, secondSide, better, worse, differences.Count - better - worse,
             differences.Count == 0 ? null : differences.Average(), Bootstrap(differences), SignTest(better, worse),
             dimensions, unclassified, keys.Values.Sum(k => k.Terms), keys.Values.Sum(k => k.PreferredFirst), keys.Values.Sum(k => k.PreferredSecond),
-            severities, passThreshold);
+            severities, passThreshold) { Reviewed = reviewed };
     }
 
     /// <summary>A category's dimension: the text before its colon, or the whole category.</summary>
@@ -162,16 +184,25 @@ public static class CompareReview
     /// The 95% percentile bootstrap confidence interval of the mean: <see cref="Resamples"/> resamples with replacement,
     /// a fixed seed so the same review gives the same interval.  Null without values.
     /// </summary>
-    public static (double Low, double High)? Bootstrap(IReadOnlyList<double> values, int resamples = Resamples, int seed = BootstrapSeed)
+    public static (double Low, double High)? Bootstrap(IReadOnlyList<double> values, int resamples = Resamples, int seed = BootstrapSeed) =>
+        BootstrapWithin([values], resamples, seed);
+
+    /// <summary>
+    /// <see cref="Bootstrap"/> for the mean over several groups of values, each resampled within itself, so every
+    /// resample has as many values of each group as there are.  Null without values.
+    /// </summary>
+    public static (double Low, double High)? BootstrapWithin(IReadOnlyList<IReadOnlyList<double>> groups, int resamples = Resamples, int seed = BootstrapSeed)
     {
-        if (values.Count == 0) return null;
+        var count = groups.Sum(g => g.Count);
+        if (count == 0) return null;
         var random = new Random(seed);
         var means = new double[resamples];
         for (var i = 0; i < resamples; i++)
         {
             double sum = 0;
-            for (var j = 0; j < values.Count; j++) sum += values[random.Next(values.Count)];
-            means[i] = sum / values.Count;
+            foreach (var values in groups)
+                for (var j = 0; j < values.Count; j++) sum += values[random.Next(values.Count)];
+            means[i] = sum / count;
         }
         Array.Sort(means);
         return (means[(int)Math.Floor(0.025 * (resamples - 1))], means[(int)Math.Ceiling(0.975 * (resamples - 1))]);

@@ -36,6 +36,7 @@ name, which costs money, and writes the translations to its own folder.
 | `compare_translations` | Two translations of the same source, side by side: for example with and without the termbase, or human and machine, with the termbase's effect in percentage points.  Also writes a blind review workbook. |
 | `list_studio_projects` | The Trados Studio projects on this computer, so you can pick one instead of typing a path. |
 | `summarise_review` | A review workbook a person has filled in: the counts, the penalties and the MQM quality score.  For a blind comparison, both translations and the difference. |
+| `combine_reviews` | Several filled-in blind comparison workbooks together: more than one reviewer, run or text, and how far the reviewers agree. |
 | `compare_runs` | All the runs of a translation run together: the termbase's effect over the runs, and how much the model varies by itself. |
 | `run_translations` | Translating a document with an LLM, without and with the termbase, once or several times, for an experiment.  The translations come back as files to compare. |
 | `score_translations` | Two translations, or every run, scored automatically against a reference translation: chrF, and COMET from a file made outside the Lab. |
@@ -249,6 +250,43 @@ the first:
 
 Segments with a row not yet classified are listed and left out of the figures.
 
+### Several reviews together
+
+One review is one person's view of one run.  To use more than one reviewer, run or text, give the Assistant all the
+filled-in workbooks:
+
+> Combine the reviews in C:\\Examples\\vocabulaLab\\Review Anna.xlsx and C:\\Examples\\vocabulaLab\\Review Ben.xlsx.
+
+For a second reviewer, copy the workbook before anyone fills it in, and give each person a copy.  Don't change the texts
+in a workbook, and use the same severity weights in all of them.
+
+`combine_reviews` works out from the workbooks which belong together:
+
+- workbooks of the same two translations are **reviewers** of one comparison;
+- comparisons that share most of their source segments are **runs** of one text;
+- the others are different **texts**.
+
+The answer lists this grouping, so check it first.  Then it gives, overall and for each text, run and reviewer:
+
+- the mean difference in penalty per segment with its 95% confidence interval, the segments better, worse and the same,
+  and the sign test, read as for one review;
+- the same without the terminology errors, to see whether the rest of the translation changed.
+
+Each segment counts once.  Its penalty is the mean of its reviewers, and then of the text's runs, because two reviews of
+one segment aren't two independent results.  A segment that one reviewer hasn't finished is left out for all the
+reviewers of that comparison, and listed.
+
+For each pair of reviewers of one comparison, it gives their **agreement**:
+
+- on how many segments they gave the same verdict: the second translation better, worse or the same;
+- **Cohen's kappa**, which allows for chance.  Most segments are usually "the same", so two reviewers agree often
+  without trying.  1 is full agreement, and 0 is no more than chance;
+- where both saw a difference, how often it was in the same direction;
+- how many segments have two identical translations.  The verdicts can't differ there.
+
+Reviewers who agree can still both be wrong.  The Lab can't tell a person's workbook from one that an AI model filled
+in: don't mix the two in one figure.  Combine each kind by itself and compare the results.
+
 ## 8. Translating with an LLM
 
 To find out whether giving an LLM the termbase makes its translation better or worse, the Lab can make the
@@ -404,6 +442,7 @@ Each name ends with the time it was written:
 | the document's name | A before, after or target-only check.  The after check's review workbook has the same name and `.xlsx`. |
 | `compare_` | A comparison of two translations.  Its blind review workbook has the same name and `.xlsx`. |
 | `review_` | The summary of a review workbook. |
+| `combined_reviews_` | Several blind reviews together. |
 | `runs_` | The figures over all the runs of a translation run. |
 | `scores_` | Scores against a reference.  The folder with the same name and `_comet` holds the files for COMET. |
 
@@ -492,6 +531,10 @@ The Lab stops with a message that explains what to do.  The Assistant passes it 
 | compare_translations compares two files, not Studio projects | Give the `.sdlxliff` or `.tmx` file of each translation. |
 | No segment is translated in both files and in … | The reference is of another text, or is split into segments differently.  Make it from the same source file. |
 | No score in … is for these translations and this reference | The COMET file is from other texts.  Run the command again on the files the Lab wrote, without changing them. |
+| … has no segment fully classified | The workbook isn't filled in, or no segment has all its rows done.  Leave it out, or have it finished. |
+| … name the same two translations but differ in segment … | A text was changed in one of the workbooks.  Copy that reviewer's choices into a copy of the original. |
+| … have different severity weights | The weights on the Settings sheets differ.  Set the same ones in every workbook, then combine again. |
+| … compare the same two translations the other way round | One comparison had the translations in the other order.  Compare them again with the same one first. |
 | The … sheet has lost its list, or has no … column | The review workbook's layout was changed.  Copy the reviewer's choices into the workbook as the Lab wrote it. |
 | The Assistant gives up waiting | A large document can take longer than the Assistant waits.  Raise "Wait for answers" in the server's settings in vocabula. |
 | The server doesn't start, or shows no tools | See the install guide, `Installing vocabulaLab.pdf`: the .NET 10 runtime, the exe's path, and Unblock. |
