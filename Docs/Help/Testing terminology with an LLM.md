@@ -43,8 +43,8 @@ around those terms rose from 22 to 34, mostly grammar and spelling, while style 
 
 ## 2. What you need
 
-- vocabula with vocabulaLab connected (`Installing vocabulaLab.pdf`).  The server's status should read "Connected, 8
-  tools".  With fewer, your copy is older than this guide: `compare_runs` and `score_translations` are missing.
+- vocabula with vocabulaLab connected (`Installing vocabulaLab.pdf`).  The server's status should read "Connected, 9
+  tools".  With fewer, your copy is older than this guide, and some of the tools it uses are missing.
 - A key for an LLM service: Anthropic, OpenAI, or a service that takes OpenAI's requests.  Put it in the server's
   Environment in vocabula, never in the chat (the help, section 8).
 - Three files, described in section 3: a source text, a termbase and a reference translation.
@@ -197,8 +197,8 @@ The reviewer fills in the Review sheet: for each row, up to three errors, each w
   and marking it again would count the same thing twice.  Mark a term as an error when it is wrong or misleading.
 - Use the same severity for the same error in A and B.
 
-A second reviewer makes the result stronger, but the Lab doesn't work out how far two reviewers agree.  Give each one
-a copy and compare the summaries.
+A second reviewer makes the result stronger.  Copy the workbook before anyone fills it in, and give each reviewer a
+copy.
 
 When it is done:
 
@@ -211,6 +211,15 @@ Read:
 2. **Better, worse and the same**, and the sign test.
 3. **The errors by dimension.**  This is where the thesis found its effect: fewer style errors, more grammar and
    spelling errors.  Look for errors that moved from terminology to grammar.
+
+With more than one filled-in workbook, from another reviewer, another run or another text, ask for them together:
+
+> Combine the reviews in these workbooks: …
+
+Check the grouping in the answer first: which workbooks are reviewers of one comparison, and which are runs of one text.
+The overall difference is read as above.  For two reviewers, it also gives how often they agreed, and Cohen's kappa,
+which allows for chance.  When they disagree often, look at those segments with them before you trust the result.
+Don't combine a person's review with an AI model's in one figure.
 
 ### Step 7: score every run
 
@@ -241,7 +250,7 @@ Then check the scores of step 7.  If they point the other way from the review, l
 most before you trust either.
 
 "No difference shown" isn't "no difference".  With 75 segments, only a clear effect shows.  For a small one, use more
-text.
+text, and combine the reviews.
 
 Write down with the result: the model's name as returned, the dates, the number of runs, the termbase's and the
 source's SHA-256 (all in `run.json`), who reviewed, and the COMET model if you used one.
@@ -253,7 +262,8 @@ source's SHA-256 (all in `run.json`), who reviewed, and the COMET model if you u
 - **Other ways of giving terminology.**  The Lab sends each segment's own terms, not the whole glossary.
 - **A reviewer can guess.**  The workbook hides which translation is which, but it lists each segment's approved terms,
   so a reviewer may work out which version used them.
-- **One review is of one run.**  The runs of the same condition differ, and the review doesn't measure by how much.
+- **One review is of one run.**  The runs of the same condition differ, and one review doesn't measure by how much.
+  Have a second run reviewed too, and combine the reviews.
 
 ## 7. A worked example
 
@@ -309,7 +319,7 @@ terminology to improve.
 
 | What you see | What to do |
 |---|---|
-| The server shows fewer than 8 tools | Install the newest release of the Lab. |
+| The server shows fewer than 9 tools | Install the newest release of the Lab. |
 | Many segments fail, or replies are cut off | Ask for smaller batches.  With Ollama, the default context is small: set the environment variable `OLLAMA_CONTEXT_LENGTH` to 8192 or more and start Ollama again. |
 | A model on your own computer takes minutes for each batch | It may be a model that reasons before it answers.  Use one that doesn't, or turn reasoning off in the model. |
 | "More than one model name" | The service changed the model during the run.  Name a dated version of the model if the service has one, and start again. |

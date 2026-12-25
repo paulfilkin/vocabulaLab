@@ -28,4 +28,18 @@ public static class ReviewTools
         catch (CheckException ex) { throw new McpException(ex.Message, ex); }
         catch (IOException ex) { throw new McpException($"The workbook can't be read ({ex.Message}).", ex); }
     }
+
+    [McpServerTool(Name = "combine_reviews", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("Puts several filled-in blind review workbooks of compare_translations together: more than one reviewer, run or text.  Use summarise_review for one workbook and for its errors by dimension.  Workbooks of the same two translations are reviewers of one comparison; comparisons that share most of their source segments are runs of one text; the result lists the grouping, so show it to the person.  Gives the mean penalty difference per segment (the second translation's minus the first's: below 0, the second is better) with its 95% bootstrap confidence interval, the segments better, worse and the same, and the exact sign test: overall, by text, by run and by reviewer, with all errors and without the terminology errors.  A segment's penalty is the mean of its reviewers and then of its runs.  When the interval includes 0, the reviews don't show a difference.  For each pair of reviewers of one comparison it gives how often they gave the same verdict, Cohen's kappa, and how often they agreed on the direction where both saw a difference.  A segment counts only when every reviewer of that comparison has classified it; the others are listed.  Refuses workbooks with different languages or severity weights, or with nothing classified.  Returns the figures and the path of a Markdown report.  It can't tell a person's review from a model's: ask who filled in each workbook, and don't combine the two into one figure without saying so.  Ask the person for the full paths when they haven't given them.")]
+    public static string CombineReviews(
+        [Description("Full paths of the filled-in blind review workbooks (.xlsx), each once.")] string[] workbooks)
+    {
+        try
+        {
+            var result = CombinedReview.Run(workbooks);
+            return Report.Summary(result, Report.Write(result, DocumentTools.ReportFolder));
+        }
+        catch (CheckException ex) { throw new McpException(ex.Message, ex); }
+        catch (IOException ex) { throw new McpException($"A workbook can't be read ({ex.Message}).", ex); }
+    }
 }

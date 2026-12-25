@@ -38,7 +38,7 @@ If there is no Unblock box in Properties, the zip isn't marked and there is noth
    the key.  vocabula keeps the values encrypted.  You can add a key later; switch the server off and on after.
 6. Make sure "On: connect and offer its tools" is ticked, and save.
 
-The server's status should read "Connected, 8 tools".
+The server's status should read "Connected, 9 tools".
 
 ## 4. Check it works
 
@@ -61,6 +61,8 @@ The other checks, in your own words:
   review workbook, in which the reviewer can't see which translation is which.
 - **Summarise a review**: either review workbook, after a person has set the MQM categories and severities in
   Excel.  Ask for a pass threshold, such as 99, if you want pass or fail.
+- **Combine several blind reviews**, from more than one reviewer, run or text: the difference over all of them, and how
+  far the reviewers agree.
 - **Translate with an LLM**, without and with the termbase, for an experiment: name the service and the model.  This
   needs a key in the server's Environment (section 3), sends the source text to that service and costs money.  It
   runs in the background; ask the Assistant how it is going.
@@ -89,8 +91,8 @@ address bar to open the folder.
 
 1. In vocabula, switch the server off: untick "On" in its settings.
 2. Download the new release, unblock it as in section 2, and unpack it over the old files.
-3. Tick "On" again.  The status should read "Connected, 8 tools" for v0.4.0.  Fewer means that vocabula still starts an
-   older copy: check the path in Command.
+3. Tick "On" again.  The status should read "Connected, 9 tools".  Fewer means that vocabula still starts an older
+   copy: check the path in Command.
 
 Your settings, keys and earlier reports stay as they are.  The PDFs in the zip belong to the release they came with, so
 read the new ones.
