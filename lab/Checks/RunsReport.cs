@@ -28,6 +28,7 @@ public static partial class Report
         sb.Append(Invariant, $"- {RunsEntriesNote}\n");
         ByEntrySummary(sb, r.ByEntry);
         if (r.ByEntry.Changed.Count > 0) sb.Append("- ").Append(TwoIntervalsNote).Append('\n');
+        ReferenceSummary(sb, r.Reference, "without the termbase", "with the termbase");
         sb.Append("\nEach run, preferred term without / with the termbase, with the exact sign test on the pairs gained and lost.  ").Append(PairsTestNote).Append('\n');
         foreach (var x in r.Runs) sb.Append(Invariant, $"- run {x.Run}: {Rate(x.Effect.First.Preferred)} / {Rate(x.Effect.Second.Preferred)} ({Change(x.Effect.First.Preferred, x.Effect.Second.Preferred)}); gained {x.Gained}, lost {x.Lost}, {SignText(x.P)}\n");
         sb.Append("\nRun to run (segments whose text differs; segment and entry pairs whose term outcome differs):\n");
@@ -57,6 +58,7 @@ public static partial class Report
         foreach (var f in r.Figures) sb.Append(Invariant, $"| {f.Name} | {ShareText(f.Without)} | {ShareText(f.With)} | {PointsText(f.Change)} |\n");
         sb.Append('\n').Append(DirectionText(r)).Append("\n\n").Append(RunsEntriesNote).Append("\n\n");
         ByEntryMarkdown(sb, r.ByEntry, "##", TwoIntervalsNote);
+        ReferenceMarkdown(sb, r.Reference, "without the termbase", "with the termbase");
 
         sb.Append("## Each run\n\nEach rate is without / with the termbase.  Gained and lost are the segment and entry pairs that have the preferred term only with, and only without, the termbase; p is the exact sign test on them (McNemar's test).  ").Append(PairsTestNote).Append("\n\n");
         sb.Append("| Run | Segments | Untranslated | Pairs | Preferred term | Change | Preferred or admitted | Forbidden | Consistent | Mixed | Gained | Lost | p |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
@@ -81,6 +83,7 @@ public static partial class Report
         sb.Append(Invariant, $"Run folder: {r.Folder}{end}");
         sb.Append(Invariant, $"Model: {r.Provider} {r.Model}; returned: {(r.ModelsReturned.Count == 0 ? "no name" : string.Join(", ", r.ModelsReturned.Keys))}{end}");
         sb.Append(Invariant, $"Source: {r.Source}{end}");
+        if (r.Reference is { } reference) sb.Append(Invariant, $"Reference: {reference.Path}{end}");
         sb.Append(Invariant, $"Termbase: {r.Termbase}{end}");
         sb.Append(Invariant, $"Source language: {r.SourceLanguage}; target language: {r.TargetLanguage}{end}");
         sb.Append(Invariant, $"Runs compared: {r.Runs.Count} of {r.RunsAsked}.{end}");

@@ -66,7 +66,7 @@ without the termbase, and the effect comes out smaller than on your own texts.
 
 - A person's translation of the same source, segment for segment, as a `.tmx`, an `.sdlxliff` or a Studio project.
 - Never one made by an LLM: it scores translations of its own kind too high.
-- Without one, leave out steps 2 and 7.  The experiment still works.
+- Without one, leave out steps 2 and 7, and the reference in step 4.  The experiment still works.
 
 ### The example
 
@@ -112,16 +112,18 @@ Look at **the segments with a term** and the entries used.  In the example, 72 o
 choose another text or add entries.  Correct the termbase now: a change after step 3 spoils the comparison, and the
 Lab warns you of it.
 
-### Step 2: find the ceiling
+### Step 2: check the reference
 
 > Check C:\\Examples\\vocabulaLab\\MDR vigilance\\mdr-vigilance-reference.tmx against the same termbase after
 > translation, from English to German.
 
 This checks the person's translation.  Even a good one doesn't use every preferred term: a pronoun or a rephrasing
-counts as not used.  Its share is the most you can expect from the model.  In the example it is 270 of 274, 98.5%.
-Note its mixed entries too, to compare with the model's in step 4: 3 of the 25 entries in two or more segments.
+counts as not used.  In the example its share is 270 of 274, 98.5%, and 3 of the 25 entries in two or more segments are
+mixed.  Step 4 sets these figures beside the model's.  They show what one person's translation has, not the most a model
+can reach: a model given the terms can score higher (see the end of section 7).
 
-A term with a low share here is a fault in the termbase, not in the translation.  Correct the entry or take it out.
+Look at each term with a low share here.  Either the translator chose a shorter form or a pronoun, or the entry is
+wrong for this text: then correct it or take it out.
 This step found such a fault in the example: "Nutzer", listed as a deprecated term for user, was also found in
 "Nutzen", benefit.
 
@@ -147,7 +149,8 @@ again with smaller batches ("in batches of 5").
 If you will also review the translations, let someone else do this step, or do it after step 6.  Its figures can
 influence a review.
 
-> Compare all the runs of that translation run.
+> Compare all the runs of that translation run, with C:\\Examples\\vocabulaLab\\MDR vigilance\\mdr-vigilance-reference.tmx
+> as the reference.
 
 Read, in this order:
 
@@ -160,14 +163,17 @@ Read, in this order:
    one-sentence result: the change is shown, it isn't shown, or there are too few entries to tell.  The interval by
    entry shows the size of the change, and doesn't decide.  The largest parts are the entries most of the change comes
    from.
-4. **Run to run.**  Two runs of the same condition differ too.  The share of term outcomes that differ between the
+4. **Beside the reference.**  The person's translation, given the same check over the same segments.  A share close to it
+   is as good as this measure can show.  A share above it isn't necessarily better: look at the entries for which the
+   reference has no preferred term, and at what it has instead.
+5. **Run to run.**  Two runs of the same condition differ too.  The share of term outcomes that differ between the
    conditions should be well above the share that differs between two runs of the same condition.
-5. **With a forbidden term.**  This should fall.
-6. **Consistent and mixed entries.**  Of the entries in two or more segments, the share with the same preferred or
+6. **With a forbidden term.**  This should fall.
+7. **Consistent and mixed entries.**  Of the entries in two or more segments, the share with the same preferred or
    admitted term throughout, and the share that changes: a text that uses "Produkt" in some segments and the deprecated
    "Gerät" or another wording in others is mixed.  A mixed entry isn't always an error, as the wording can be a pronoun.
-   Set the share beside the person's translation in step 2.
-7. **Each run's sign test.**  This is McNemar's test in its exact form.  A p below 0.05 means that the pairs gained and
+   The reference's shares are beside them.
+8. **Each run's sign test.**  This is McNemar's test in its exact form.  A p below 0.05 means that the pairs gained and
    lost in that run are unlikely to be chance.  It counts every pair as separate evidence, also the pairs of one entry,
    so rely on the result by entry when the two differ.
 
@@ -319,6 +325,12 @@ The experiment was then run in full with OpenAI's `gpt-5.5-2026-04-23`: this tex
 runs each, with a blind review by AI reviewers.  On this text the model already used 94.7% of the preferred terms
 without the termbase, and 99.1% with it.  The review showed no difference in quality.  On a text about machinery, where
 the share rose from 81.7% to 98.9%, the review found clearly fewer errors with the termbase.
+
+With the termbase, both shares are above the official German's, which has 98.5% in this text and 86.1% in the machinery
+text.  In the machinery text the official German has no preferred term in 21 places.  In 15 of them it has the shorter
+"Schutzeinrichtung", which the termbase admits.  Over the five runs, the model has the full term in 101 of the 105
+(21 places in five runs).  That follows the termbase more closely than the translator did, but doesn't show that the
+German is better.  In this text the difference is one or two places in a run, too few to mean anything.
 
 So check the share without the termbase first (step 4): when it is already high, there is little left for the
 terminology to improve.

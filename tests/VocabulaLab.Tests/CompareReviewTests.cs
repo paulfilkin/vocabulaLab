@@ -354,7 +354,7 @@ public sealed class CompareReviewTests : IDisposable
     public void The_tools_write_and_summarise_the_workbook()
     {
         DocumentTools.ReportFolder = Path.Combine(_folder, "tool");
-        var text = CompareTools.CompareTranslations(Without(), With(), _termbase, "en", "de", "without termbase", "with termbase", TestContext.Current.CancellationToken);
+        var text = CompareTools.CompareTranslations(Without(), With(), _termbase, "en", "de", "without termbase", "with termbase", cancellationToken: TestContext.Current.CancellationToken);
 
         var workbook = Assert.Single(Directory.GetFiles(DocumentTools.ReportFolder, "*.xlsx"));
         Assert.Equal(Path.ChangeExtension(Assert.Single(Directory.GetFiles(DocumentTools.ReportFolder, "*.md")), ".xlsx"), workbook);

@@ -251,6 +251,75 @@ public sealed class RunsCheckTests : IDisposable
         Assert.Contains("- model-a: run1-without.tmx, run1-with.tmx", report);
 
         Assert.Contains("There is no run.json", Assert.Throws<McpException>(() => CompareTools.CompareRuns("no-such-run", cancellationToken: Cancel)).Message);
-        Assert.Contains("There is no termbase", Assert.Throws<McpException>(() => CompareTools.CompareRuns("three", Path.Combine(_folder, "none.ttb"), Cancel)).Message);
+        Assert.Contains("There is no termbase", Assert.Throws<McpException>(() => CompareTools.CompareRuns("three", Path.Combine(_folder, "none.ttb"), cancellationToken: Cancel)).Message);
+    }
+
+    /// <summary>A person's translation of the runs' text: the terms, or a null for an untranslated segment.</summary>
+    private string Reference(params string?[] terms)
+    {
+        var folder = Path.Combine(_folder, "person");
+        Directory.CreateDirectory(folder);
+        Tmx(folder, 1, false, terms);
+        return Path.Combine(folder, TranslationRun.FileName(1, false));
+    }
+
+    [Fact]
+    public void The_runs_are_set_beside_a_reference()
+    {
+        var folder = ThreeRuns();
+        var plain = RunsCheck.Run(folder, cancel: Cancel);
+        var r = RunsCheck.Run(folder, referencePath: Reference("Drucker", "Stromkabel", "Drucker"), cancel: Cancel);
+        var b = r.Reference!;
+
+        Assert.Null(plain.Reference);
+        Assert.Equal((3, 3), (b.Runs, b.Pairs));
+        // The reference has 2 of 3 in every run; the translations' figures are those of the runs, as every segment is in it.
+        Assert.Equal(2.0 / 3, b.Figures[0].Reference!.Value, 9);
+        Assert.Equal(r.Figures.Select(f => (f.Name, f.Without, f.With)), b.Figures.Select(f => (f.Name, f.First, f.Second)));
+        Assert.Equal(plain.Figures, r.Figures);
+        Assert.Equal((false, true), (b.Figures[0].FirstHigher, b.Figures[0].SecondHigher)); // 1/3 and 8/9
+
+        // The cable's one segment counts once for the reference and three times for the runs.
+        var cable = Assert.Single(b.Without);
+        Assert.Equal(("power cable", 1, 3, 0, 3), (cable.SourceTerms[0], cable.Segments.Count, cable.Pairs, cable.First, cable.Second));
+        Assert.Equal(("Stromkabel", 1), (cable.Instead.Renderings[0].Term, cable.Instead.Renderings[0].Segments));
+
+        foreach (var output in new[] { Report.Summary(r, null), Report.Markdown(r) })
+        {
+            // The mean of the runs against the reference's.
+            Assert.Contains("- Higher than the reference: with the termbase (preferred term 88.9% against 66.7%).  That isn't necessarily better", output);
+            Assert.Contains("- The reference has no preferred term in 1 of the 3 pairs.  In those pairs, the 3 runs added together, the translations have it: without the termbase 0 of 3; with the termbase 3 of 3.", output);
+        }
+        Assert.Contains("over the 3 segment and entry pairs translated in all three, the mean of the 3 runs:\n- Preferred term: 33.3% / 88.9% / 66.7%", Report.Summary(r, null));
+        Assert.Contains("| | Without the termbase | With the termbase | Reference |", Report.Markdown(r));
+        Assert.DoesNotContain("reference", Report.Markdown(plain), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void The_references_share_leaves_out_what_a_run_left_untranslated()
+    {
+        var folder = ThreeRuns();
+        Tmx(folder, 1, false, null, "Stromkabel", "Drucker");
+        var b = RunsCheck.Run(folder, referencePath: Reference("Drucker", "Stromkabel", "Drucker"), cancel: Cancel).Reference!;
+
+        // 1 of 2 in run 1 and 2 of 3 in the others.
+        Assert.Equal((1.0 / 2 + 2.0 / 3 + 2.0 / 3) / 3, b.Figures[0].Reference!.Value, 9);
+        Assert.Equal(3, b.Pairs);
+
+        // Untranslated in the reference: left out of every run and listed once.
+        b = RunsCheck.Run(folder, referencePath: Reference("Drucker", null, "Drucker"), cancel: Cancel).Reference!;
+        Assert.Equal((2, 1.0), (b.Pairs, b.Figures[0].Reference));
+        Assert.Single(b.Untranslated);
+        Assert.Empty(b.Absent);
+    }
+
+    [Fact]
+    public void The_runs_tool_takes_a_reference_and_refuses_a_run_file()
+    {
+        var folder = ThreeRuns();
+        DocumentTools.ReportFolder = _folder;
+        Assert.Contains("- Preferred term: 33.3% / 88.9% / 66.7%", CompareTools.CompareRuns("three", reference: Reference("Drucker", "Stromkabel", "Drucker"), cancellationToken: Cancel));
+        Assert.Contains("is one of the translations compared",
+            Assert.Throws<McpException>(() => CompareTools.CompareRuns("three", reference: Path.Combine(folder, "run2-with.tmx"), cancellationToken: Cancel)).Message);
     }
 }

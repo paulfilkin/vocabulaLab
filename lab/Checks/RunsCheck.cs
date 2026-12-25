@@ -26,8 +26,8 @@ public sealed record FigureAcrossRuns(string Name, Spread? Without, Spread? With
 public sealed record Variation(int Comparisons, double? Text, double? Terms);
 
 /// <summary>
-/// All the runs of a translation run (<see cref="TranslationRun"/>), each compared and taken together, and the change by
-/// entry with the runs added together.
+/// All the runs of a translation run (<see cref="TranslationRun"/>), each compared and taken together, the change by
+/// entry with the runs added together and, when one was given, a person's translation beside them.
 /// </summary>
 public sealed record RunsResult(
     string Folder,
@@ -47,6 +47,9 @@ public sealed record RunsResult(
     IReadOnlyDictionary<string, IReadOnlyList<string>> ModelsReturned,
     IReadOnlyList<string> Warnings)
 {
+    /// <summary>The runs beside a person's translation; null when no reference was given.</summary>
+    public BesideReference? Reference { get; init; }
+
     /// <summary>The runs whose share with the preferred term was higher, lower and the same with the termbase.</summary>
     public (int Higher, int Lower, int Same) Direction
     {
@@ -65,7 +68,7 @@ public sealed record RunsResult(
 /// </summary>
 public static class RunsCheck
 {
-    public static RunsResult Run(string folder, string? termbasePath = null, CancellationToken cancel = default)
+    public static RunsResult Run(string folder, string? termbasePath = null, string? referencePath = null, CancellationToken cancel = default)
     {
         var record = Read(folder);
         string Text(string name) => record[name]?.GetValue<string>() ?? throw Lost(folder, name);
@@ -82,11 +85,12 @@ public static class RunsCheck
 
         var models = Models(record, warnings);
 
+        var reference = ReferenceTranslation.At(referencePath, termbase, source, target);
         var compared = new List<(int Run, CompareResult Result)>();
         foreach (var (run, first, second) in Whole(folder, record, asked, warnings))
         {
             cancel.ThrowIfCancellationRequested();
-            compared.Add((run, CompareCheck.Run(first, second, termbase, source, target, TranslationRun.Without, TranslationRun.With, cancel)));
+            compared.Add((run, CompareCheck.Run(first, second, termbase, source, target, TranslationRun.Without, TranslationRun.With, reference, cancel)));
         }
         if (compared.Count == 0)
             throw new CheckException($"No run in {folder} has both of its files translated, so there is nothing to compare.  {string.Join("  ", warnings)}");
@@ -104,18 +108,17 @@ public static class RunsCheck
         FigureAcrossRuns Figure(string name, Func<SideRates, double?> rate) => new(name,
             Spread.Of(runs.Select(r => rate(r.Effect.First))), Spread.Of(runs.Select(r => rate(r.Effect.Second))),
             Spread.Of(runs.Select(r => rate(r.Effect.Second) - rate(r.Effect.First))));
-        FigureAcrossRuns[] figures =
-        [
-            Figure("Preferred term", s => s.Preferred), Figure("Preferred or admitted", s => s.Accepted),
-            Figure("With a forbidden term", s => s.Forbidden), Figure("Consistent entries", s => s.Consistent),
-            Figure("Mixed entries", s => s.Mixed),
-        ];
+        var figures = SideRates.All.Select(s => Figure(s.Name, s.Rate)).ToList();
+        var results = compared.Select(c => c.Result).ToList();
 
         var without = compared.Select(c => Version.Of(c.Result, first: true)).ToList();
         var with = compared.Select(c => Version.Of(c.Result, first: false)).ToList();
         return new RunsResult(folder, Text("provider"), Text("model"), Text("source"), termbase, compared[0].Result.SourceLanguage,
-            compared[0].Result.TargetLanguage, asked, runs, figures, EntryEffect.Of(compared.Select(c => c.Result).ToList()), Within(without), Within(with),
-            Differences(without.Zip(with)), models.ToDictionary(m => m.Key, m => (IReadOnlyList<string>)m.Value), warnings);
+            compared[0].Result.TargetLanguage, asked, runs, figures, EntryEffect.Of(results), Within(without), Within(with),
+            Differences(without.Zip(with)), models.ToDictionary(m => m.Key, m => (IReadOnlyList<string>)m.Value), warnings)
+        {
+            Reference = BesideReference.Of(results),
+        };
     }
 
     /// <summary>A warning when the run's record isn't of a finished run.</summary>

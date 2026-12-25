@@ -33,11 +33,11 @@ name, which costs money, and writes the translations to its own folder.
 | `check_document`, mode **before** | A document being prepared for translation: which termbase terms it uses, how often, and which frequent terms the termbase lacks. |
 | `check_document`, mode **after** | A translation: whether each segment used the termbase's preferred target term.  Also writes an Excel review workbook. |
 | `check_document`, mode **target only** | A translation without its source: which of the termbase's terms it uses, by status. |
-| `compare_translations` | Two translations of the same source, side by side: for example with and without the termbase, or human and machine, with the termbase's effect in percentage points.  Also writes a blind review workbook. |
+| `compare_translations` | Two translations of the same source, side by side: for example with and without the termbase, or human and machine, with the termbase's effect in percentage points and, if you have one, a person's translation beside them.  Also writes a blind review workbook. |
 | `list_studio_projects` | The Trados Studio projects on this computer, so you can pick one instead of typing a path. |
 | `summarise_review` | A review workbook a person has filled in: the counts, the penalties and the MQM quality score.  For a blind comparison, both translations and the difference. |
 | `combine_reviews` | Several filled-in blind comparison workbooks together: more than one reviewer, run or text, and how far the reviewers agree. |
-| `compare_runs` | All the runs of a translation run together: the termbase's effect over the runs, and how much the model varies by itself. |
+| `compare_runs` | All the runs of a translation run together: the termbase's effect over the runs, how much the model varies by itself and, if you have one, a person's translation beside them. |
 | `run_translations` | Translating a document with an LLM, without and with the termbase, once or several times, for an experiment.  The translations come back as files to compare. |
 | `score_translations` | Two translations, or every run, scored automatically against a reference translation: chrF, and COMET from a file made outside the Lab. |
 | `translation_status` | How far a translation run has got, and its files. |
@@ -252,6 +252,30 @@ The report has the same figures, before the totals, the entries, the mixed entri
 
 This short example has only three entries, so there are too few to tell.
 
+### Beside a person's translation
+
+Is 95% a good share?  A person's translation doesn't reach 100% either, because a translator sometimes writes a pronoun
+or a shorter form.  If you have a person's translation of the same source, name it as the reference:
+
+> Compare C:\\Work\\guide-plain.tmx and C:\\Work\\guide-terms.tmx against Products.ttb, English to German, with
+> C:\\Work\\guide-human.tmx as the reference.
+
+The reference can be a `.tmx`, an `.sdlxliff` or a Studio project.  It is matched by source text, and gets the same check
+as the two translations.  The answer and the report then have a part of their own, **Beside the reference**:
+
+- **The shares** of the two translations and of the reference, over the segments that all three have translated.  When
+  segments are missing from the reference, or untranslated in it, these figures can differ from the ones above.  The
+  segments left out are listed.
+- **Higher than the reference**: a translation whose share is above the reference's.  That isn't necessarily better: a
+  machine can repeat the full term where a person writes a shorter form.  Read some of those segments to decide.
+- **Where the reference has no preferred term**: in how many places, how often each translation has it there, and by
+  entry what the reference has instead.  **None found** means that the check found none of the entry's terms.  The
+  reference can have a pronoun, another wording, a compound or the term with other words in between, or leave it out.
+
+The change from the first translation to the second doesn't use the reference.  The Lab can't tell who made the
+reference, so make sure that it is a person's.  If the termbase was made from the reference, or corrected against it,
+the reference's share is higher than another good translation would get.
+
 ### The blind review
 
 The term figures show whether the translation used the termbase's terms, not whether the rest of it got better or
@@ -445,6 +469,8 @@ Then have the blind review workbook reviewed and summarised (section 7).
 - **Each run**: its own figures, the pairs that gained and lost the preferred term with the termbase, and a sign test
   on them (McNemar's test).  A small p means the split is unlikely to be chance.  This test counts every pair as separate
   evidence, also the pairs of one entry, so its p is often much smaller than the one by entry.
+- **Beside the reference**, when you name a person's translation in the question: its shares beside the means over the
+  runs, as in section 7.
 - **Run to run**: how many segments two runs of the same condition translate differently, and how many term outcomes
   differ, beside the same figures between the two conditions.  When the conditions differ no more than two runs of the
   same condition do, the difference is the model's own variation.
@@ -571,6 +597,8 @@ the findings to review with their source and target text, the mixed entries, and
   chance is an unlikely explanation.
 - **By entry** (sections 7 and 8), go by the test and not by the interval: the test decides whether a change is shown,
   and the interval shows its size.
+- **A share above the reference's** (section 7) isn't necessarily better.  The reference shows what one person's
+  translation has, not the most that is possible.
 - **A blind review without each entry** (section 7) shows whether the result depends on one entry.  It doesn't show that
   the entry is right or wrong, or what several entries do together.
 - **Each figure answers its own question.**  The term shares measure whether the termbase was followed, chrF and COMET how
@@ -616,6 +644,9 @@ The Lab stops with a message that explains what to do.  The Assistant passes it 
 | There is no termbase at …, where the run had it | The termbase has moved since the run.  Give its path now. |
 | No run in … has both of its files translated | The run stopped early, or its segments failed.  Ask how the run went, then translate again. |
 | compare_translations compares two files, not Studio projects | Give the `.sdlxliff` or `.tmx` file of each translation. |
+| … is one of the translations compared | The reference has to be another file: a person's translation of the same source.  Or leave it out. |
+| The reference can't be used | The reason follows: its path, its languages or its file type, or it has no translated text. |
+| No segment that is in both translations is translated in … | The reference is of another text, or is split into segments differently.  Make it from the same source file. |
 | No segment is translated in both files and in … | The reference is of another text, or is split into segments differently.  Make it from the same source file. |
 | No score in … is for these translations and this reference | The COMET file is from other texts.  Run the command again on the files the Lab wrote, without changing them. |
 | … has no segment fully classified | The workbook isn't filled in, or no segment has all its rows done.  Leave it out, or have it finished. |

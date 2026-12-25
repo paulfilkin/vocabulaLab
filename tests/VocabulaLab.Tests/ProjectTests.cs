@@ -165,6 +165,23 @@ public sealed class ProjectTests : IDisposable
     }
 
     [Fact]
+    public void A_project_can_be_the_reference_of_a_comparison()
+    {
+        string Translation(string name, string printer) => TestFiles.Sdlxliff(_folder, name, "en-GB", "de-DE",
+            ("The printer is ready.", $"Der {printer} ist bereit."),
+            ("Connect the power cable.", "Schließen Sie das Netzkabel an."),
+            ("The printer needs a power cable.", $"Der {printer} braucht ein Netzkabel."),
+            ("Open the paper tray.", "Öffnen Sie das Papierfach."));
+        var r = CompareCheck.Run(Translation("a.sdlxliff", "Printer"), Translation("b.sdlxliff", "Drucker"), _termbase, "en", "de", "a", "b",
+            ReferenceTranslation.At(_project, _termbase, "en", "de"), Cancel);
+
+        // Both files of the project are read: Drucker and Stromkabel in one, Printer and Netzkabel in the other; the tray is untranslated.
+        Assert.Equal([(0, _printer, 3), (1, _cable, 2), (2, _printer, 1), (2, _cable, 3)], r.Reference!.Pairs.Select(p => (p.Segment, p.Finding.Entry, p.Reference.Rank)));
+        Assert.Equal((0.5, 0.5, 1), (r.Reference.First.Preferred, r.Reference.Reference.Preferred, r.Reference.Second.Preferred));
+        Assert.Equal(["4"], r.Reference.Untranslated);
+    }
+
+    [Fact]
     public void Reports_and_the_workbook_name_each_file()
     {
         var r = AfterCheck.Run(_project, _termbase, "en", "de", Cancel);
