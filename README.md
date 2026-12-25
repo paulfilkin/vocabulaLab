@@ -47,6 +47,7 @@ what it finds.
   Lab works out how often it is wrong.
 - **Puts several blind reviews together.**  More than one reviewer, run or text in one result, with how far the
   reviewers agree.
+- **Plans an experiment.**  Whether a text and a termbase can show an effect, before any translation is paid for.
 - **Translates with an LLM.**  Anthropic, OpenAI or an OpenAI-compatible service, without and with the termbase, as many
   times as you ask.
 - **Separates the effect from chance.**  Confidence intervals over the runs, sign tests, and how much the model varies by
@@ -69,6 +70,9 @@ what it finds.
 | 4. Score every run against a person's translation | `score_translations` | Whether the translation with the termbase is closer to the person's |
 
 Step 2 measures terminology only.  The blind review in step 3 is the measure of quality.
+
+Before you pay for step 1, `plan_experiment` shows whether the text has enough terms that can change for step 2 to show an
+effect.
 
 ### What the tests found
 
@@ -116,6 +120,7 @@ step by step, from choosing the text to drawing a conclusion, so that you can te
 | `summarise_review` | A review workbook a person has filled in: the counts, the penalties and the MQM quality score, with pass or fail against a threshold.  For a blind review, the figures for both translations and the difference, with a 95% confidence interval and a sign test, and the difference without each termbase entry. |
 | `sample_term_check` | How often the term check is wrong on a translation: writes an Excel workbook with a random sample of each of its results, which a person judges without seeing what the check found.  `summarise_review` then gives the matching errors, the misses and the false alarms, each with a 95% interval. |
 | `combine_reviews` | Several filled-in blind review workbooks together, from more than one reviewer, run or text: the difference overall and for each, how far the reviewers agree, and the difference without each termbase entry. |
+| `plan_experiment` | Before an experiment: how many termbase entries in the text can be checked and, from translations made without the termbase, how many the model already gets right, the most the preferred term's share can rise, and whether that is enough to show an effect.  Calls no service. |
 | `run_translations`, `translation_status` | Translates a source with an LLM in the background: a TMX file per run and condition, and a record of the settings, prompts and the models that answered. |
 | `compare_runs` | All the runs of a translation run together: each share's mean, range and 95% confidence interval, each run's figures, how much runs of the same condition differ, whether the change holds across the termbase entries and, optionally, a person's translation beside them. |
 | `score_translations` | Two translations, or every run of a translation run, scored against a reference translation. |
@@ -147,7 +152,7 @@ includes it).
    its Properties and unpack it to a folder of your own.
 2. In vocabula, open Settings › Assistant › MCP servers › Add.  Choose "A command on this computer (stdio)" and give the
    path of `VocabulaLab.exe`, with no arguments.
-3. Save.  The server's status should read "Connected, 10 tools".
+3. Save.  The server's status should read "Connected, 11 tools".
 4. Ask the Assistant, with your own paths:
 
    > Check C:\\Work\\Manual.docx against C:\\Work\\Termbases\\Products.ttb before translation, from English to German.
