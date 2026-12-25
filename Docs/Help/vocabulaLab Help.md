@@ -19,7 +19,8 @@ parts take part in every check:
 | vocabulaLab | Reads the termbase and the document, measures, and returns figures and the path of a full report. |
 
 The Lab measures; the model doesn't judge.  Every figure comes from the same rules each time: the same document and
-termbase always give the same result.  The model only chooses the tool, passes your paths and languages, and puts the
+termbase always give the same result.  Only the sample of the term check (section 5) is drawn at random; its seed is
+recorded, so it can be drawn again.  The model only chooses the tool, passes your paths and languages, and puts the
 answer into words.  When the model's summary and the report differ, the report is right.
 
 The Lab only reads.  It opens termbases read-only, changes no document, project or termbase, and writes its reports to
@@ -56,7 +57,7 @@ A check needs three things:
 
 Name a language the way the termbase does (English), by its locale (EN-GB) or by a language code (en).  A Studio
 project, package or `.sdlxliff` file names its own languages, so you can leave them out for those.  The target is
-taken from the file only when it has one target language.
+taken from the file only when it has one target language.  Comparing two translations always needs both languages.
 
 When you leave out a path, the Assistant asks for it.  When you want a Studio project and don't have the path, ask the
 Assistant to list your projects.
@@ -665,7 +666,8 @@ the findings to review with their source and target text, the mixed entries, and
 - A language can be given as the termbase names it (English), as a locale (EN-GB) or as a code (en).  A code works
   when only one of the termbase's languages has it.
 - A Studio project, package or `.sdlxliff` gives its own languages when you leave them out.  A project with more than
-  one target language needs the target given, except before translation, where the target is optional.
+  one target language needs the target given, except before translation, where the target is optional.  Comparing two
+  translations always needs both languages.
 - A file's languages match the termbase's by language, whatever the region: an en-GB document is checked against a
   termbase whose English is EN-US.  When the regions differ, a line in the answer and the report gives both, for example
   "Regions differ: the document is en-GB to de-DE; the termbase has EN-US and DE-DE."
@@ -688,15 +690,20 @@ The Lab stops with a message that explains what to do.  The Assistant passes it 
 | … is in another script | The termbase has the language only in another script, such as Simplified Chinese for a Traditional Chinese file.  Use a termbase with the file's script. |
 | … needs the source (or target) language | Give it.  A `.txt`, Office file or TMX doesn't name its languages. |
 | … has more than one target language | Name the target language to check. |
+| … is … to …, not …, or has no … text | The languages asked for aren't the file's.  Give the languages the file has. |
+| The document (or termbase) can't be read (or opened) | The file is damaged, open elsewhere, or isn't what its extension shows.  Open it in its own program to check. |
 | The after mode reads translated segment pairs | Give an `.sdlxliff`, `.tmx` or Studio project, not a Word or text file. |
 | … has no target text | The file isn't translated yet.  Use the before check, or give the translated file. |
-| None of the project's files is on this computer | A Trados Cloud project: open it in Studio so its files are downloaded. |
+| None of the project's files in that language is on this computer | A Trados Cloud project: open it in Studio so its files are downloaded. |
 | There is no key in the environment variable … | Add the key to the server's Environment in vocabula (section 8), then switch the server off and on. |
 | The service refused the key | The key is wrong or expired: replace it in the server's Environment. |
+| The key isn't allowed to use this model or service | Give the key access in your account with the service, or name another model. |
+| The service at … couldn't be reached | Check your connection and the address.  For Ollama, check that it is running. |
+| The service is still limiting requests after retries | Wait, or check the limits on your account with the service, then translate again. |
 | The service has no model '…' | Check the model's name as the service writes it, and for `openai_compatible` the address. |
 | An OpenAI-compatible service needs its address | Give it, such as `http://localhost:11434/v1/` for Ollama. |
 | The Anthropic API takes no temperature or seed | Ask again without them. |
-| There is no run.json in … | Give the run's ID or folder as the Assistant gave it.  If you don't have it, look in the `runs` folder (section 10). |
+| There is no run …, or no run.json in … | Give the run's ID or folder as the Assistant gave it.  If you don't have it, look in the `runs` folder (section 10). |
 | There is no termbase at …, where the run had it | The termbase has moved since the run.  Give its path now. |
 | No run in … has both of its files translated | The run stopped early, or its segments failed.  Ask how the run went, then translate again. |
 | compare_translations compares two files, not Studio projects | Give the `.sdlxliff` or `.tmx` file of each translation. |
@@ -705,13 +712,16 @@ The Lab stops with a message that explains what to do.  The Assistant passes it 
 | No segment that is in both translations is translated in … | The reference is of another text, or is split into segments differently.  Make it from the same source file. |
 | No segment is translated in both files and in … | The reference is of another text, or is split into segments differently.  Make it from the same source file. |
 | No score in … is for these translations and this reference | The COMET file is from other texts.  Run the command again on the files the Lab wrote, without changing them. |
+| The workbook … isn't there, or isn't a review workbook | Give the full path of the `.xlsx` the Lab wrote. |
+| … isn't a blind comparison workbook | Combining takes only the workbooks that a comparison wrote.  Summarise the others one at a time. |
 | … has no segment fully classified | The workbook isn't filled in, or no segment has all its rows done.  Leave it out, or have it finished. |
+| No segment is classified in all of … | The reviewers of one comparison have no finished segment in common.  Have one finished, or leave it out. |
 | … name the same two translations but differ in segment … | A text was changed in one of the workbooks.  Copy that reviewer's choices into a copy of the original. |
 | … have different severity weights | The weights on the Settings sheets differ.  Set the same ones in every workbook, then combine again. |
 | … compare the same two translations the other way round | One comparison had the translations in the other order.  Compare them again with the same one first. |
 | The … sheet has lost its list, or has no … column | The review workbook's layout was changed.  Copy the reviewer's choices into the workbook as the Lab wrote it. |
 | There is nothing to sample | No translated segment has a source term whose entry can be checked.  Check that the termbase and the languages are the right ones. |
-| Row … has the answer '…', which isn't in the Settings sheet's list | An answer was typed in.  Pick one from the list in that row. |
+| Row … has the category (or severity, or answer) '…', which isn't in the Settings sheet's list | It was typed in.  Pick one from the list in that cell. |
 | … use the workbook as sample_term_check wrote it | The sample's layout, numbers or hidden sheet were changed.  Copy the answers into the workbook as the Lab wrote it, or ask for the sample again with the same seed. |
 | The Assistant gives up waiting | A large document can take longer than the Assistant waits.  Raise "Wait for answers" in the server's settings in vocabula. |
 | The server doesn't start, or shows no tools | See the install guide, `Installing vocabulaLab.pdf`: the .NET 10 runtime, the exe's path, and Unblock. |

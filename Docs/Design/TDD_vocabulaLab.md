@@ -18,8 +18,8 @@ itself and deterministically; the AI model only calls it and talks about the res
 ## 3. Document check (`lab/Checks/DocumentCheck.cs`, `AfterCheck.cs`, `Consistency.cs`, `TargetOnlyCheck.cs`, `Report.cs`; tool `check_document`)
 
 Modes: `before` (a document prepared for translation), `after` (a translated document, its segment pairs) and
-`target_only` (the translation alone).  The tool's `sourceLanguage` is required for `before` and `after` and not used
-for `target_only`, whose document is in `targetLanguage`.
+`target_only` (the translation alone).  The tool's `sourceLanguage` is needed for `before` and `after` unless the input
+gives it (below), and isn't used for `target_only`, whose document is in `targetLanguage`.
 
 **Languages from the input** (`Inputs.LanguagesOf`, `SourceOf`, `TargetOf`): a Studio project or package (section 6)
 and an SDLXLIFF file (`SdlxliffReader.Languages`) name their languages, so a language left out is taken from them: the
@@ -86,9 +86,10 @@ input in another script is left out, as one the termbase lacks is.
 
 **After translation** (`AfterCheck`).
 
-- **Inputs**: as before, with the target language required.  `.sdlxliff` and `.tmx` only (segment pairs); an SDLXLIFF
-  whose languages (`SdlxliffReader.Languages`) aren't the source and target asked for, by language, is refused, naming the file's;
-  a TMX's two languages are found as before (`TmxLanguage`).
+- **Inputs**: as before, with the target language needed too, unless the input gives it.  `.sdlxliff`, `.tmx` or a
+  Studio project or package (section 6), as the check needs segment pairs; an SDLXLIFF whose languages
+  (`SdlxliffReader.Languages`) aren't the source and target asked for, by language, is refused, naming the file's; a
+  TMX's two languages are found as before (`TmxLanguage`).
 - **Segments**: pairs with a source; those without target text are counted as untranslated and left out.  A file with
   no target text is refused.
 - **Source side**: as before (index, spellings, `Find`); a segment counts an entry once.
@@ -113,8 +114,8 @@ input in another script is left out, as one the termbase lacks is.
 - **Result**: segments read and untranslated, translated segments with a term (coverage), entries used (most segments
   first) with their outcome counts, forbidden segments, renderings and admitted and deprecated terms, every
   segment-entry finding (location, source, target, entry, source term, expected, outcome, found, forbidden, the pair's
-  place) for the workbooks of section 5, every pair read (location, source, translated: `Pairs`), the source culture,
-  and readiness on the entries used.
+  place, its file, its rendering) for the workbooks of section 5, every pair read (location, source, whether translated,
+  file, target: `Pairs`), the source culture, and readiness on the entries used.
 
 **Target only** (`TargetOnlyCheck`).
 
@@ -149,11 +150,11 @@ has every entry's terms by status, the forbidden terms with their segments, the 
 included.  A term check sample has no report beside it, so its workbook gets a free name the same way
 (`sample_<document>_<yyyyMMdd-HHmmss>.xlsx`).
 
-**Errors**: `CheckException` (no file, not a `.ttb`, unknown language, a file kind not read, a mode not built, a
-language left out that the input doesn't give, more than one target language in the input, no text after translation, a file
-in other languages) and
-the library's `SourceException` and `TermbaseException` become `McpException` with a sentence, so the client shows it
-as the tool's error.
+**Errors**: `CheckException` (no file, not a `.ttb`, unknown language, a file kind not read, a mode that has its own
+check, a language left out that the input doesn't give, more than one target language in the input, no text after
+translation, a file in other languages) and the library's `SourceException` and `TermbaseException` become
+`McpException` with a sentence, so the client shows it as the tool's error.  So does an `IOException` when a workbook is
+read (section 5).
 
 **Tests** (`DocumentCheckTests`): entries found as they are and inflected, synonyms in one entry, segment and entry
 counts and order; spellings that differ in case or separator as one term; the region finding with the language's own
@@ -169,15 +170,18 @@ checked, untranslated segments, TMX, the refusals, the report and the tool's sum
 an entry in one segment, spellings of one term, and the index.
 (`TargetOnlyCheckTests`): each status and inflected forms, a term without a status, an entry without a source term, a
 termbase without a status field, forbidden terms and mixed terms, a forbidden compound whose first part differs,
-SDLXLIFF targets and TMX, the refusals, the report, and the tool without a source language.  The classes share one
-collection, as `DocumentTools.ReportFolder` is static, and `TestFiles` makes their SDLXLIFF files.
+SDLXLIFF targets and TMX, the refusals, the report, and the tool without a source language.
+(`ScriptTests`): the same language needs the same script; a translation, a source and a TMX in another script refused;
+the same script in another region; a termbase with both scripts.  The classes share one collection, as
+`DocumentTools.ReportFolder` is static, and `TestFiles` makes their SDLXLIFF files.
 
 ## 4. Comparing two translations (`lab/Checks/CompareCheck.cs`, `EntryEffect.cs`, `ReferenceCheck.cs`, `ReferenceReport.cs`, `Statistics.cs`, `Report.cs`; tool `compare_translations`)
 
 Two translations of one source (with and without the termbase or a reference, human and machine), `.sdlxliff` and
 `.tmx` in any mix, against one termbase and language pair.
 
-- **Each side**: the after check (`AfterCheck.Run`), so the same inputs, refusals and outcomes.
+- **Each side**: the after check (`AfterCheck.Run`), so the same refusals and outcomes, and the same inputs except
+  Studio projects (section 6).  Both languages are always given.
 - **Pairing**: by source text, a repeated sentence first with first, second with second.  Segments without a partner
   are listed by location for each side and not compared.  A pair untranslated on one side counts as untranslated there.
 - **Ranks**: the preferred term (Used or Inflected) 3, Admitted 2, Not used 1, untranslated 0.  A paired segment and
@@ -204,11 +208,11 @@ Two translations of one source (with and without the termbase or a reference, hu
   - **Test** (`Statistics.SignFlip`): the exact two-sided sign-flip test on the net changes, those of 0 left out: the
     share of the sign patterns whose sum is at least as far from 0.  The sums are counted by adding one entry at a time,
     so it is exact for any number of entries, without sampling.
-  - **The result in one sentence** (`Report.EntryLines`), from the test: shown (p below 0.05), not shown, or too few
-    entries to tell when fewer than six changed, as five can't give less than 2 in 32.  The interval shows the size and
-    doesn't decide: in 8 of the 15 pairs of runs of the December 2026 experiment it left out 0 with p above 0.05.  The
-    descriptions of both tools ask the model to give this result whenever it gives the change: without that, gpt-5.5
-    gave the change alone when it was tried.
+  - **The result in one sentence** (`Report.EntryLines`), from the test: shown (p below 0.05), not shown, too few
+    entries to tell when one to five changed, as five can't give less than 2 in 32, or nothing to test when none did.
+    The interval shows the size and doesn't decide: in 8 of the 15 pairs of runs of the December 2026 experiment it left
+    out 0 with p above 0.05.  The descriptions of both tools ask the model to give this result whenever it gives the
+    change: without that, gpt-5.5 gave the change alone when it was tried.
   - **Parts** (`EntryEffect.Part`): an entry's net change over all the pairs, in points, so the parts add up to the
     change.  Per cent of the change could pass 100 when other entries lose.
   - A segment can hold several entries, so entries aren't fully separate from each other either; the figures don't allow
@@ -311,7 +315,7 @@ category or severity; the tool's description says so.
 - **Report**: `Summary` (the figures, the counts by category and severity, the rows still to classify, the report's
   path), `Markdown` (the same with the weights), written as `review_<workbook>_<yyyyMMdd-HHmmss>.md`.
 - **Tool**: `summarise_review(workbook, passThreshold)` (`lab/Tools/ReviewTools.cs`), writing to the same folder as
-  `check_document`.
+  `check_document`.  It reads all three workbooks of this section, by their markers.
 
 **Tests** (`ReviewTests`, the cells filled in through shared strings and numbers as Excel saves them): the rows, header,
 lists and defined names, and the SDK's validator; the score, per 1,000 words, pass and fail; rows still to classify;
@@ -354,9 +358,9 @@ which the term statuses can't.
   before its colon), both sides' errors and penalty.  The preferred-term shares from the Key, over every segment
   listed.  The summary and report say the review is blind and of whole segments, what the sign of d means, and that an
   interval including 0 shows no difference.
-- **Report**: `Summary` (the figures side by side, the dimensions, the segments still to classify, the report's
-  path), `Markdown` (also each side's categories and severities and the weights), written as
-  `review_<workbook>_<yyyyMMdd-HHmmss>.md`.
+- **Report**: `Summary` (the figures side by side, the dimensions, the difference without each entry (below), the
+  segments still to classify, the report's path), `Markdown` (also each side's categories and severities and the
+  weights), written as `review_<workbook>_<yyyyMMdd-HHmmss>.md`.
 
 **Tests** (`CompareReviewTests`, two SDLXLIFF files with a segment the same in both and one untranslated in one): the
 rows, Same and A and B against the key, the very hidden key, its entries and their terms, the lists and the SDK's
@@ -369,7 +373,8 @@ category not in the list; the report; both tools.
 More than one reviewer, run or text of the blind comparison review, in one figure, with the reviewers' agreement.
 
 - **Reading**: `CompareReview.Run` for each workbook, whose `Reviewed` has every segment unblinded: its number, source,
-  both targets, words, whether the two are identical, whether it is scored, and each translation's errors.
+  both targets, words, whether the two are identical, whether it is scored, each translation's errors, and its termbase
+  entries.
 - **Grouping**: workbooks whose Key names the same two files (slashes and case aside) are reviewers of one comparison.
   Comparisons that share more than half of the source segments of the one with fewer are runs of one text.  The result
   lists the grouping with each text's first segment.
@@ -389,8 +394,8 @@ More than one reviewer, run or text of the blind comparison review, in one figur
   nothing classified, no source texts, other languages (the region aside), other severity weights, the same two
   translations the other way round, the same two with other texts or segments, and a comparison with no segment
   classified by all its reviewers.  Different names for the translations are a warning.
-- **Report**: `combined_reviews_<yyyyMMdd-HHmmss>.md`: the grouping, the two tables of figures, the agreement, the
-  severity weights and what is still to classify.
+- **Report**: `combined_reviews_<yyyyMMdd-HHmmss>.md`: the grouping, the two tables of figures, the difference without
+  each entry, the agreement, the severity weights and what is still to classify.
 
 **Tests** (`CombinedReviewTests`, blind workbooks made and filled in there): two reviewers, two runs and two texts
 against figures worked out by hand; the interval within groups; one workbook against `summarise_review`; a segment one
@@ -405,10 +410,12 @@ Whether the result of a blind review depends on one termbase entry.  `summarise_
 `combine_reviews` overall and for each text where there are several, always over all errors.
 
 - **Entries**: by number from the Key sheet.  In a workbook written before the key had them, by their terms in the
-  Review sheet's Termbase terms column, when both versions of every scored segment have the same ones and as many as
-  the key counts; the answer mentions it, as a reviewer may have changed the column.  Otherwise there are no figures by
+  Review sheet's Termbase terms column, when both versions of every scored segment have the same ones and as many as the
+  key counts; the answer mentions it, as a reviewer may have changed the column.  Otherwise there are no figures by
   entry, and the answer gives the segments that differ.  In `combine_reviews`, any reviewer's copy that can be read is
-  enough, and a segment's entries are those of all its runs.
+  enough, and a segment's entries are those of all its runs.  Where no copy of a comparison can be read, its segments
+  count as having no terms, except where another run has them, and the answer mentions it.  A text with no comparison
+  that can be read has no figures of its own.
 - **The same entry**: the termbase's path (slashes and case aside) and the number, so entries of different termbases are
   kept apart.  In a termbase whose workbooks don't all have numbers, the terms take the number's place.  They are the
   terms found in that comparison, so an entry with several source terms can then count as two in two texts.
@@ -447,6 +454,9 @@ The after check matches words, so it can miss a term that is there, take another
 wrong in its context.  A person judges a random sample of its results, and `summarise_review` works out the error rates.
 The model never fills in or suggests an answer; the tools' descriptions forbid it.
 
+- **Tool**: `sample_term_check(translation, termbase, sourceLanguage, targetLanguage, perOutcome, seed)`
+  (`lab/Tools/ReviewTools.cs`); the languages can be left out as for `check_document`.  Refused: `perOutcome` below 1,
+  and a translation without a term that can be checked.
 - **Outcomes** (`CheckOutcome`): Used, Inflected, Admitted, Not used, and Forbidden term found.  A place (a segment and
   an entry) with a forbidden term counts only as the last, also when it has the preferred term.  The check **passes**
   the first three and **flags** the other two.
@@ -465,7 +475,8 @@ The model never fills in or suggests an answer; the tools' descriptions forbid i
 - **Reading** (`SampleReview.Run`): `summarise_review` sends a workbook with this marker here.  Rows are found by their
   number, so they can be sorted; a deleted row is still to answer.  Rows still to answer are listed and left out, as if
   they were like the others.  Refused: a lost or unreadable Key, a missing column, an answer without its number, a
-  number twice or not in the sample, and an answer not in the list, naming the row.
+  number twice or not in the sample, and an answer not in the list, naming the row.  `passThreshold` isn't used, and the
+  answer mentions it.
 - **Two sets of figures** (`AnsweredPlace`), as the check answers two questions:
 
   | The check's result | Matching error unless the answer is | Counts as a miss or false alarm when |
@@ -502,7 +513,8 @@ hand on a translation of the Machinery text: 90 rows, answered with made-up answ
 
 `check_document`, in each mode, also reads a Trados Studio project (`.sdlproj`), project package (`.sdlppx`) or return
 package (`.sdlrpx`), through vocabula's `StudioProject`: without Studio, read-only, packages not unpacked, each
-translatable file's newest `.sdlxliff` in a language.
+translatable file's newest `.sdlxliff` in a language.  So do `sample_term_check`, `run_translations` (its source), and
+the reference of `compare_translations`, `compare_runs` and `score_translations`.
 
 - **Languages**: those left out are the project's (section 3, Languages from the input).
 - **Files** (`Inputs.Project`): the project's source language must be the one asked for, by language
@@ -521,7 +533,7 @@ translatable file's newest `.sdlxliff` in a language.
 - **Report**: a project line and the missing files in the heading; a line per file in the summary; a Files table, and
   a File column in the findings and forbidden-term tables, in the Markdown.  Single files' reports are as before.  The
   review workbook always has a File column (section 5).
-- **compare_translations** refuses projects: comparing two projects file by file is for later.
+- **compare_translations** refuses projects as the two translations: comparing two projects file by file is for later.
 - **`list_studio_projects(folder, limit)`** (`lab/Tools/ProjectTools.cs`): vocabula's `StudioProjects.Installed()`,
   each Studio version's projects list (its `ProjectProviders.json` names the projects folder, whose `projects.xml`
   lists the projects; older versions in Documents), Trados Cloud projects without their files left out.  Newest first,
@@ -546,18 +558,19 @@ The Lab translates a source itself through an LLM, with and without the termbase
 runs per condition and record what was sent and which model answered.  It reads the termbase only; it writes TMX files
 and a record.
 
-- **Services** (`ModelClient.cs`): `AnthropicClient` (`POST v1/messages`, `anthropic-version: 2026-10-21`,
-  `max_tokens` 16000, the text blocks of the reply; thinking and effort left at the model's defaults; no temperature
-  or seed, which that API version refuses) and `OpenAiClient` (`POST chat/completions` under an address ending in
-  `/v1/`, Bearer key, the temperature and seed only when given; for `openai_compatible` services the address is
-  required and there is no key unless a variable is named).  Built-in `HttpClient` and `System.Text.Json`, no SDK.
-  Each reply gives its text, the model name the response returned, input and output tokens, the stop reason and
-  OpenAI's system fingerprint.  408, 409, 429, 529, 5xx, dropped connections and timeouts are retried up to 5 tries
-  in all, waiting the service's retry-after (1 to 60 s) or 2, 4, 8, 16 s; other errors aren't.  A 401, 403 or 404
-  stops the run with a sentence saying what to check.
+- **Services** (`ModelClient.cs`): `AnthropicClient` (`POST v1/messages`, `anthropic-version: 2026-10-21`, `max_tokens`
+  16000, the text blocks of the reply; thinking and effort left at the model's defaults; no temperature or seed, which
+  that API version refuses) and `OpenAiClient` (`POST chat/completions` under an address ending in `/v1/`, Bearer key,
+  the temperature and seed only when given; for `openai_compatible` services the address is required and there is no key
+  unless a variable is named).  Built-in `HttpClient` and `System.Text.Json`, no SDK.  Each reply gives its text, the
+  model name the response returned, input and output tokens, the stop reason and OpenAI's system fingerprint.  408, 409,
+  429, 529, 5xx, dropped connections and timeouts are retried up to 5 tries in all, waiting the service's retry-after (1
+  to 60 s) or 2, 4, 8, 16 s; other errors aren't.  A service that still can't be reached after that stops the run, and
+  so does any error that isn't retried, with a sentence on what to check for a 401, 403 or 404 (`ModelException.Fatal`).
 - **Keys**: read when the run is prepared from `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or the variable named, which the
-  person sets in the Lab's MCP server entry in vocabula (its Environment).  A missing one is refused naming the variable.
-  The key is held by the client only; it isn't a parameter and isn't in any file, report or log.
+  person sets in the Lab's MCP server entry in vocabula (its Environment).  A missing one is refused naming the
+  variable.  The key is held in memory only, by the prepared run (`PreparedRun.Key`) and the client; it isn't a
+  parameter and isn't in any file, report or log.
 - **Preparing** (`TranslationRun.Prepare`): the settings are checked (a model named, 1 to 50 runs, batches of 1 to 50,
   a temperature from 0 to 2, none and no seed for Anthropic, an http or https address).  The source is read as the
   checks read it (any document, `.sdlxliff`, `.tmx` source text, or a Studio project's files, each location prefixed
@@ -573,11 +586,11 @@ and a record.
   read from its first `{` to its last `}` and must have exactly the batch's ids, each with text.
 - **Running** (`TranslationRun.Execute`): the runs in order, both conditions in each, run 1 without the termbase first,
   run 2 with it first, and so on.  Batches of consecutive segments (10 by default).  A reply that isn't right is asked
-  again once; a batch wrong twice goes one segment at a time, each asked twice.  A batch the service keeps failing
-  after its retries is left untranslated.  Each condition is written when it finishes as `run<n>-without.tmx` or
-  `run<n>-with.tmx` (`TmxWriter.cs`: TMX 1.4, the TMX locales from the languages asked, one unit per segment in order
-  with its location as an `x-location` property, a failed segment with its source variant only), which
-  `compare_translations` reads as it is.
+  again once; a batch wrong twice goes one segment at a time, each asked twice.  A batch that still gets a retried
+  status or a timeout after 5 tries is left untranslated.  Each condition is written when it finishes as
+  `run<n>-without.tmx` or `run<n>-with.tmx` (`TmxWriter.cs`: TMX 1.4, the TMX locales from the languages asked, one unit
+  per segment in order with its location as an `x-location` property, a failed segment with its source variant only),
+  which `compare_translations` reads as it is.
 - **The record** (`run.json`, rewritten after each file and at the end): the Lab's version, start and finish, state
   (running, done, failed, stopped) and any error, the provider, model, address, key variable (not the key),
   temperature, seed, batch size, runs and instructions, the source and termbase with their SHA-256, the languages,
@@ -623,8 +636,8 @@ termbase, reference)` takes a run's ID or folder and reads the source, termbase 
   conditions of each run.  Segments untranslated in either are left out.
 - **Warnings**: a run without both files or with nothing translated in one (left out), untranslated segments, a run
   not finished, a termbase whose SHA-256 isn't the record's, and more than one model name returned.
-
 - **Beside a reference** (`RunsResult.Reference`): section 4's table for all the runs, when one is given.
+- **Report**: `runs_<run ID>_<yyyyMMdd-HHmmss>.md`.
 
 It measures terminology only.  The blind review (section 5) is of one run's pair, chosen before the figures are read.
 
@@ -640,32 +653,36 @@ cometFile)` scores two translations, or every run of a translation run, against 
 source.  No termbase is read.
 
 - **Matching** (`ReferenceSegments`, shared with section 4): by source text with its white space evened out, repeats in
-  order; a text repeated more often than in the reference takes the reference's last translation of it.  Segments without a reference, not translated in both or
-  in one file only are left out of both translations' figures and listed.
-  An untranslated segment of the reference keeps its place among the repeats.  A run's locales are read from its
-  TMX files, as the record names the termbase's languages, which can be another region.  An unfinished run and a
-  changed model name are warnings, as in `compare_runs`.
+  order; a text repeated more often than in the reference takes the reference's last translation of it.  Segments
+  without a reference, not translated in both or in one file only are left out of both translations' figures and
+  counted, with the first 10 of each kind named.  An untranslated segment of the reference keeps its place among the
+  repeats.  A run's locales are read from its TMX files, as the record names the termbase's languages, which can be
+  another region.  An unfinished run and a changed model name are warnings, as in `compare_runs`.
 - **chrF** (`ChrF`): character sequences of 1 to 6, spaces left out, recall weighing twice precision (β = 2), the orders
   one text is too short for left out, characters outside the basic plane counted as one.  It gives sacreBLEU 2.6.0's
   scores with its default settings (`chrF|nc:6|nw:0|space:no|eff:yes|case:mixed`).  A file's score comes from the counts of all its
   segments, not the mean of theirs.  BLEU and TER aren't given: they score whole words, so a German compound or
   inflection close to the reference counts as wrong.
 - **COMET** (`CometScores`): the Lab runs no model.  Without a `cometFile` it writes `source.txt`, `reference.txt` and a
-  file per translation, a segment a line, beside the report, and gives the `comet-score … --to_json comet.json`
-  command.  That JSON (per translation file, a list of `src`, `mt`, `ref`, `COMET`) is the format read back.  A score is
-  found by its texts, not its place; one without a score for both translations is left out and counted.
+  file per translation (`first.txt` and `second.txt`, or `run<n>-without.txt` and `run<n>-with.txt`), a segment a line,
+  in a folder with the report's name and `_comet`, and gives the `comet-score … --to_json comet.json` command.  That
+  JSON (per translation file, a list of `src`, `mt`, `ref`, `COMET`) is the format read back.  A score is found by its
+  texts, not its place; one without a score for both translations is left out and counted.
 - **Figures**: each file's scores; by segment, the second's score minus the first's, with the bootstrap interval and
   sign test of the blind review (section 5).  With several runs a segment's scores are averaged over its runs first,
   as the runs of one segment aren't independent, and the files' scores are given over the runs as in section 7.
+- **Report**: `scores_<run ID>_<yyyyMMdd-HHmmss>.md`, or `scores_<first>_<second>_<yyyyMMdd-HHmmss>.md` for two files.
 
-**Tests** (`ScoreTests`): chrF against sacreBLEU's values by segment and file; paired figures worked out by hand;
-what is left out; repeats; the refusals; COMET's files written and read back through the tool, for two files and for a run.
-The COMET file in the tests is made by them, in the format in COMET's own source; `comet-score` itself wasn't run.
+**Tests** (`ScoreTests`): chrF against sacreBLEU's values by segment and file; paired figures worked out by hand; what
+is left out; repeats; the refusals; COMET's files written and read back through the tool, for two files and for a run.
+The COMET file in the tests is made by them, in the format in COMET's own source.  By hand, `comet-score` was run on the
+December 2026 translations and its file read back.
 
 ## 9. Not built yet
 
 - Comparing two Studio projects, and suggested categories for the person to confirm.
-- Comparing two scored review workbooks: the MQM figures of a translation with and without the termbase side by side.
+- Comparing two scored after check workbooks.  The blind review (section 5) gives both translations' MQM figures side by
+  side, for whole segments.
 - Other conditions (the full glossary, each segment's terms with inflection examples).
 - The quality score and the errors by dimension over several blind reviews: `combine_reviews` gives the penalties.
 - Missing terms after translation or target only, found by the model, or with the person's stop words.

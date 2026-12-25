@@ -8,9 +8,9 @@ New to Git or to this repository?  `Docs\Working with Git.md` gives the commands
 
 1. Install Git, the GitHub CLI and the .NET tools.
 2. Sign in with `gh auth login` (github.com, HTTPS, browser), then run `gh auth setup-git`.
-3. Clone the repository: `gh repo clone paulfilkin/vocabulaLab`.
+3. Clone the repository: `gh repo clone paulfilkin/vocabulaLab`.  Clone vocabula into the same parent folder, as the build uses its terminology library: `gh repo clone paulfilkin/vocabula Vocabula`.
 4. Point Git at the repository's hooks: `git config core.hooksPath .githooks`.  Designated Driver does this for you when it adds the clone.
-5. Run the checks: `dotnet test "tests\VocabulaLab.Tests\VocabulaLab.Tests.csproj"`.  They should pass before you change anything.
+5. Run the checks: `dotnet test --project tests\VocabulaLab.Tests`.  They should pass before you change anything.
 
 ## 2. How a change gets into main
 
@@ -82,6 +82,8 @@ This applies to text in the application, comments, docs and commit messages.
 ## 7. Documentation
 
 Documentation lives in `Docs\`, in Markdown.  Update it in the same pull request as the code when the change alters how something works or how it is used.  Ask before adding a new document.
+
+When the help, the install guide or `Testing terminology with an LLM.md` changes, run `.\Docs\Help\build-pdf.ps1` (it needs Pandoc and Microsoft Edge) and commit the PDF with its Markdown: a release takes the PDFs as they are committed.
 
 ## 8. AI coding assistants
 

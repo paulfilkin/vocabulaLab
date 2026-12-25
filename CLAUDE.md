@@ -63,7 +63,7 @@ to a GitHub release, visible only to people with access.  The zip holds `Vocabul
 `Installing vocabulaLab.pdf`, `vocabulaLab Help.pdf` and `Testing terminology with an LLM.pdf`.  Testers install from there: `Docs\Installing vocabulaLab.md`.
 The server reports its exe's version to clients, so a release reports the tag's number; nothing is set by hand.
 
-`release.yml` takes the PDFs as they are committed.  When the help or the install guide changes, run
+`release.yml` takes the PDFs as they are committed.  When the help, the testing guide or the install guide changes, run
 `.\Docs\Help\build-pdf.ps1` (it needs Pandoc and Microsoft Edge) and commit the PDF with its Markdown.
 
 ## Working rules for this project

@@ -58,16 +58,18 @@ The other checks, in your own words:
   an Excel review workbook.
 - **Target only**: a translation without its source, with its language.
 - **Compare two translations** of the same source, for example without and with the termbase.  This also writes a blind
-  review workbook, in which the reviewer can't see which translation is which.
-- **Summarise a review**: either review workbook, after a person has set the MQM categories and severities in
-  Excel.  Ask for a pass threshold, such as 99, if you want pass or fail.
+  review workbook, in which the reviewer can't see which translation is which.  Give a person's translation as the
+  reference to set its figures beside them.
+- **Measure the term check itself**: a random sample of its results in an Excel workbook, for a person to judge.
+- **Summarise a review**: any of these workbooks, after a person has filled it in.  For the two reviews, ask for a pass
+  threshold, such as 99, if you want pass or fail.  For the sample, you get how often the check is wrong.
 - **Combine several blind reviews**, from more than one reviewer, run or text: the difference over all of them, and how
   far the reviewers agree.
 - **Translate with an LLM**, without and with the termbase, for an experiment: name the service and the model.  This
   needs a key in the server's Environment (section 3), sends the source text to that service and costs money.  It
   runs in the background; ask the Assistant how it is going.
 - **Compare all the runs** of a translation run: the termbase's effect over the runs, and how much the model varies by
-  itself.
+  itself.  This takes a reference too.
 - **Score translations** against a person's translation of the same source: a whole translation run, or two files.
 
 Termbases must be vocabula `.ttb` files.  Save an `.sdltb` as `.ttb` in vocabula first.  The Lab only reads them.
@@ -83,9 +85,9 @@ terminology improves its translation.
 
 ## 5. Where the results go
 
-Reports (Markdown) and review workbooks (Excel) go to `%LOCALAPPDATA%\vocabulaLab\reports\`, named after the document
-and the time.  Translation runs go in `runs\` under it, a folder for each.  Paste that path into File Explorer's
-address bar to open the folder.
+Reports (Markdown) and review workbooks (Excel) go to `%LOCALAPPDATA%\vocabulaLab\reports\`, named after what they
+are and the time (section 10 of the help).  Translation runs go in `runs\` under it, a folder for each.  Paste that path
+into File Explorer's address bar to open the folder.
 
 ## 6. Updating
 
