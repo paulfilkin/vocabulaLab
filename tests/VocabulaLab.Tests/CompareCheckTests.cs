@@ -413,7 +413,7 @@ public sealed class CompareCheckTests : IDisposable
         foreach (var output in new[] { text, summary })
         {
             Assert.Contains("Reference: " + Path.Combine(_folder, "reference.sdlxliff"), output);
-            Assert.Contains("- Higher than the reference: with termbase (preferred term, preferred or admitted, consistent entries).  That isn't necessarily better", output);
+            Assert.Contains("- Higher than the reference: with termbase (preferred term 100.0% against 33.3%, preferred or admitted 100.0% against 66.7%, consistent entries 100.0% against 0.0%).  That isn't necessarily better", output);
             Assert.Contains("- The reference has no preferred term in 2 of the 3 pairs.  In those pairs, the translations have it: without termbase 0 of 2; with termbase 2 of 2.", output);
             Assert.Contains($"1 segment not in the reference ({tray}); 1 segment untranslated in the reference ({last}).", output);
         }

@@ -285,7 +285,11 @@ public sealed class RunsCheckTests : IDisposable
         Assert.Equal(("Stromkabel", 1), (cable.Instead.Renderings[0].Term, cable.Instead.Renderings[0].Segments));
 
         foreach (var output in new[] { Report.Summary(r, null), Report.Markdown(r) })
+        {
+            // The mean of the runs against the reference's.
+            Assert.Contains("- Higher than the reference: with the termbase (preferred term 88.9% against 66.7%).  That isn't necessarily better", output);
             Assert.Contains("- The reference has no preferred term in 1 of the 3 pairs.  In those pairs, the 3 runs added together, the translations have it: without the termbase 0 of 3; with the termbase 3 of 3.", output);
+        }
         Assert.Contains("over the 3 segment and entry pairs translated in all three, the mean of the 3 runs:\n- Preferred term: 33.3% / 88.9% / 66.7%", Report.Summary(r, null));
         Assert.Contains("| | Without the termbase | With the termbase | Reference |", Report.Markdown(r));
         Assert.DoesNotContain("reference", Report.Markdown(plain), StringComparison.OrdinalIgnoreCase);

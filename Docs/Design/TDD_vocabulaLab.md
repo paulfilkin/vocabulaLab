@@ -260,8 +260,10 @@ references in the same way, and in Chinese to English six systems scored higher 
 - **Over the runs** (`BesideReference`): the translations' shares have the mean, range and interval, the reference's the
   mean only.  It differs between runs only where a run left a segment untranslated.
 - **Higher than the reference**: a translation whose share with the preferred term, with the preferred or an admitted
-  term, or of consistent entries is above the reference's is named, with a sentence explaining that this isn't
-  necessarily better.  The descriptions of both tools ask the model to pass it on.
+  term, or of consistent entries is above the reference's is named with both figures, and a sentence explains that this
+  isn't necessarily better.  The descriptions of both tools ask the model to pass it on.  The figures are in this line as
+  well as in the table: when `compare_translations` was tried in vocabula's Assistant, the answer passed the line on and
+  left the reference's shares out.
 - **Where the reference has no preferred term**: how many pairs, in how many of them each translation has it, and by
   entry what the reference has instead (an admitted term, a forbidden one, or none found).  The answer has the three
   entries in the most segments, the report all of them.  A segment counts once for the reference, and once for each run

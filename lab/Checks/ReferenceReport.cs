@@ -40,11 +40,17 @@ public static partial class Report
         sb.Append('\n');
     }
 
-    /// <summary>In sentences: the shares above the reference's, where it has no preferred term, and the segments left out, which <paramref name="list"/> lists.</summary>
+    /// <summary>In sentences: the shares above the reference's with both figures, where it has no preferred term, and the segments left out, which <paramref name="list"/> lists.</summary>
     private static IEnumerable<string> ReferenceLines(BesideReference r, string first, string second, Func<IReadOnlyList<string>, string> list)
     {
-        var higher = new[] { (first, r.Figures.Where(f => f.FirstHigher).ToList()), (second, r.Figures.Where(f => f.SecondHigher).ToList()) }
-            .Where(x => x.Item2.Count > 0).Select(x => $"{x.Item1} ({string.Join(", ", x.Item2.Select(f => Lower(f.Name)))})").ToList();
+        // With the figures, as a model that passes this line on can leave out the table above it.
+        static string Against(ReferenceFigure f, Spread? share) => $"{Lower(f.Name)} {Rate(share?.Mean)} against {Rate(f.Reference)}";
+        var higher = new[]
+            {
+                (Name: first, Shares: r.Figures.Where(f => f.FirstHigher).Select(f => Against(f, f.First)).ToList()),
+                (Name: second, Shares: r.Figures.Where(f => f.SecondHigher).Select(f => Against(f, f.Second)).ToList()),
+            }
+            .Where(x => x.Shares.Count > 0).Select(x => $"{x.Name} ({string.Join(", ", x.Shares)})").ToList();
         if (higher.Count > 0) yield return $"Higher than the reference: {string.Join("; ", higher)}.  {HigherNote}";
         if (r.Pairs > 0)
         {
