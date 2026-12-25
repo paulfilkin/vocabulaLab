@@ -25,22 +25,6 @@ It asks two questions, which need different measures, and adds a check over ever
 The first can improve while the second gets worse: a model told to use a term may bend the grammar of the sentence
 around it.  Never draw a conclusion about quality from the first alone.
 
-### How it compares with the thesis
-
-The design follows Hauck's master's thesis, which tested Gemini on ten medical articles from English into German with
-109 SNOMED CT terms.  Use of the approved terms rose from 46.8% to 94.8% of 231 occurrences.  Errors in the phrases
-around those terms rose from 22 to 34, mostly grammar and spelling, while style improved.
-
-| | The thesis | Here |
-|---|---|---|
-| Runs of each condition | One | As many as you ask, with a confidence interval |
-| Model | Gemini's web page; the model changed after the first text | A named model through its API; the model name in every response is recorded |
-| Terminology | A glossary pasted into the prompt | Each segment's terms, from the termbase |
-| Terms checked | The first three occurrences of ten or so terms in each text | Every term of the termbase, in every segment |
-| Review | The phrase with the term, one error at most; the reviewer knew which translation was which | The whole segment, up to three errors; blind |
-| Consistency through the text | Not measured | Measured for each termbase entry in two or more segments: the same approved term throughout, or mixed |
-| Significance | McNemar's test on term use | The same test in its exact form for each run, and intervals and a sign test on the review and the scores |
-
 ## 2. What you need
 
 - vocabula with vocabulaLab connected (`Installing vocabulaLab.pdf`).  The server's status should read "Connected, 9
@@ -176,8 +160,8 @@ Read, in this order:
    admitted term throughout, and the share that changes: a text that uses "Produkt" in some segments and the deprecated
    "Gerät" or another wording in others is mixed.  A mixed entry isn't always an error, as the wording can be a pronoun.
    Set the share beside the person's translation in step 2.
-6. **Each run's sign test.**  This is the thesis's McNemar test.  A p below 0.05 means that the pairs gained and lost
-   in that run are unlikely to be chance.
+6. **Each run's sign test.**  This is McNemar's test in its exact form.  A p below 0.05 means that the pairs gained and
+   lost in that run are unlikely to be chance.
 
 ### Step 5: make the review workbook
 
@@ -211,8 +195,8 @@ Read:
 1. **The mean difference in penalty per segment**, with its 95% interval.  Below 0, the translation with the termbase
    has fewer or lighter errors.  When the interval includes 0, the review doesn't show a difference.
 2. **Better, worse and the same**, and the sign test.
-3. **The errors by dimension.**  This is where the thesis found its effect: fewer style errors, more grammar and
-   spelling errors.  Look for errors that moved from terminology to grammar.
+3. **The errors by dimension.**  The total can hide a gain in one and a loss in another.  Look for errors that moved
+   from terminology to grammar.
 
 With more than one filled-in workbook, from another reviewer, another run or another text, ask for them together:
 
@@ -260,7 +244,7 @@ source's SHA-256 (all in `run.json`), who reviewed, and the COMET model if you u
 ### What it doesn't show
 
 - **Other texts, languages and models.**  The intervals cover this model on this text.  Repeat the experiment on other
-  texts, as the thesis did with ten, before drawing a general conclusion.
+  texts before drawing a general conclusion.
 - **Other ways of giving terminology.**  The Lab sends each segment's own terms, not the whole glossary.
 - **A reviewer can guess.**  The workbook hides which translation is which, but it lists each segment's approved terms,
   so a reviewer may work out which version used them.
@@ -287,8 +271,8 @@ took 22 minutes, and no segment failed.
 | Without and with, in the same run | 50.2% |
 
 In run 1, 135 pairs gained the preferred term and none lost it (p < 0.0001).  The interval leaves out 0, and the two
-conditions differ far more than two runs of the same one.  The model follows the terminology.  The thesis found nearly
-the same with another model and subject: 46.8% and 94.8%.  The person's translation reaches 98.5%.
+conditions differ far more than two runs of the same one.  The model follows the terminology.  The person's translation
+reaches 98.5%.
 
 **chrF (step 7)**, by segment: +13.3 (+9.8 to +17.3); 62 segments better, 9 worse, 4 the same.  Part of that comes from
 the terms alone, so it isn't evidence of better quality.  **COMET** (`wmt22-comet-da`), by segment: +0.0514 (+0.0365 to

@@ -230,11 +230,6 @@ medical text.  The run carried on when it woke, and no segment failed.
 The small model gains about ten times as much on COMET.  It fits the main finding: the less a model knows by itself, the
 more the termbase adds.  The small model's translations haven't had a blind review.
 
-**Hauck's master's thesis** gave Gemini 109 medical terms for ten articles.  Use of the approved terms rose from 46.8%
-to 94.8%.  Errors around the terms rose from 22 to 34, mostly grammar and spelling, and style improved.  Here too the
-model follows the terminology, but grammar and spelling errors don't rise reliably: they fall in run 1 and rise in run
-2.  The model, texts, terms and review method all differ, so this neither confirms nor contradicts the thesis.
-
 ## 9. What it means in practice
 
 - **Give the model the terms it gets wrong.**  Check a translation made without the termbase first
