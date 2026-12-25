@@ -22,7 +22,13 @@ public sealed record ReviewedError(string Category, string Severity, double Weig
 /// are the same, and each translation's errors; not scored (and without errors) while a row is still to classify.
 /// </summary>
 public sealed record ReviewedSegment(string Segment, string Source, string FirstTarget, string SecondTarget, int Words, bool Identical, bool Scored,
-    IReadOnlyList<ReviewedError> First, IReadOnlyList<ReviewedError> Second);
+    IReadOnlyList<ReviewedError> First, IReadOnlyList<ReviewedError> Second)
+{
+    /// <summary>The termbase entries in the segment; none when the workbook's can't be read (<see cref="CompareReviewResult.EntriesDiffer"/>).</summary>
+    public IReadOnlyList<ReviewedEntry> Entries { get; init; } = [];
+
+    public double Difference => Second.Sum(e => e.Weight) - First.Sum(e => e.Weight);
+}
 
 /// <summary>
 /// A filled-in blind comparison workbook, unblinded and scored the MQM way for each translation over the segments whose
@@ -56,6 +62,18 @@ public sealed record CompareReviewResult(
     /// <summary>Every segment of the workbook, in its order: what <see cref="CombinedReview"/> puts together.</summary>
     public IReadOnlyList<ReviewedSegment> Reviewed { get; init; } = [];
 
+    /// <summary>The entries come from the Review sheet's terms, as the workbook was written before its Key sheet had them (#78).</summary>
+    public bool EntriesFromTerms { get; init; }
+
+    /// <summary>The scored segments whose terms on the Review sheet aren't as many as the Key sheet counts, or not the same for A and B: with any, no entries are read.</summary>
+    public IReadOnlyList<string> EntriesDiffer { get; init; } = [];
+
+    private EntryDependence? _byEntry;
+
+    /// <summary>The difference without each entry's segments, worked out when first asked for; null with nothing scored, or when the entries can't be read.</summary>
+    public EntryDependence? ByEntry() => EntriesDiffer.Count > 0 ? null
+        : _byEntry ??= EntryDependence.Of([Reviewed.Where(s => s.Scored).Select(s => (s.Difference, s.Entries)).ToList()]);
+
     public double? PerThousand(ReviewSide side) => Words > 0 ? side.Penalty * 1000 / Words : null;
     public double? Score(ReviewSide side) => Words > 0 ? 100 * (1 - side.Penalty / Words) : null;
 
@@ -80,7 +98,7 @@ public static class CompareReview
     }
 
     /// <summary>A reviewed row: its segment and version, and its errors, or why it is still to classify.</summary>
-    private sealed record ReviewedRow(int Row, string Segment, string Version, string Source, string Target, List<(string Category, string Severity, double Weight)> Errors, bool Classified);
+    private sealed record ReviewedRow(int Row, string Segment, string Version, string Source, string Target, string Terms, List<(string Category, string Severity, double Weight)> Errors, bool Classified);
 
     private static CompareReviewResult Read(string workbook, WorkbookPart book, double? passThreshold)
     {
@@ -94,15 +112,32 @@ public static class CompareReview
         string Label(string label, int column) => key.Find(label) is { } r ? key.Get(r, column) : "";
         var header = key.Find("Segment") ?? throw Lost(workbook, "the table on its Key sheet");
         var keys = new Dictionary<string, (string A, int Words, int Terms, int PreferredFirst, int PreferredSecond)>(StringComparer.Ordinal);
+        var entriesColumn = Array.IndexOf(CompareWorkbook.KeyColumns, CompareWorkbook.EntriesColumn);
+        var entryNumbers = new Dictionary<string, string>(StringComparer.Ordinal);
         for (var r = header + 1; key.Get(r, 0).Length > 0; r++)
+        {
             keys[key.Get(r, 0)] = (key.Get(r, 1), Int(key.Get(r, 4)), Int(key.Get(r, 5)), Int(key.Get(r, 6)), Int(key.Get(r, 7)));
+            entryNumbers[key.Get(r, 0)] = key.Get(r, entriesColumn);
+        }
+
+        // The entries in each segment: by number from the key, or in a workbook written before the key had them, by the
+        // terms on the Review sheet, when both versions still have the same ones and as many as the key counts.
+        string Setting(string label) => settings.Find(label) is { } row ? settings.Get(row, 1) : "";
+        var termbase = Setting("Termbase");
+        var fromTerms = key.Get(header, entriesColumn) != CompareWorkbook.EntriesColumn;
+        var entryTerms = ReviewSummary.List(key, CompareWorkbook.EntryLabel).ToDictionary(r => key.Get(r, 0), r => key.Get(r, 1));
+        static string[] Split(string cell) => cell.Split(CompareWorkbook.Separator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        List<ReviewedEntry> Entries(string segment, string terms) => fromTerms
+            ? Split(terms).Select(t => new ReviewedEntry(termbase, null, t)).ToList()
+            : Split(entryNumbers[segment]).Select(n => new ReviewedEntry(termbase, Int(n), entryTerms.GetValueOrDefault(n, ""))).ToList();
+        var differ = new List<string>();
 
         int Column(string name) => review.Header(name) ?? throw Lost(workbook, $"the '{name}' column on its {ReviewWorkbook.ReviewSheet} sheet");
         var (segmentColumn, versionColumn) = (Column("Segment"), Column("Version"));
         var slots = Enumerable.Range(1, CompareWorkbook.Slots).Select(i => (Column($"Category {i}"), Column($"Severity {i}"))).ToList();
 
         // Only combining several workbooks needs the texts, so a workbook without them is still scored.
-        var (sourceColumn, targetColumn) = (review.Header("Source"), review.Header("Target"));
+        var (sourceColumn, targetColumn, termsColumn) = (review.Header("Source"), review.Header("Target"), review.Header(CompareWorkbook.TermsColumn));
         string TextOf(int row, int? column) => column is { } c ? review.Get(row, c) : "";
 
         var rows = new List<ReviewedRow>();
@@ -123,7 +158,7 @@ public static class CompareReview
                 if (c is null || s is null) { complete = false; continue; }
                 errors.Add((c, s, severities.First(x => x.Name == s).Weight));
             }
-            rows.Add(new ReviewedRow(r, segment, review.Get(r, versionColumn), TextOf(r, sourceColumn), TextOf(r, targetColumn), errors, any && complete));
+            rows.Add(new ReviewedRow(r, segment, review.Get(r, versionColumn), TextOf(r, sourceColumn), TextOf(r, targetColumn), TextOf(r, termsColumn), errors, any && complete));
         }
 
         // A segment is scored when every row it should have is there and classified.
@@ -141,7 +176,8 @@ public static class CompareReview
             var (f, s) = k.A == CompareWorkbook.ASecond ? (b, a) : (a, b);
             var scored = a is { Classified: true } && b is { Classified: true };
             reviewed.Add(new ReviewedSegment(segment, (a ?? b)?.Source ?? "", f?.Target ?? "", s?.Target ?? "", k.Words, k.A == CompareWorkbook.ASame, scored,
-                scored ? Errors(f!) : [], scored ? Errors(s!) : []));
+                scored ? Errors(f!) : [], scored ? Errors(s!) : []) { Entries = Entries(segment, (a ?? b)?.Terms ?? "") });
+            if (scored && fromTerms && (a!.Terms != b!.Terms || Split(a.Terms).Length != k.Terms)) differ.Add(segment);
             if (!scored)
             {
                 var open = mine.Where(x => !x.Classified).Select(x => $"row {x.Row}").ToList();
@@ -169,12 +205,16 @@ public static class CompareReview
             .ToList();
 
         var (better, worse) = (differences.Count(d => d < 0), differences.Count(d => d > 0));
-        string Setting(string label) => settings.Find(label) is { } row ? settings.Get(row, 1) : "";
-        return new CompareReviewResult(workbook, Setting("Termbase"), Setting("Source language"), Setting("Target language"),
+        return new CompareReviewResult(workbook, termbase, Setting("Source language"), Setting("Target language"),
             keys.Count, differences.Count, words, firstSide, secondSide, better, worse, differences.Count - better - worse,
             differences.Count == 0 ? null : differences.Average(), Bootstrap(differences), SignTest(better, worse),
             dimensions, unclassified, keys.Values.Sum(k => k.Terms), keys.Values.Sum(k => k.PreferredFirst), keys.Values.Sum(k => k.PreferredSecond),
-            severities, passThreshold) { Reviewed = reviewed };
+            severities, passThreshold)
+        {
+            Reviewed = differ.Count == 0 ? reviewed : reviewed.Select(s => s with { Entries = [] }).ToList(),
+            EntriesFromTerms = fromTerms,
+            EntriesDiffer = differ,
+        };
     }
 
     /// <summary>A category's dimension: the text before its colon, or the whole category.</summary>

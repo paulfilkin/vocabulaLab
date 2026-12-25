@@ -72,14 +72,30 @@ public static class CompareWorkbook
     /// <summary>The Review sheet's columns.</summary>
     public static readonly string[] Columns =
     [
-        "Segment", "Source", "Termbase terms", "Version", "Target",
+        "Segment", "Source", TermsColumn, "Version", "Target",
         .. Enumerable.Range(1, Slots).SelectMany(i => new[] { $"Category {i}", $"Severity {i}" }),
         "Note",
     ];
 
+    /// <summary>What separates entries in the Review sheet's Termbase terms, and their numbers on the Key sheet.</summary>
+    public const string Separator = "; ";
+
+    /// <summary>The Review sheet's column with the terms of each entry in the segment.</summary>
+    public const string TermsColumn = "Termbase terms";
+
+    /// <summary>The Key sheet's last column: the numbers of the entries in the segment.  Not in workbooks written before #78.</summary>
+    public const string EntriesColumn = "Entries";
+
     /// <summary>The Key sheet's table columns.</summary>
     public static readonly string[] KeyColumns =
-        ["Segment", "A", "First location", "Second location", "Words", "Term pairs", "Preferred (first)", "Preferred (second)"];
+        ["Segment", "A", "First location", "Second location", "Words", "Term pairs", "Preferred (first)", "Preferred (second)", EntriesColumn];
+
+    /// <summary>The columns of the Key sheet's second table, under the segments: each entry's number, and its terms as on the Review sheet.</summary>
+    public const string EntryLabel = "Entry", EntryTermsLabel = "Terms";
+
+    /// <summary>Why a workbook from before #78 has no entries: its terms changed in these segments.</summary>
+    internal static string EntriesUnread(IReadOnlyList<string> segments) =>
+        $"the entries can't be read, as the {TermsColumn} column doesn't match the Key sheet's count, or isn't the same for A and B, in segment{(segments.Count == 1 ? "" : "s")} {string.Join(", ", segments)}.";
 
     /// <summary>The Key's A column: A is the first translation, the second, or both versions are the same.</summary>
     public const string AFirst = "first", ASecond = "second", ASame = "same";
@@ -93,7 +109,8 @@ public static class CompareWorkbook
         var used = seed ?? Random.Shared.Next();
         var random = new Random(used);
         var pairs = ToReview(r);
-        var entries = r.Entries.ToDictionary(e => e.Entry);
+        var entries = r.Entries.ToDictionary(e => e.Entry, e => $"{string.Join(" / ", e.SourceTerms)} → {string.Join(" / ", e.Preferred)}");
+        var listed = new SortedSet<int>();
         var findings = r.Findings.ToLookup(f => (f.FirstLocation, f.SecondLocation));
 
         using var doc = SpreadsheetDocument.Create(path, DocumentFormat.OpenXml.SpreadsheetDocumentType.Workbook);
@@ -116,8 +133,9 @@ public static class CompareWorkbook
             var p = pairs[i];
             var segment = (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
             var found = findings[(p.FirstLocation, p.SecondLocation)].ToList();
-            var terms = string.Join("; ", found.Select(f => f.Entry).Distinct().Where(entries.ContainsKey).Select(e =>
-                $"{string.Join(" / ", entries[e].SourceTerms)} → {string.Join(" / ", entries[e].Preferred)}"));
+            var mine = found.Select(f => f.Entry).Distinct().Where(entries.ContainsKey).ToList();
+            var terms = string.Join(Separator, mine.Select(e => entries[e]));
+            listed.UnionWith(mine);
             var count = TermKey.Words(p.Source).Count;
             words += count;
 
@@ -135,8 +153,12 @@ public static class CompareWorkbook
                 review.Append(Row(row++, [Text(segment), Text(p.Source, Wrap), Text(terms, Wrap), Text("B"), Text((firstIsA ? p.SecondTarget : p.FirstTarget)!, Wrap)]));
             }
             key.Add(Row(keyRow++, [Text(segment), Text(a), Text(p.FirstLocation), Text(p.SecondLocation), Number(count), Number(found.Count),
-                Number(found.Count(f => f.First.Rank == 3)), Number(found.Count(f => f.Second.Rank == 3))]));
+                Number(found.Count(f => f.First.Rank == 3)), Number(found.Count(f => f.Second.Rank == 3)), Text(string.Join(Separator, mine))]));
         }
+        // An empty row ends the segments, for an earlier version reading them too.
+        keyRow++;
+        key.Add(Row(keyRow++, [Text(EntryLabel, ReviewWorkbook.Bold), Text(EntryTermsLabel, ReviewWorkbook.Bold)]));
+        foreach (var e in listed) key.Add(Row(keyRow++, [Number(e), Text(entries[e])]));
 
         var last = Math.Max(2, row - 1);
         var categoryRanges = string.Join(" ", Enumerable.Range(0, Slots).Select(s => Range(5 + 2 * s, last)));
@@ -174,7 +196,7 @@ public static class CompareWorkbook
         settingsPart.Worksheet = new Worksheet(new Columns(Widths([50, 70])), new SheetData(rows));
 
         var keyPart = book.AddNewPart<WorksheetPart>();
-        keyPart.Worksheet = new Worksheet(new Columns(Widths([12, 18, 40, 40, 8, 10, 16, 18])), new SheetData(key));
+        keyPart.Worksheet = new Worksheet(new Columns(Widths([12, 18, 40, 40, 8, 10, 16, 18, 20])), new SheetData(key));
 
         book.Workbook.Append(
             new Sheets(

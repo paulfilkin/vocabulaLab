@@ -37,7 +37,14 @@ public sealed record CombinedReviewResult(
     IReadOnlyList<Agreement> Agreements,
     IReadOnlyList<string> LeftOut,
     IReadOnlyList<string> Warnings,
-    IReadOnlyList<(string Name, double Weight)> Severities);
+    IReadOnlyList<(string Name, double Weight)> Severities)
+{
+    /// <summary>The difference over all errors without each termbase entry's segments: overall, and for each text where there are several (#78).</summary>
+    public IReadOnlyList<(string Name, EntryDependence Figure)> ByEntry { get; init; } = [];
+
+    /// <summary>Where the entries come from, for workbooks written before the Key sheet had them, and the comparisons whose entries can't be read.</summary>
+    public IReadOnlyList<string> EntryNotes { get; init; } = [];
+}
 
 /// <summary>
 /// Puts several filled-in blind comparison workbooks together (<see cref="CompareReview"/> reads each): workbooks of the
@@ -50,7 +57,7 @@ public static class CombinedReview
     private const string Terminology = "Terminology";
 
     /// <summary>A segment's penalties in one comparison or text; the key tells a repeated source sentence's places apart.</summary>
-    private sealed record Scores((string Source, int Occurrence) Key, int Words, double First, double Second)
+    private sealed record Scores((string Source, int Occurrence) Key, int Words, double First, double Second, IReadOnlyList<ReviewedEntry> Entries)
     {
         public double Difference => Second - First;
     }
@@ -59,6 +66,9 @@ public static class CombinedReview
     private sealed record Comparison(List<(string Reviewer, CompareReviewResult Review)> Books, HashSet<string> Common, List<(string Segment, (string Source, int Occurrence) Key)> Keys)
     {
         public CompareReviewResult Head => Books[0].Review;
+
+        /// <summary>The first workbook whose entries can be read: every reviewer's copy has the same.</summary>
+        public CompareReviewResult? WithEntries => Books.Select(b => b.Review).FirstOrDefault(r => r.EntriesDiffer.Count == 0);
     }
 
     public static CombinedReviewResult Run(IReadOnlyList<string> workbooks)
@@ -109,7 +119,34 @@ public static class CombinedReview
         figures.Insert(0, Figure("Overall", texts));
 
         return new CombinedReviewResult(head.Review.SourceLanguage, head.Review.TargetLanguage, labels.First, labels.Second, described, figures, agreements,
-            books.SelectMany(b => b.Review.Unclassified.Select(u => $"{b.Reviewer}: {u}")).ToList(), warnings, head.Review.Severities);
+            books.SelectMany(b => b.Review.Unclassified.Select(u => $"{b.Reviewer}: {u}")).ToList(), warnings, head.Review.Severities)
+        {
+            ByEntry = ByEntry(texts, described),
+            EntryNotes = EntryNotes(texts, described),
+        };
+    }
+
+    /// <summary>The figures without each entry, overall and for each of several texts; a text whose entries can't be read has none of its own.</summary>
+    private static List<(string Name, EntryDependence Figure)> ByEntry(List<List<Comparison>> texts, List<ReviewedText> described)
+    {
+        static bool Known(List<Comparison> text) => text.Any(c => c.WithEntries is not null);
+        static EntryDependence Of(IEnumerable<List<Comparison>> texts) => EntryDependence.Of(PerText(texts, terminology: true)
+            .Select(t => (IReadOnlyList<(double, IReadOnlyList<ReviewedEntry>)>)t.Select(s => (s.Difference, s.Entries)).ToList()).ToList())!;
+        var figures = new List<(string, EntryDependence)>();
+        if (texts.Any(Known)) figures.Add(("Overall", Of(texts)));
+        if (texts.Count > 1) figures.AddRange(texts.Zip(described).Where(t => Known(t.First)).Select(t => (t.Second.Name, Of([t.First]))));
+        return figures;
+    }
+
+    private static List<string> EntryNotes(List<List<Comparison>> texts, List<ReviewedText> described)
+    {
+        var notes = new List<string>();
+        var older = texts.SelectMany(t => t).SelectMany(c => c.Books).Where(b => b.Review.EntriesFromTerms && b.Review.EntriesDiffer.Count == 0).Select(b => b.Reviewer).ToList();
+        if (older.Count > 0)
+            notes.Add($"Workbooks from an earlier version, whose entries are read from the {CompareWorkbook.TermsColumn} column, which a reviewer may have changed: {string.Join(", ", older)}.");
+        foreach (var (run, name) in texts.Zip(described).SelectMany(t => t.First.Zip(t.Second.Runs, (c, r) => (c, r.Name))).Where(r => r.c.WithEntries is null))
+            notes.Add($"{name}: {CompareWorkbook.EntriesUnread(run.Head.EntriesDiffer)}  Its segments count as having no terms, except where another run has them.");
+        return notes;
     }
 
     private static CompareReviewResult Read(string path)
@@ -200,15 +237,18 @@ public static class CombinedReview
 
     private static PenaltyFigure Penalty(IReadOnlyList<IReadOnlyList<Comparison>> texts, bool terminology)
     {
-        // Each text's segments once, averaged over the runs they are scored in, in the order they first come.
-        var scores = texts.Select(runs => runs.SelectMany(r => PerSegment(r, terminology)).GroupBy(s => s.Key)
-            .Select(g => new Scores(g.Key, g.First().Words, g.Average(s => s.First), g.Average(s => s.Second))).ToList()).ToList();
+        var scores = PerText(texts, terminology);
         var all = scores.SelectMany(s => s).ToList();
         var (better, worse) = (all.Count(s => Verdict(s.Difference) < 0), all.Count(s => Verdict(s.Difference) > 0));
         return new PenaltyFigure(all.Count, all.Sum(s => s.Words), all.Sum(s => s.First), all.Sum(s => s.Second), all.Average(s => s.Difference),
             CompareReview.BootstrapWithin(scores.Select(s => (IReadOnlyList<double>)s.Select(x => x.Difference).ToList()).ToList()),
             better, worse, all.Count - better - worse, CompareReview.SignTest(better, worse));
     }
+
+    /// <summary>Each text's segments once, averaged over the runs they are scored in, in the order they first come; a segment's entries are those of all its runs.</summary>
+    private static List<List<Scores>> PerText(IEnumerable<IReadOnlyList<Comparison>> texts, bool terminology) =>
+        texts.Select(runs => runs.SelectMany(r => PerSegment(r, terminology)).GroupBy(s => s.Key)
+            .Select(g => new Scores(g.Key, g.First().Words, g.Average(s => s.First), g.Average(s => s.Second), g.SelectMany(s => s.Entries).ToList())).ToList()).ToList();
 
     /// <summary>A comparison's segments that all its reviewers classified, each with the mean of the reviewers' penalties.</summary>
     private static IEnumerable<Scores> PerSegment(Comparison c, bool terminology)
@@ -217,7 +257,8 @@ public static class CombinedReview
         foreach (var (segment, key) in c.Keys.Where(k => c.Common.Contains(k.Segment)))
         {
             var reviews = c.Books.Select(b => b.Review.Reviewed.First(s => s.Segment == segment)).ToList();
-            yield return new Scores(key, reviews[0].Words, reviews.Average(r => Sum(r.First)), reviews.Average(r => Sum(r.Second)));
+            yield return new Scores(key, reviews[0].Words, reviews.Average(r => Sum(r.First)), reviews.Average(r => Sum(r.Second)),
+                c.WithEntries?.Reviewed.First(s => s.Segment == segment).Entries ?? []);
         }
     }
 

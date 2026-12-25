@@ -289,6 +289,39 @@ the first:
 
 Segments with a row not yet classified are listed and left out of the figures.
 
+### Does the result depend on one entry?
+
+One term in many segments can bring about the whole difference, and the mean doesn't show that.  So the answer also gives
+the mean difference **without each entry's segments**, one entry at a time:
+
+- **Without them**: the mean difference per segment and its 95% interval over the segments that are left, and how many
+  those are.  When few are left, the figure is weak.
+- **Random sets**: leaving out segments always changes the mean a little.  The Lab also leaves out 10,000 random sets of
+  as many segments from the same text, and counts how many move the difference as far.
+- **It stands out**: fewer than 1 in 100 random sets do as much, so this entry's segments differ from the others.  The
+  answer tells you whether the difference is smaller or larger without it.
+- **The interval then includes 0**, or no longer does.  By itself this isn't a sign that the result depends on the entry:
+  an entry in most of the segments leaves too few to show anything.
+
+The answer names the five entries that move the difference most, and any others that stand out or change whether the
+interval includes 0.  The report lists every entry.
+
+When an entry stands out and the difference is much smaller without it, the termbase's gain comes mostly from that entry.
+Write that with the result, and don't expect the same gain on a text without the term.  When none stands out, no single
+entry carries the result.
+
+Keep in mind:
+
+- Leaving out an entry's segments also leaves out every other error in them.
+- Entries that share segments can't be fully told apart.
+- Two entries together can carry a result when neither does alone.  The Lab doesn't try pairs.
+- Up to 1 in 100 entries stand out by chance.
+- An entry in a single segment seldom stands out in a text of fewer than 100 segments, because the random sets contain
+  that same segment more than once in 100.
+
+A workbook from version 0.5.0 or earlier doesn't record its entries.  The Lab then reads them from the
+**Termbase terms** column and mentions it.  If the column was changed, there are no figures by entry.
+
 ### Several reviews together
 
 One review is one person's view of one run.  To use more than one reviewer, run or text, give the Assistant all the
@@ -309,7 +342,9 @@ The answer lists this grouping, so check it first.  Then it gives, overall and f
 
 - the mean difference in penalty per segment with its 95% confidence interval, the segments better, worse and the same,
   and the sign test, read as for one review;
-- the same without the terminology errors, to see whether the rest of the translation changed.
+- the same without the terminology errors, to see whether the rest of the translation changed;
+- overall and for each text, the difference without each entry's segments, read as for one review.  Entries of different
+  termbases are kept apart, and the termbase's name is given with them.
 
 Each segment counts once.  Its penalty is the mean of its reviewers, and then of the text's runs, because two reviews of
 one segment aren't two independent results.  A segment that one reviewer hasn't finished is left out for all the
@@ -536,6 +571,8 @@ the findings to review with their source and target text, the mixed entries, and
   chance is an unlikely explanation.
 - **By entry** (sections 7 and 8), go by the test and not by the interval: the test decides whether a change is shown,
   and the interval shows its size.
+- **A blind review without each entry** (section 7) shows whether the result depends on one entry.  It doesn't show that
+  the entry is right or wrong, or what several entries do together.
 - **Each figure answers its own question.**  The term shares measure whether the termbase was followed, chrF and COMET how
   close a translation is to one reference, and the blind review whether the translation is better or worse.
 
