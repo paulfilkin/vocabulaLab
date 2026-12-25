@@ -104,6 +104,40 @@ It also took "Kryptowert-Whitepaper" for an inflected "Kryptowerte-Whitepaper", 
 rises from 90.3% (85.2 to 95.4) to 100%, by 9.7 points (+4.6 to +14.8).  This was found after the results were known.
 A search of the other two texts for hyphenated variants of this kind found none; other kinds weren't searched for.
 
+### Added on 25 December 2026
+
+The Lab has changed since the experiment.  These are its new figures for the same translations.  The figures above stay
+as they were first reported.  MiCA is now counted strictly.
+
+**Consistent and mixed entries**, mean of five runs, with 95% intervals.  An entry in two or more segments is consistent
+when every segment has the same one approved or admitted term, and mixed when there are two or more, or one in some
+segments and none in others:
+
+| Text | Consistent, without → with | Change, in points | Mixed, without → with | Change, in points |
+|---|---|---|---|---|
+| Medical devices | 81.6% → 90.4% | +8.8 (+4.6 to +13.0) | 10.4% → 9.6% | -0.8 (-8.2 to +6.6) |
+| MiCA | 82.0% → 100.0% | +18.0 (+12.4 to +23.6) | 15.0% → 0.0% | -15.0 (-21.2 to -8.8) |
+| Machinery | 58.8% → 96.5% | +37.6 (+27.8 to +47.4) | 25.9% → 3.5% | -22.4 (-31.9 to -12.8) |
+
+These can't be compared with the 90.6% and 98.5% above, which left out the segments where no approved term was found.
+In the official German, 88.0% (medical), 100% (MiCA) and 82.4% (Machinery) of these entries are consistent.
+
+**The change in the approved term's share by entry**, the five runs added together.  The intervals in the first table
+cover whether this model would do it again on these texts.  A term in many segments is still one term, so these figures
+count entries, and cover whether other terms would show the change too:
+
+| Text | Change, in points | 95% interval by entry | Entries that changed | p | Largest parts, in points |
+|---|---|---|---|---|---|
+| Medical devices | +4.5 | +0.5 to +11.8 | 9 of 46 | 0.0352 | PSUR +2.2, trend reporting +1.2, benefit-risk determination +0.5 |
+| MiCA | +9.7 | +0.9 to +23.1 | 8 of 29 | 0.0078 | crypto-asset white paper +6.2, asset-referenced token +2.0, funds +0.7 |
+| Machinery | +17.2 | +7.8 to +29.8 | 14 of 27 | 0.0001 | protective device +4.9, guard +4.2, combined machinery +1.3 |
+
+- The change is shown on all three texts (exact sign-flip test, p below 0.05).  The intervals are wider than those over
+  the runs, so its size for other terms is much less certain.
+- On the medical text and MiCA, a few terms make up most of it.
+- One run is often too little to show it: p is below 0.05 in 6 of the 15 pairs of runs.
+- The entries are those found in the text.  This is about term use only; the quality figures in section 5 are unchanged.
+
 ## 5. Quality
 
 ![The difference in penalty points per segment for each text and all three together, in run 1 and run 2, with 95% intervals. Only Machinery and the three texts together lie wholly below 0 in both runs.](images/review-difference.png)

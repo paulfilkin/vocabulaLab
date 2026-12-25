@@ -230,10 +230,27 @@ them, the pairs the second translation improved, made worse or left the same, an
 either file are left out and counted.  The figures come from the term statuses in the termbase.  They measure
 terminology only, not the quality of the translation.
 
-The report has the same figures as a table, before the totals, the entries, the mixed entries and the segments that
-differ:
+Next comes the change in the preferred term's share **by entry**.  A term in forty segments is one term, not forty
+pieces of evidence, so these figures count entries:
+
+- **Entries**: how many there are, and how many have a higher or a lower share in the second translation.
+- **95% interval**: the range the change is likely to be in for other terms like these.  It is worked out by drawing
+  entries at random, each with all its segments.
+- **Exact sign-flip test**: p is how likely a change at least this large would be if each entry were as likely to go
+  down as up.
+- **The result**: the change is shown (p below 0.05), it isn't shown, or there are too few entries to tell.  With fewer
+  than six entries that changed, p can't be below 0.05.
+- **Largest parts of the change**: the three entries most of it comes from, each in points.  The report lists every
+  entry that changed, and the parts add up to the change.
+
+The test decides, and the interval shows the size.  When few entries changed, the interval can leave out 0 although the
+test shows nothing.  A segment can hold several entries, so the entries aren't fully separate from each other either.
+
+The report has the same figures, before the totals, the entries, the mixed entries and the segments that differ:
 
 ![The report's terminology effect](images/compare-report.jpg)
+
+This short example has only three entries, so there are too few to tell.
 
 ### The blind review
 
@@ -388,17 +405,25 @@ Then have the blind review workbook reviewed and summarised (section 7).
 - **Over the runs**: each share of section 7 (preferred term, preferred or admitted, with a forbidden term,
   consistent and mixed entries), without and with the termbase, and the change: the mean, the lowest and highest run,
   and a 95% confidence interval.  When the change's interval includes 0, the runs don't show an effect.
+- **By entry**: the change in the preferred term's share by entry, as in section 7, with the runs added together: an
+  entry counts once, however many runs there are.
 - **Each run**: its own figures, the pairs that gained and lost the preferred term with the termbase, and a sign test
-  on them (McNemar's test).  A small p means the split is unlikely to be chance.
+  on them (McNemar's test).  A small p means the split is unlikely to be chance.  This test counts every pair as separate
+  evidence, also the pairs of one entry, so its p is often much smaller than the one by entry.
 - **Run to run**: how many segments two runs of the same condition translate differently, and how many term outcomes
   differ, beside the same figures between the two conditions.  When the conditions differ no more than two runs of the
   same condition do, the difference is the model's own variation.
 - **Warnings**: a model name that changed between runs, a termbase changed since the translations were made, runs left
   out and segments left untranslated.
 
-One run has no interval and nothing to compare it with, so make at least three; five or more give a narrower
-interval.  The figures measure terminology only.  For quality, have one run's blind review done, and choose the run
-before you look at the figures.
+The two intervals of the change answer different questions.  The one over the runs covers whether this model would do it
+again on this text; the one by entry, whether other terms would show it too.  When the first leaves out 0 and the change
+isn't shown by entry, the model does follow the termbase here, but perhaps for a few terms only: look at the largest
+parts.
+
+One run has no interval over the runs and nothing to compare it with, so make at least three; five or more give a
+narrower interval.  More runs don't add entries: for those, use a text with more different terms.  The figures measure
+terminology only.  For quality, have one run's blind review done, and choose the run before you look at the figures.
 
 ### Automatic scores against a reference
 
@@ -509,6 +534,8 @@ the findings to review with their source and target text, the mixed entries, and
   narrower interval.
 - **A sign test's p** is how likely a split at least that uneven would be if neither side were better.  Below 0.05,
   chance is an unlikely explanation.
+- **By entry** (sections 7 and 8), go by the test and not by the interval: the test decides whether a change is shown,
+  and the interval shows its size.
 - **Each figure answers its own question.**  The term shares measure whether the termbase was followed, chrF and COMET how
   close a translation is to one reference, and the blind review whether the translation is better or worse.
 

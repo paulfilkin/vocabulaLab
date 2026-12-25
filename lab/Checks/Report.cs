@@ -422,6 +422,7 @@ public static partial class Report
         foreach (var (name, x, y) in EffectRows(effect)) sb.Append(Invariant, $"- {name}: {Rate(x)} / {Rate(y)} ({Change(x, y)})\n");
         sb.Append(Invariant, $"- {EffectPairs(effect)}\n");
         sb.Append(Invariant, $"- {EffectEntries(effect)}\n");
+        ByEntrySummary(sb, r.ByEntry());
         var (a, b, mixed) = (r.FirstTotals, r.SecondTotals, r.Mixed());
         sb.Append(Invariant, $"\nTotals over the paired segments ({r.FirstLabel} / {r.SecondLabel}):\n");
         foreach (var (name, x, y) in TotalRows(a, b, mixed)) sb.Append(Invariant, $"- {name}: {x} / {y}\n");
@@ -463,6 +464,7 @@ public static partial class Report
         sb.Append(Invariant, $"| | {Cell(r.FirstLabel)} | {Cell(r.SecondLabel)} | Change |\n|---|---|---|---|\n");
         foreach (var (name, x, y) in EffectRows(effect)) sb.Append(Invariant, $"| {name} | {Rate(x)} | {Rate(y)} | {Change(x, y)} |\n");
         sb.Append('\n').Append(EffectPairs(effect)).Append("\n\n").Append(EffectEntries(effect)).Append("\n\n");
+        ByEntryMarkdown(sb, r.ByEntry(), "###");
 
         var (a, b, mixed) = (r.FirstTotals, r.SecondTotals, r.Mixed());
         sb.Append("## Totals over the paired segments\n\n");
@@ -563,6 +565,54 @@ public static partial class Report
     /// <summary>Which entries the consistent and mixed shares are of, and what the two are.</summary>
     private static string EffectEntries(TermEffect e) => string.Create(Invariant,
         $"Consistent and mixed entries are shares of the {e.Repeated} {(e.Repeated == 1 ? "entry" : "entries")} in two or more of those segments.  {ConsistentNote}");
+
+    private const string ByEntryNote = "The test decides, and the interval shows the size: when few entries changed, the interval can leave out 0 although the test shows nothing.  A segment can hold several entries, so the entries aren't fully separate from each other either.";
+
+    /// <summary>The change by entry in sentences: the entries, the change with its interval and test, and what the test shows.</summary>
+    internal static IEnumerable<string> EntryLines(EntryEffect e)
+    {
+        yield return string.Create(Invariant, $"Entries: {e.Entries.Count}; with a change in their share: {e.Changed.Count} (higher {e.Changed.Count(c => c.Net > 0)}, lower {e.Changed.Count(c => c.Net < 0)}).");
+        if (e.P is not { } p)
+        {
+            yield return "No entry's share of the preferred term changed, so there is nothing to test.";
+            yield break;
+        }
+        var interval = e.Interval is { } i ? string.Create(Invariant, $"95% interval {i.Low:+0.0;-0.0;0.0} to {i.High:+0.0;-0.0;0.0} points") : "no interval, as there is only one entry";
+        yield return string.Create(Invariant, $"Change: {e.Change:+0.0;-0.0;0.0} points; {interval}; exact sign-flip test p {(p < 0.0001 ? "" : "= ")}{PValue(p)}.");
+        yield return e.TooFew ? string.Create(Invariant, $"Too few entries to tell: {e.Changed.Count} changed, and with fewer than {EntryEffect.FewestToTell} the test can't reach p = 0.05.")
+            : e.Shown ? "The change is shown by entry: p is below 0.05."
+            : "The change isn't shown by entry: p isn't below 0.05.  That doesn't show that there is none.";
+    }
+
+    /// <summary>What the figures by entry are of, for one comparison or for several runs.</summary>
+    private static string ByEntryHeading(EntryEffect e) => "The change in the preferred term's share by entry, each entry one piece of evidence however many segments it is in"
+        + (e.Runs > 1 ? string.Create(Invariant, $", the {e.Runs} runs added together") : "");
+
+    private static void ByEntrySummary(StringBuilder sb, EntryEffect e, int top = 3)
+    {
+        if (e.Entries.Count == 0) return;
+        sb.Append(Invariant, $"\n{ByEntryHeading(e)}:\n");
+        foreach (var line in EntryLines(e)) sb.Append("- ").Append(line).Append('\n');
+        if (e.Changed.Count == 0) return;
+        sb.Append("- Largest parts of the change: ").AppendJoin("; ", e.Changed.Take(top).Select(c => string.Create(Invariant,
+            $"entry {c.Entry} ({string.Join("; ", c.SourceTerms)}) {e.Part(c):+0.0;-0.0;0.0} points, net {c.Net:+0;-0} of {c.Pairs} pair{(c.Pairs == 1 ? "" : "s")}"))).Append(".\n");
+        sb.Append("- ").Append(ByEntryNote).Append('\n');
+    }
+
+    private static void ByEntryMarkdown(StringBuilder sb, EntryEffect e, string level, string? note = null)
+    {
+        if (e.Entries.Count == 0) return;
+        sb.Append(Invariant, $"{level} By entry\n\n{ByEntryHeading(e)}.\n\n");
+        foreach (var line in EntryLines(e)) sb.Append("- ").Append(line).Append('\n');
+        sb.Append('\n');
+        if (e.Changed.Count == 0) return;
+        sb.Append(ByEntryNote);
+        if (note is not null) sb.Append("  ").Append(note);
+        sb.Append(Invariant, $"\n\n| Entry | Source terms | Pairs{(e.Runs > 1 ? ", all runs" : "")} | Net change in pairs | Part of the change |\n|---|---|---|---|---|\n");
+        foreach (var c in e.Changed)
+            sb.Append(Invariant, $"| {c.Entry} | {Cell(string.Join("; ", c.SourceTerms))} | {c.Pairs} | {c.Net:+0;-0} | {e.Part(c):+0.0;-0.0;0.0} points |\n");
+        sb.Append('\n');
+    }
 
     private static string EffectPairs(TermEffect e) => string.Create(Invariant,
         $"Pairs improved: {e.Improved}; worse: {e.Worse}; the same: {e.Same}; net {e.Net:+0;-0;0}.");

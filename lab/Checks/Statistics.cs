@@ -16,9 +16,69 @@ public sealed record Spread(int Count, double Mean, double Low, double High, (do
     }
 }
 
-/// <summary>Statistics over a few runs.  The figures over many segments are in <see cref="CompareReview"/>.</summary>
+/// <summary>Statistics over a few runs and over termbase entries.  The figures over many segments are in <see cref="CompareReview"/>.</summary>
 public static class Statistics
 {
+    /// <summary>
+    /// The 95% percentile bootstrap interval, in points, of the change in a share over all the pairs, resampling entries
+    /// and not pairs: an entry drawn brings all its pairs and its net change.  The resamples and seed are those of
+    /// <see cref="CompareReview.Bootstrap"/>.  Null with fewer than two entries, or when none changed.
+    /// </summary>
+    public static (double Low, double High)? BootstrapEntries(IReadOnlyList<(int Pairs, int Net)> entries,
+        int resamples = CompareReview.Resamples, int seed = CompareReview.BootstrapSeed)
+    {
+        if (entries.Count < 2 || entries.All(e => e.Net == 0)) return null;
+        var random = new Random(seed);
+        var changes = new double[resamples];
+        for (var i = 0; i < resamples; i++)
+        {
+            long pairs = 0, net = 0;
+            for (var j = 0; j < entries.Count; j++)
+            {
+                var entry = entries[random.Next(entries.Count)];
+                pairs += entry.Pairs;
+                net += entry.Net;
+            }
+            changes[i] = 100.0 * net / pairs;
+        }
+        Array.Sort(changes);
+        return (changes[(int)Math.Floor(0.025 * (resamples - 1))], changes[(int)Math.Ceiling(0.975 * (resamples - 1))]);
+    }
+
+    /// <summary>
+    /// The exact two-sided sign-flip test: the chance of a sum at least as far from 0 if each change were as likely to be
+    /// up as down (those of 0 left out).  The sums are counted by adding one change at a time, not by trying every
+    /// pattern, so any number of changes is exact.  Null when nothing changed.
+    /// </summary>
+    public static double? SignFlip(IEnumerable<int> changes)
+    {
+        var list = changes.Where(c => c != 0).ToList();
+        if (list.Count == 0) return null;
+        var sizes = list.Select(Math.Abs).Order().ToList();
+        var most = sizes.Sum();
+        // chance[most + s] is the chance of the sum s after the changes added so far.
+        var chance = new double[2 * most + 1];
+        chance[most] = 1;
+        var reach = 0;
+        foreach (var size in sizes)
+        {
+            var next = new double[chance.Length];
+            for (var s = -reach; s <= reach; s++)
+            {
+                if (chance[most + s] == 0) continue;
+                next[most + s + size] += chance[most + s] / 2;
+                next[most + s - size] += chance[most + s] / 2;
+            }
+            chance = next;
+            reach += size;
+        }
+        var observed = Math.Abs(list.Sum());
+        double sum = 0;
+        for (var s = -most; s <= most; s++)
+            if (Math.Abs(s) >= observed) sum += chance[most + s];
+        return Math.Min(1, sum);
+    }
+
     /// <summary>
     /// The value Student's t is below with probability 0.975, for a 95% interval: found by halving on the exact
     /// distribution, so any number of runs works without a table.
