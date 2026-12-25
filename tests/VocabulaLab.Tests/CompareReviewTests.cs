@@ -85,7 +85,7 @@ public sealed class CompareReviewTests : IDisposable
 
     /// <summary>The Key's A for a segment: first, second or same.</summary>
     private static string KeyOf(string path, string segment) =>
-        Rows(path, CompareWorkbook.KeySheet).SkipWhile(r => r.Cells[0] != "Segment").Skip(1).Single(r => r.Cells[0] == segment).Cells[1];
+        Rows(path, CompareWorkbook.KeySheet).SkipWhile(r => r.Cells[0] != "Segment").Skip(1).TakeWhile(r => r.Cells[0] != CompareWorkbook.EntryLabel).Single(r => r.Cells[0] == segment).Cells[1];
 
     /// <summary>The Review row of one translation's version of a segment.</summary>
     private static uint RowOf(string path, string segment, bool first)
@@ -111,6 +111,16 @@ public sealed class CompareReviewTests : IDisposable
         shared.SharedStringTable.Append(new SharedStringItem(new DocumentFormat.OpenXml.Spreadsheet.Text(value)));
         cell.DataType = CellValues.SharedString;
         cell.CellValue = new CellValue(shared.SharedStringTable.Elements<SharedStringItem>().Count() - 1);
+    }
+
+    /// <summary>Takes the entries off the Key sheet, as in a workbook written before it had them.</summary>
+    internal static string Older(string path)
+    {
+        using var doc = SpreadsheetDocument.Open(path, true);
+        var rows = Sheet(doc, CompareWorkbook.KeySheet).Descendants<Row>().ToList();
+        foreach (var row in rows.SkipWhile(r => Text(r.Elements<Cell>().First()) != CompareWorkbook.EntryLabel)) row.Remove();
+        foreach (var cell in rows.SelectMany(r => r.Elements<Cell>()).Where(c => c.CellReference!.Value!.StartsWith('I')).ToList()) cell.Remove();
+        return path;
     }
 
     /// <summary>Fills one translation's version of a segment: category and severity pairs into the slots.</summary>
@@ -168,6 +178,76 @@ public sealed class CompareReviewTests : IDisposable
         var key = doc.WorkbookPart!.Workbook.Sheets!.Elements<Sheet>().Single(s => s.Name == CompareWorkbook.KeySheet);
         Assert.Equal(SheetStateValues.VeryHidden, key.State!.Value);
         Assert.Equal(2, Sheet(doc, ReviewWorkbook.ReviewSheet).Descendants<DataValidation>().Count());
+    }
+
+    [Fact]
+    public void The_key_has_the_entries_of_each_segment_and_their_terms()
+    {
+        var rows = Rows(Workbook(), CompareWorkbook.KeySheet).Select(r => r.Cells).ToList();
+
+        // Entries 1 printer, 2 power cable and 3 paper tray; segment 4 has no term.
+        Assert.Equal(CompareWorkbook.KeyColumns, rows[3]);
+        Assert.Equal(["1", "3", "2", ""], rows.Skip(4).Take(4).Select(r => r[8]));
+        Assert.Equal(["Entry|Terms", "1|printer → Drucker", "2|power cable → Netzkabel", "3|paper tray → Papierfach"], rows.Skip(8).Select(r => string.Join("|", r)));
+    }
+
+    [Fact]
+    public void The_difference_without_each_entry_matches_values_worked_out_by_hand()
+    {
+        var d = CompareReview.Run(Filled()).ByEntry()!;
+
+        // −5 (printer), 0 (paper tray), +6 (power cable) and 0 (no term): the mean is 0.25.  Without each entry it is
+        // 6 / 3, 1 / 3 and −5 / 3, and of the four segments 2, 4 and 1 move it as far.
+        Assert.Equal((4, 0.25), (d.Segments, d.Mean));
+        Assert.Equal(["power cable → Netzkabel", "printer → Drucker", "paper tray → Papierfach"], d.Entries.Select(e => e.Entry.Terms));
+        Assert.Equal([2, 1, 3], d.Entries.Select(e => e.Entry.Number!.Value));
+        Assert.All(d.Entries, e => Assert.Equal((1, 3), (e.Segments, e.Left)));
+        Assert.Equal(-5.0 / 3, d.Entries[0].Mean!.Value, 9);
+        Assert.Equal(2, d.Entries[1].Mean!.Value, 9);
+        Assert.Equal(1.0 / 3, d.Entries[2].Mean!.Value, 9);
+        Assert.InRange(d.Entries[0].AsFar!.Value, 2300, 2700);
+        Assert.InRange(d.Entries[1].AsFar!.Value, 4800, 5200);
+        Assert.Equal(EntryDependence.Sets, d.Entries[2].AsFar);
+        Assert.DoesNotContain(d.Entries, d.StandsOut);
+    }
+
+    [Fact]
+    public void An_older_workbook_gives_the_same_by_its_terms()
+    {
+        var now = CompareReview.Run(Filled());
+        var older = CompareReview.Run(Older(Filled()));
+
+        Assert.False(now.EntriesFromTerms);
+        Assert.True(older.EntriesFromTerms);
+        Assert.All(older.ByEntry()!.Entries, e => Assert.Null(e.Entry.Number));
+        Assert.Equal(now.ByEntry()!.Entries.Select(e => (e.Entry.Terms, e.Segments, e.Left, e.Mean, e.Interval, e.AsFar)),
+            older.ByEntry()!.Entries.Select(e => (e.Entry.Terms, e.Segments, e.Left, e.Mean, e.Interval, e.AsFar)));
+        Assert.Equal((now.MeanDifference, now.Interval, now.SignTest, now.TermPairs), (older.MeanDifference, older.Interval, older.SignTest, older.TermPairs));
+        Assert.Contains("read from the Termbase terms column, which a reviewer may have changed.", Report.Summary(older, null));
+        Assert.DoesNotContain("Termbase terms column", Report.Summary(now, null));
+    }
+
+    [Fact]
+    public void An_older_workbook_with_changed_terms_has_no_figures_by_entry()
+    {
+        // Fewer terms than the key counts, and as many but not the same in both versions.
+        foreach (var changed in new[] { "", "cover → Abdeckung" })
+        {
+            var path = Older(Filled());
+            Set(path, ReviewWorkbook.ReviewSheet, $"C{RowOf(path, "1", true)}", changed);
+            var r = CompareReview.Run(path);
+
+            Assert.Equal(["1"], r.EntriesDiffer);
+            Assert.Null(r.ByEntry());
+            Assert.Equal((0.25, 4), (r.MeanDifference, r.Scored));
+            Assert.Contains("- No figures: the entries can't be read, as the Termbase terms column doesn't match the Key sheet's count, or isn't the same for A and B, in segment 1.", Report.Summary(r, null));
+            Assert.DoesNotContain("stands out", Report.Markdown(r));
+        }
+
+        // With the entries on the key, the column can be changed.
+        var now = Filled();
+        Set(now, ReviewWorkbook.ReviewSheet, $"C{RowOf(now, "1", true)}", "");
+        Assert.Equal(3, CompareReview.Run(now).ByEntry()!.Entries.Count);
     }
 
     [Fact]
@@ -264,6 +344,10 @@ public sealed class CompareReviewTests : IDisposable
         Assert.Contains("Preferred term, from the term check over every compared segment: 33.3% / 100.0% (3 segment and entry pairs).", text);
         Assert.Contains("| Accuracy | 0 | 1 | 0 | 5 |", text);
         Assert.Contains("| " + Omission + " | Major | 1 | 5 |", text);
+        Assert.Contains("## By termbase entry", text);
+        Assert.Contains("with all 4 segments.  None of the 3 entries stands out.", text);
+        Assert.Contains("| entry 2 (power cable → Netzkabel) | 1 | 3 | -1.667 | -5.000 to 0.000 | ", text);
+        Assert.Contains("  - entry 1 (printer → Drucker), 1 segment: +2.000 without it, 95% interval 0.000 to +6.000, 3 segments left; ", Report.Summary(r, null));
     }
 
     [Fact]
@@ -282,6 +366,7 @@ public sealed class CompareReviewTests : IDisposable
         var summary = ReviewTools.SummariseReview(workbook);
         Assert.Contains("Segments: 4; scored: 0; still to classify: 4.", summary);
         Assert.Contains("Sign test: no segment differs.", summary);
+        Assert.DoesNotContain("termbase entry's segments", summary);
         Assert.Contains("The full report: " + DocumentTools.ReportFolder, summary);
         Assert.Throws<McpException>(() => ReviewTools.SummariseReview(Path.Combine(_folder, "none.xlsx")));
     }

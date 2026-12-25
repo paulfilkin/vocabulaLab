@@ -46,26 +46,33 @@ public sealed class CombinedReviewTests : IDisposable
     public CombinedReviewTests()
     {
         Directory.CreateDirectory(_folder);
-        _termbase = Path.Combine(_folder, "Office.ttb");
-        var def = new TermbaseDefinition { Name = "Office" };
+        _termbase = Termbase("Office", "printer", "Drucker");
+    }
+
+    /// <summary>A termbase with one entry, number 1.</summary>
+    private string Termbase(string name, string english, string german)
+    {
+        var path = Path.Combine(_folder, name + ".ttb");
+        var def = new TermbaseDefinition { Name = name };
         def.Languages.Add(new IndexDefinition("English", "EN-GB"));
         def.Languages.Add(new IndexDefinition("German", "DE-DE"));
-        using var tb = TtbTermbase.Create(_termbase, def);
+        using var tb = TtbTermbase.Create(path, def);
         var e = Entry.New();
-        e.AddLanguage("English", "EN-GB").AddTerm("printer");
-        e.AddLanguage("German", "DE-DE").AddTerm("Drucker");
+        e.AddLanguage("English", "EN-GB").AddTerm(english);
+        e.AddLanguage("German", "DE-DE").AddTerm(german);
         tb.AddEntry(e, "test");
+        return path;
     }
 
     /// <summary>A blind workbook of a text's two translations, not filled in; the translations are named after the comparison.</summary>
-    private string Book(string comparison, (string Source, string First, string? Second)[] text, string? file = null, string firstLabel = "without", bool reversed = false)
+    private string Book(string comparison, (string Source, string First, string? Second)[] text, string? file = null, string firstLabel = "without", bool reversed = false, string? termbase = null)
     {
         var first = TestFiles.Sdlxliff(_folder, comparison + "-without.sdlxliff", "en-GB", "de-DE", text.Select(s => (s.Source, (string?)s.First)).ToArray());
         var second = TestFiles.Sdlxliff(_folder, comparison + "-with.sdlxliff", "en-GB", "de-DE", text.Select(s => (s.Source, s.Second)).ToArray());
         if (reversed) (first, second) = (second, first);
         var path = Path.Combine(_folder, file ?? comparison + ".xlsx");
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        return CompareWorkbook.Write(CompareCheck.Run(first, second, _termbase, "en", "de", firstLabel, "with", TestContext.Current.CancellationToken), path, 7);
+        return CompareWorkbook.Write(CompareCheck.Run(first, second, termbase ?? _termbase, "en", "de", firstLabel, "with", TestContext.Current.CancellationToken), path, 7);
     }
 
     private static readonly (string, string?)[] Clean = [(ReviewWorkbook.NotAnError, null)];
@@ -267,6 +274,86 @@ public sealed class CombinedReviewTests : IDisposable
         Assert.Contains("don't all call their translations the same", Assert.Single(r.Warnings));
     }
 
+    /// <summary>A text's figures without each entry: the entry's terms, its segments, those left and the mean without them.</summary>
+    private static IEnumerable<(string, int, int, double?)> Without(EntryDependence d) => d.Entries.Select(e => (e.Entry.Terms, e.Segments, e.Left, e.Mean));
+
+    [Fact]
+    public void The_difference_without_an_entry_is_over_the_means_of_reviewers_and_runs()
+    {
+        // Two reviewers: −3 (printer), 0, 0 and +0.5.
+        var (name, two) = Assert.Single(CombinedReview.Run([Anna(), Ben()]).ByEntry);
+        Assert.Equal(("Overall", 4, -0.625), (name, two.Segments, two.Mean));
+        Assert.Equal([("printer → Drucker", 1, 3, 0.5 / 3)], Without(two));
+
+        // Two runs: −2 (printer), 0, +1 and 0.
+        var runs = Assert.Single(CombinedReview.Run([Anna(), AnnaAgain()]).ByEntry).Figure;
+        Assert.Equal([("printer → Drucker", 1, 3, 1.0 / 3)], Without(runs));
+
+        // One workbook gives summarise_review's figures.
+        var path = Anna();
+        Assert.Equal(CompareReview.Run(path).ByEntry()!.Entries, Assert.Single(CombinedReview.Run([path]).ByEntry).Figure.Entries);
+    }
+
+    [Fact]
+    public void Entries_of_different_termbases_are_kept_apart()
+    {
+        // Entry 1 of one termbase in "The printer is ready.", entry 1 of the other in "Dry the plate.".
+        var other = Fill(Book("other", OtherText, termbase: Termbase("Kitchen", "plate", "Teller")), (Clean, One(Awkward, "Minor")), (Clean, [.. Clean]));
+        var r = CombinedReview.Run([Anna(), other]);
+
+        Assert.Equal(["Overall", "Text 1", "Text 2"], r.ByEntry.Select(f => f.Name));
+        // −5, 0, +1, 0 and +1, 0: without the first of the first text 2 / 5, without the second of the second −3 / 5.
+        Assert.Equal([("printer → Drucker", 1, 5, 0.4), ("plate → Teller", 1, 5, -0.6)], Without(r.ByEntry[0].Figure));
+        Assert.Equal([("plate → Teller", 1, 1, 1.0)], Without(r.ByEntry[2].Figure));
+        Assert.Empty(r.EntryNotes);
+        var text = Report.Summary(r, null);
+        Assert.Contains("  - entry 1 (printer → Drucker) in Office.ttb, 1 segment: +0.400 without it", text);
+        Assert.Contains("  - entry 1 (plate → Teller) in Kitchen.ttb, 1 segment: -0.600 without it", text);
+        Assert.Contains("  - entry 1 (plate → Teller), 1 segment: +1.000 without it", text);
+    }
+
+    [Fact]
+    public void A_text_without_terms_has_nothing_to_leave_out()
+    {
+        var r = CombinedReview.Run([Anna(), Other()]);
+
+        Assert.Equal([("printer → Drucker", 1, 5, 0.4)], Without(r.ByEntry[0].Figure));
+        Assert.Empty(r.ByEntry[2].Figure.Entries);
+        Assert.Contains("- Text 2: No termbase terms in the scored segments.", Report.Summary(r, null));
+        Assert.Contains("### Text 2\n\nNo termbase terms in the scored segments.\n", Report.Markdown(r));
+    }
+
+    [Fact]
+    public void Older_workbooks_are_read_by_their_terms_and_named()
+    {
+        // An older run with a new one: one entry, not two.
+        var r = CombinedReview.Run([CompareReviewTests.Older(Anna()), AnnaAgain()]);
+        Assert.Equal([("printer → Drucker", 1, 3, 1.0 / 3)], Without(r.ByEntry[0].Figure));
+        Assert.Contains("which a reviewer may have changed: anna.xlsx.", Assert.Single(r.EntryNotes));
+
+        // One reviewer's changed terms are read from the other's copy; with both changed there are no figures by entry.
+        var anna = Changed(Anna());
+        r = CombinedReview.Run([anna, CompareReviewTests.Older(Ben())]);
+        Assert.Equal([("printer → Drucker", 1, 3, 0.5 / 3)], Without(Assert.Single(r.ByEntry).Figure));
+        Assert.EndsWith("which a reviewer may have changed: ben.xlsx.", Assert.Single(r.EntryNotes));
+        r = CombinedReview.Run([anna, Changed(Ben())]);
+        Assert.Empty(r.ByEntry);
+        Assert.Single(r.EntryNotes);
+        Assert.Equal(-0.625, r.Figures[0].All.Mean, 9);
+        Assert.Contains("- The text: the entries can't be read, as the Termbase terms column doesn't match the Key sheet's count, or isn't the same for A and B, in segment 1.", Report.Summary(r, null));
+
+        // The other text's entries are still worked out.
+        r = CombinedReview.Run([anna, Other()]);
+        Assert.Equal(["Overall", "Text 2"], r.ByEntry.Select(f => f.Name));
+
+        static string Changed(string path)
+        {
+            CompareReviewTests.Older(path);
+            foreach (var (row, _) in CompareReviewTests.Rows(path, ReviewWorkbook.ReviewSheet).Where(x => x.Cells[0] == "1")) CompareReviewTests.Set(path, ReviewWorkbook.ReviewSheet, $"C{row}", "");
+            return path;
+        }
+    }
+
     [Fact]
     public void The_report_gives_the_grouping_the_figures_and_the_agreement()
     {
@@ -280,6 +367,8 @@ public sealed class CombinedReviewTests : IDisposable
         Assert.Contains("| Overall | 4 | 15 | 1 | 1.5 | +0.125 | ", text);
         Assert.Contains("| The text | anna.xlsx, ben.xlsx | 4 | 2 (50.0%) | 0.27 | 2 | 1 | 1 |", text);
         Assert.Contains("| Major | 5 |", text);
+        Assert.Contains("### Overall\n\n-0.625, 95% interval ", text);
+        Assert.Contains("| entry 1 (printer → Drucker) | 1 | 3 | +0.167 | 0.000 to +0.500 | ", text);
     }
 
     [Fact]
@@ -290,6 +379,7 @@ public sealed class CombinedReviewTests : IDisposable
 
         Assert.Contains("- Overall, 4 segments: mean -0.625, 95% interval ", text);
         Assert.Contains("the same verdict on 2 of 4 segments (50.0%), kappa 0.27", text);
+        Assert.Contains("with all 4 segments.  The only entry doesn't stand out.", text);
         Assert.Contains("The full report: " + Path.Combine(DocumentTools.ReportFolder, "combined_reviews_"), text);
         Assert.Throws<McpException>(() => ReviewTools.CombineReviews([]));
     }

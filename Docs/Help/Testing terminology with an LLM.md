@@ -208,15 +208,19 @@ Read:
 2. **Better, worse and the same**, and the sign test.
 3. **The errors by dimension.**  The total can hide a gain in one and a loss in another.  Look for errors that moved
    from terminology to grammar.
+4. **The difference without each entry.**  The Lab leaves out each termbase entry's segments in turn.  An entry stands
+   out when fewer than 1 in 100 random sets of as many segments move the difference as far.  If one does, and the
+   difference is much smaller without it, most of the gain comes from that entry: write it down with the result.
 
 With more than one filled-in workbook, from another reviewer, another run or another text, ask for them together:
 
 > Combine the reviews in these workbooks: …
 
 Check the grouping in the answer first: which workbooks are reviewers of one comparison, and which are runs of one text.
-The overall difference is read as above.  For two reviewers, it also gives how often they agreed, and Cohen's kappa,
-which allows for chance.  When they disagree often, look at those segments with them before you trust the result.
-Don't combine a person's review with an AI model's in one figure.
+The overall difference is read as above, and so are the figures without each entry, overall and for each text.  For two
+reviewers, it also gives how often they agreed, and Cohen's kappa, which allows for chance.  When they disagree often,
+look at those segments with them before you trust the result.  Don't combine a person's review with an AI model's in one
+figure.
 
 ### Step 7: score every run
 
@@ -259,6 +263,9 @@ source's SHA-256 (all in `run.json`), who reviewed, and the COMET model if you u
 - **Other ways of giving terminology.**  The Lab sends each segment's own terms, not the whole glossary.
 - **A reviewer can guess.**  The workbook hides which translation is which, but it lists each segment's approved terms,
   so a reviewer may work out which version used them.
+- **One entry, or a few.**  The figures without each entry show whether one entry carries the result.  Two that act
+  together, such as two terms the model confuses, can each look harmless.  In the experiment in section 7, "protective
+  device" stands out in the machinery text: without its 12 segments of 84, the difference falls from -0.53 to -0.16.
 - **One review is of one run.**  The runs of the same condition differ, and one review doesn't measure by how much.
   Have a second run reviewed too, and combine the reviews.
 

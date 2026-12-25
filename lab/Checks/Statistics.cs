@@ -46,6 +46,43 @@ public static class Statistics
     }
 
     /// <summary>
+    /// Of a number of random sets, how many move the mean of all the values at least as far as given, in either direction,
+    /// when they are left out.  Each set has the given number of values from each group, each value at most once.  The
+    /// seed is fixed, so the same values give the same count.
+    /// </summary>
+    public static int SetsAsFar(IReadOnlyList<IReadOnlyList<double>> groups, IReadOnlyList<int> sizes, double moved,
+        int sets = CompareReview.Resamples, int seed = CompareReview.BootstrapSeed)
+    {
+        var left = groups.Sum(g => g.Count) - sizes.Sum();
+        ArgumentOutOfRangeException.ThrowIfLessThan(left, 1);
+        var pools = groups.Select(g => g.ToArray()).ToList();
+        var totals = pools.Select(p => p.Sum()).ToList();
+        var mean = totals.Sum() / pools.Sum(p => p.Length);
+        var random = new Random(seed);
+        var count = 0;
+        for (var i = 0; i < sets; i++)
+        {
+            double rest = 0;
+            for (var g = 0; g < pools.Count; g++)
+            {
+                // The smaller part is drawn: the values left out, or those that stay.  Each draw goes to the front, so it can't come twice.
+                var pool = pools[g];
+                var stay = pool.Length - sizes[g];
+                double drawn = 0;
+                for (var j = 0; j < Math.Min(sizes[g], stay); j++)
+                {
+                    var k = random.Next(j, pool.Length);
+                    (pool[j], pool[k]) = (pool[k], pool[j]);
+                    drawn += pool[j];
+                }
+                rest += sizes[g] <= stay ? totals[g] - drawn : drawn;
+            }
+            if (Math.Abs(rest / left - mean) >= Math.Abs(moved) - 1e-9) count++;
+        }
+        return count;
+    }
+
+    /// <summary>
     /// The exact two-sided sign-flip test: the chance of a sum at least as far from 0 if each change were as likely to be
     /// up as down (those of 0 left out).  The sums are counted by adding one change at a time, not by trying every
     /// pattern, so any number of changes is exact.  Null when nothing changed.

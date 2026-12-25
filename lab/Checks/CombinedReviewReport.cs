@@ -23,6 +23,7 @@ public static partial class Report
         foreach (var f in r.Figures) sb.Append(Invariant, $"- {f.Name}, {Segments(f.All.Segments)}: {FigureText(f.All)}\n");
         sb.Append("\nThe same without the terminology errors:\n");
         foreach (var f in r.Figures) sb.Append(Invariant, $"- {f.Name}: {FigureText(f.WithoutTerminology)}\n");
+        DependenceSummary(sb, r.ByEntry, r.EntryNotes);
         if (r.Agreements.Count > 0)
         {
             sb.Append("\nAgreement between reviewers:\n");
@@ -47,16 +48,19 @@ public static partial class Report
 
         Figures("All errors", f => f.All);
         Figures("Without the terminology errors", f => f.WithoutTerminology);
+        sb.Append('\n');
+        DependenceMarkdown(sb, r.ByEntry, r.EntryNotes);
 
         if (r.Agreements.Count > 0)
         {
-            sb.Append("\n## Agreement between reviewers\n\n").Append(AgreementNote).Append("\n\n");
+            sb.Append("## Agreement between reviewers\n\n").Append(AgreementNote).Append("\n\n");
             sb.Append("| Comparison | Reviewers | Segments | Same verdict | Kappa | Both saw a difference | In the same direction | Identical translations |\n|---|---|---|---|---|---|---|---|\n");
             foreach (var a in r.Agreements)
                 sb.Append(Invariant, $"| {Cell(a.Comparison)} | {Cell(a.First)}, {Cell(a.Second)} | {a.Segments} | {a.SameVerdict} ({Rate((double)a.SameVerdict / a.Segments)}) | {KappaText(a.Kappa)} | {a.BothDiffer} | {a.SameDirection} | {a.Identical} |\n");
+            sb.Append('\n');
         }
 
-        sb.Append("\n## Severity weights\n\n| Severity | Weight |\n|---|---|\n");
+        sb.Append("## Severity weights\n\n| Severity | Weight |\n|---|---|\n");
         foreach (var (name, weight) in r.Severities) sb.Append(Invariant, $"| {Cell(name)} | {weight:0.##} |\n");
 
         if (r.LeftOut.Count > 0)

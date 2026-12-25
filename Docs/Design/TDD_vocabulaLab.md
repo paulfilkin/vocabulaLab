@@ -237,7 +237,7 @@ no terms (no rates), and the effect, the change by entry and the mixed entries i
 trying every pattern and against the sign test, one entry, no entry changed, five and six entries changed, gains and
 losses together, the parts, and the same figures from the same entries.
 
-## 5. Review workbook and scoring (`lab/Checks/ReviewWorkbook.cs`, `ReviewSummary.cs`, `CompareWorkbook.cs`, `CompareReview.cs`, `CombinedReview.cs`, `CombinedReviewReport.cs`, `Report.cs`; tools `summarise_review`, `combine_reviews`)
+## 5. Review workbook and scoring (`lab/Checks/ReviewWorkbook.cs`, `ReviewSummary.cs`, `CompareWorkbook.cs`, `CompareReview.cs`, `CombinedReview.cs`, `CombinedReviewReport.cs`, `EntryDependence.cs`, `Statistics.cs`, `Report.cs`; tools `summarise_review`, `combine_reviews`)
 
 The after check's findings for a person to classify in Excel, and their MQM score.  The model never fills in a
 category or severity; the tool's description says so.
@@ -287,8 +287,10 @@ which the term statuses can't.
   both.  Untranslated and unpaired segments aren't listed.
 - **Key** sheet, very hidden (Excel's menus can't show it): the seed; the first and second translations' labels and
   paths; per segment, which translation A is (`first`, `second`, `same`), both locations, the source words, the
-  segment and entry pairs and each side's pairs with the preferred term (rank 3).  The same seed gives the same choice
-  of A and B; the tool takes a random one.
+  segment and entry pairs, each side's pairs with the preferred term (rank 3), and the numbers of the entries in it
+  (#78).  Under the segments, after an empty row, each entry's number and its terms as on the Review sheet.  The
+  version stays 1: an earlier Lab stops at the empty row and reads the rest as before.  The same seed gives the same
+  choice of A and B; the tool takes a random one.
 - **Settings** sheet: the marker `vocabulaLab comparison review workbook`, version 1; both translations, the termbase
   and languages; the source words of every segment listed; MQM Core's error types by dimension
   ("Accuracy: omission") and "Not an error"; the severity weights as in the after check's workbook.
@@ -312,9 +314,9 @@ which the term statuses can't.
   `review_<workbook>_<yyyyMMdd-HHmmss>.md`.
 
 **Tests** (`CompareReviewTests`, two SDLXLIFF files with a segment the same in both and one untranslated in one): the
-rows, Same and A and B against the key, the very hidden key, the lists and the SDK's validator; the same seed; the
-scores, the difference, the interval's bounds, the dimensions and the preferred shares; the same score whichever way the
-blinding falls; segments not fully classified; the sign test and bootstrap against values worked out by hand; a
+rows, Same and A and B against the key, the very hidden key, its entries and their terms, the lists and the SDK's
+validator; the same seed; the scores, the difference, the interval's bounds, the dimensions and the preferred shares;
+the same score whichever way the blinding falls; segments not fully classified; the sign test and bootstrap against values worked out by hand; a
 category not in the list; the report; both tools.
 
 ### Several reviews together (`CombinedReview`, tool `combine_reviews`) (#69)
@@ -351,6 +353,48 @@ reviewer hasn't classified; kappa; each refusal; another region, other names and
 file name in two folders; the report; the tool.  Checked by hand on the nine workbooks of the OpenAI experiment: the
 means, counts and agreement are those of the script that pooled them, and the intervals differ by at most 0.02, as the
 script draws other random numbers.
+
+### Without each entry (`EntryDependence`) (#78)
+
+Whether the result of a blind review depends on one termbase entry.  `summarise_review` gives it for the workbook,
+`combine_reviews` overall and for each text where there are several, always over all errors.
+
+- **Entries**: by number from the Key sheet.  In a workbook written before the key had them, by their terms in the
+  Review sheet's Termbase terms column, when both versions of every scored segment have the same ones and as many as
+  the key counts; the answer mentions it, as a reviewer may have changed the column.  Otherwise there are no figures by
+  entry, and the answer gives the segments that differ.  In `combine_reviews`, any reviewer's copy that can be read is
+  enough, and a segment's entries are those of all its runs.
+- **The same entry**: the termbase's path (slashes and case aside) and the number, so entries of different termbases are
+  kept apart.  In a termbase whose workbooks don't all have numbers, the terms take the number's place.  They are the
+  terms found in that comparison, so an entry with several source terms can then count as two in two texts.
+- **Without an entry**: the segments it is in are left out, with all their errors.  The mean difference of the others and
+  its interval come from the same bootstrap as with all of them.  Nothing is left without an entry that is in every
+  scored segment, so it has no figures and is listed.
+- **Compared with chance** (`Statistics.SetsAsFar`): 10,000 random sets of as many segments, drawn from the same text (as
+  many from each text when an entry is in several), with a fixed seed.  The figure is how many of them move the mean at
+  least as far, in either direction, when they are left out.  An entry **stands out** when fewer than 1 in 100 do.  Up
+  to 1 in 100 entries do by chance.  An entry in one segment seldom stands out in a text of fewer than 100 segments, as
+  the random sets contain that same segment more than once in 100.
+- **Why not the interval alone**: an entry without which the interval includes 0, or stops including it, is named but
+  doesn't stand out for it.  In the December 2026 experiment 7 of the 29 entries of one MiCA run did that, most of them
+  because they are in many segments, and none stands out.  Over all nine workbooks, "protective device" takes away
+  nearly two thirds of the difference, and the interval then ends at -0.001: with other random numbers it includes 0
+  about half the time.
+- **Named** (`EntryDependence.Named`): the five entries that move the mean most, those that stand out and those that
+  change whether the interval includes 0.  The report has every entry in a table.  The descriptions of both tools ask
+  the model to give the entries that stand out, or that none does.
+- **Pairs of entries** aren't worked out.  In the same experiment, up to 18 of 66 pairs in one figure changed whether the
+  interval includes 0, too many to be useful.
+
+**Tests** (`EntryDependenceTests`, on plain values): an entry with all of the difference, segments that are alike, an
+entry in every segment, segments with none and with several, random sets from the entry's own text, the same number in
+two termbases, terms in place of numbers, the entries named, and the random sets against values worked out by hand.
+(`CompareReviewTests`, `CombinedReviewTests`): the figures from filled-in workbooks, over the means of reviewers and
+runs; a workbook without entries on its key, with its terms as they were and changed; the summaries and reports.
+Checked by hand on the nine December workbooks: the figures the tools gave before don't change, and "protective device"
+and "guard" move Machinery most, of which the first stands out.  The six workbooks written again from the same
+translations have the same Review sheets and give the same figures by number as by terms, and the version before this one
+reads them.
 
 ## 6. Studio projects (`lab/Checks/Inputs.cs`; tool `list_studio_projects`)
 

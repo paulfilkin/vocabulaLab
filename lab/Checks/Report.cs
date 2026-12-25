@@ -746,6 +746,7 @@ public static partial class Report
             foreach (var d in r.Dimensions)
                 sb.Append(Invariant, $"- {d.Dimension}: errors {d.FirstErrors} / {d.SecondErrors}, penalty {d.FirstPenalty:0.##} / {d.SecondPenalty:0.##}\n");
         }
+        DependenceSummary(sb, DependenceOf(r), DependenceNotes(r));
         if (r.Unclassified.Count > 0)
             sb.Append(Invariant, $"\nStill to classify (of {r.Unclassified.Count}): {string.Join(", ", r.Unclassified.Take(top))}{(r.Unclassified.Count > top ? ", ..." : "")}\n");
         sb.Append('\n').Append(CompareScoreNote).Append('\n');
@@ -769,6 +770,8 @@ public static partial class Report
             foreach (var d in r.Dimensions) sb.Append(Invariant, $"| {Cell(d.Dimension)} | {d.FirstErrors} | {d.SecondErrors} | {d.FirstPenalty:0.##} | {d.SecondPenalty:0.##} |\n");
             sb.Append('\n');
         }
+
+        DependenceMarkdown(sb, DependenceOf(r), DependenceNotes(r));
 
         foreach (var side in new[] { r.First, r.Second })
         {
@@ -828,6 +831,74 @@ public static partial class Report
             : $"Preferred term: no termbase terms in the compared segments.{end}");
         if (r.Unclassified.Count > 0) sb.Append("The scores leave out the segments still to classify.").Append(end);
     }
+
+    private static readonly string DependenceNote = string.Create(Invariant, $"An entry stands out when fewer than 1 in 100 of {EntryDependence.Sets:N0} random sets of as many segments, from the same text, move the difference as far when they are left out: its segments differ from the others.  Up to 1 in 100 entries stand out by chance.  Leaving out an entry's segments also leaves out every other error in them, and entries that share segments can't be fully told apart.  Two entries together can carry a result when neither does alone.");
+
+    private static IReadOnlyList<(string Name, EntryDependence Figure)> DependenceOf(CompareReviewResult r) => r.ByEntry() is { } e ? [("", e)] : [];
+
+    private static IReadOnlyList<string> DependenceNotes(CompareReviewResult r) =>
+        r.EntriesDiffer.Count > 0 ? ["No figures: " + CompareWorkbook.EntriesUnread(r.EntriesDiffer)]
+        : r.EntriesFromTerms && r.Scored > 0 ? [$"The workbook is from an earlier version, so its entries are read from the {CompareWorkbook.TermsColumn} column, which a reviewer may have changed."]
+        : [];
+
+    /// <summary>The blind review's difference without each entry's segments: how many entries stand out, those to name, and the note.</summary>
+    private static void DependenceSummary(StringBuilder sb, IReadOnlyList<(string Name, EntryDependence Figure)> figures, IReadOnlyList<string> notes)
+    {
+        if (figures.Count + notes.Count == 0) return;
+        sb.Append("\nThe mean difference per segment without each termbase entry's segments in turn, to show whether one entry carries the result:\n");
+        foreach (var (name, d) in figures)
+        {
+            sb.Append("- ").Append(DependenceHeading(name, d)).Append('\n');
+            foreach (var e in d.Named())
+                sb.Append(Invariant, $"  - {EntryName(d, e.Entry)}, {Segments(e.Segments)}: {Signed(e.Mean!.Value)} without {(e.Segments == 1 ? "it" : "them")}, 95% interval {RangeText(e.Interval)}, {Segments(e.Left)} left; {AsFar(e)} random sets move it as far.{Marks(d, e)}\n");
+            if (NothingLeft(d) is { } none) sb.Append("  - ").Append(none).Append('\n');
+        }
+        foreach (var n in notes) sb.Append("- ").Append(n).Append('\n');
+        if (figures.Any(f => f.Figure.Entries.Count > 0)) sb.Append("- ").Append(DependenceNote).Append('\n');
+    }
+
+    /// <summary>The same with every entry in a table.</summary>
+    private static void DependenceMarkdown(StringBuilder sb, IReadOnlyList<(string Name, EntryDependence Figure)> figures, IReadOnlyList<string> notes)
+    {
+        if (figures.Count + notes.Count == 0) return;
+        sb.Append("## By termbase entry\n\nThe mean difference per segment, over all errors, worked out again without each entry's segments in turn.\n\n");
+        foreach (var n in notes) sb.Append(Cell(n)).Append("\n\n");
+        if (figures.Any(f => f.Figure.Entries.Count > 0)) sb.Append(DependenceNote).Append("\n\n");
+        foreach (var (name, d) in figures)
+        {
+            if (name.Length > 0) sb.Append(Invariant, $"### {name}\n\n");
+            sb.Append(Cell(DependenceHeading("", d))).Append("\n\n");
+            if (d.Entries.Count == 0) continue;
+            sb.Append("| Entry | Segments | Segments left | Mean difference without them | 95% interval | Random sets that move it as far | |\n|---|---|---|---|---|---|---|\n");
+            foreach (var e in d.Entries)
+                sb.Append(Invariant, $"| {Cell(EntryName(d, e.Entry))} | {e.Segments} | {e.Left} | {(e.Mean is { } m ? Signed(m) : "n/a")} | {RangeText(e.Interval)} | {(e.AsFar is null ? "n/a" : AsFar(e))} | {(e.Left == 0 ? "Nothing is left without it." : Marks(d, e).Trim())} |\n");
+            sb.Append('\n');
+        }
+    }
+
+    private static string DependenceHeading(string name, EntryDependence d)
+    {
+        var lead = name.Length == 0 ? "" : $"{name}: ";
+        if (d.Entries.Count == 0) return $"{lead}No termbase terms in the scored segments.";
+        var (all, standOut) = (d.Entries.Count, d.Entries.Count(d.StandsOut));
+        return string.Create(Invariant, $"{lead}{Signed(d.Mean)}, 95% interval {RangeText(d.Interval)}, with all {Segments(d.Segments)}.  {(standOut > 0 ? $"{standOut} of {all} entries {(standOut == 1 ? "stands" : "stand")} out" : all == 1 ? "The only entry doesn't stand out" : $"None of the {all} entries stands out")}.");
+    }
+
+    /// <summary>An entry's number and terms, with its termbase where there are several.</summary>
+    private static string EntryName(EntryDependence d, ReviewedEntry e)
+    {
+        var number = e.Number is { } n ? string.Create(Invariant, $"entry {n} ({e.Terms})") : e.Terms;
+        return d.SeveralTermbases ? $"{number} in {e.Termbase.Replace('\\', '/').Split('/')[^1]}" : number;
+    }
+
+    private static string AsFar(WithoutEntry e) => string.Create(Invariant, $"{e.AsFar:N0} of {EntryDependence.Sets:N0}");
+
+    private static string Marks(EntryDependence d, WithoutEntry e) =>
+        (d.StandsOut(e) ? $"  It stands out: the difference is {(Math.Abs(e.Mean!.Value) < Math.Abs(d.Mean) ? "smaller" : "larger")} without it." : "")
+        + (!d.ChangesZero(e) ? "" : EntryDependence.IncludesZero(d.Interval) ? "  The interval no longer includes 0." : "  The interval then includes 0.");
+
+    private static string? NothingLeft(EntryDependence d) => d.Entries.Where(e => e.Left == 0).Select(e => EntryName(d, e.Entry)).ToList() is { Count: > 0 } every
+        ? $"In every scored segment, so nothing is left without it: {string.Join("; ", every)}." : null;
 
     private static string CountLine(ReviewCount c) =>
         $"{c.Category}{(c.Severity.Length > 0 ? $", {c.Severity.ToLowerInvariant()}" : "")}: {c.Findings} (penalty {c.Penalty.ToString("0.##", Invariant)})";
