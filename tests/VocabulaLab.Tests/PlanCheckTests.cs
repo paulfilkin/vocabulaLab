@@ -101,7 +101,7 @@ public sealed class PlanCheckTests : IDisposable
     private string Translation(string name, IEnumerable<int> wrong, int entries = 9) =>
         Tmx(name, Lines(entries).Select((l, i) => (l.En, (string?)(wrong.Contains(i) ? "Das Ding." : l.De))));
 
-    private ExperimentPlan Plan(string source, params string[] translations) => PlanCheck.Run(source, _termbase, translations, "en", "de", Cancel);
+    private ExperimentPlan Plan(string source, params string[] translations) => PlanCheck.Run(source, _termbase, translations, "en", "de", cancel: Cancel);
 
     [Fact]
     public void The_text_and_the_termbase_alone()
@@ -155,9 +155,32 @@ public sealed class PlanCheckTests : IDisposable
         Assert.Equal(6, EntryEffect.FewestToTell);
         Assert.True(P(5, 0) > 0.05);
         Assert.True(P(6, 0) <= 0.05);
-        Assert.Equal(9, ExperimentPlan.FewestWithOneWorse);
+        var r = Plan(Text());
+        Assert.Equal((1, 6, 9), (r.Comparisons, r.Fewest, r.FewestWithOneWorse));
         Assert.True(P(7, 1) > 0.05);
         Assert.True(P(8, 1) <= 0.05);
+    }
+
+    [Theory] // Two comparisons need seven entries that change, or ten with one worse; four need eight and eleven.
+    [InlineData(1, 6, PlanResult.OnlyJust, "Only just enough entries with room to improve: 6.  At least 6 have to improve")]
+    [InlineData(2, 6, PlanResult.TooFew, "Too few entries with room to improve: 6, and the test by entry needs at least 7 that change")]
+    [InlineData(2, 7, PlanResult.OnlyJust, "Only just enough entries with room to improve: 7.  At least 7 have to improve")]
+    [InlineData(2, 9, PlanResult.OnlyJust, "Only just enough entries with room to improve: 9.")]
+    [InlineData(4, 7, PlanResult.TooFew, "Too few entries with room to improve: 7, and the test by entry needs at least 8 that change")]
+    [InlineData(20, 9, PlanResult.TextTooSmall, "Too few entries in the text: 9 can be checked, and the test by entry needs at least 10 that change")]
+    public void Several_comparisons_need_more_entries_with_room(int comparisons, int room, PlanResult expected, string words)
+    {
+        var r = PlanCheck.Run(Text(), _termbase, [Translation("one.tmx", Enumerable.Range(0, room))], "en", "de", comparisons, Cancel);
+
+        Assert.Equal(expected, r.Result);
+        var fewest = EntryEffect.Fewest(comparisons);
+        Assert.Equal(100.0 * fewest / 11, r.SmallestChange!.Value, 9);
+        foreach (var output in new[] { Report.Summary(r, null), Report.Markdown(r) })
+        {
+            Assert.Contains(words, output);
+            Assert.Contains($"points, {fewest} entries better in one place each and none worse.", output);
+            Assert.Equal(comparisons > 1, output.Contains($"Comparisons: {comparisons}, corrected for one another, so the one with the smallest p needs {fewest} entries that change and not 6.", StringComparison.Ordinal));
+        }
     }
 
     [Fact]
@@ -248,7 +271,7 @@ public sealed class PlanCheckTests : IDisposable
     public void An_sdlxliff_source_gives_its_own_languages()
     {
         var source = TestFiles.Sdlxliff(_folder, "guide.sdlxliff", "en-GB", "de-DE", [.. Lines().Select(l => (l.En, (string?)null))]);
-        var r = PlanCheck.Run(source, _termbase, [Translation("one.tmx", [0, 1])], null, null, Cancel);
+        var r = PlanCheck.Run(source, _termbase, [Translation("one.tmx", [0, 1])], null, null, cancel: Cancel);
 
         Assert.Equal(("English (EN-GB)", "German (DE-DE)"), (r.SourceLanguage, r.TargetLanguage));
         Assert.Equal((13, 9, 2), (r.Segments, r.Entries.Count, r.Baseline!.WithRoom.Count));
@@ -258,7 +281,7 @@ public sealed class PlanCheckTests : IDisposable
     public void What_cant_be_planned_is_refused()
     {
         string Refused(string source, string? from, string? to, params string[] translations) =>
-            Assert.Throws<CheckException>(() => PlanCheck.Run(source, _termbase, translations, from, to, Cancel)).Message;
+            Assert.Throws<CheckException>(() => PlanCheck.Run(source, _termbase, translations, from, to, cancel: Cancel)).Message;
 
         var one = Translation("one.tmx", [0]);
         Assert.StartsWith("Planning needs the source language", Refused(Text(), null, "de"), StringComparison.Ordinal);
@@ -273,13 +296,16 @@ public sealed class PlanCheckTests : IDisposable
         var empty = Path.Combine(_folder, "empty.txt");
         File.WriteAllText(empty, "\n");
         Assert.StartsWith("empty.txt has no source text", Refused(empty, "en", "de"), StringComparison.Ordinal);
+        foreach (var comparisons in new[] { 0, 21 })
+            Assert.StartsWith("The comparisons can be from 1 to 20", Assert.Throws<CheckException>(() =>
+                PlanCheck.Run(Text(), _termbase, null, "en", "de", comparisons, Cancel)).Message, StringComparison.Ordinal);
     }
 
     [Fact]
     public void The_tool_saves_the_report_and_passes_refusals_on()
     {
         DocumentTools.ReportFolder = Path.Combine(_folder, "tool");
-        var text = PlanTools.PlanExperiment(Text(), _termbase, [Translation("one.tmx", [0, 1, 2, 3, 4, 5]), " "], "en", "de", Cancel);
+        var text = PlanTools.PlanExperiment(Text(), _termbase, [Translation("one.tmx", [0, 1, 2, 3, 4, 5]), " "], "en", "de", cancellationToken: Cancel);
 
         var report = Assert.Single(Directory.GetFiles(DocumentTools.ReportFolder));
         Assert.StartsWith("plan_guide9", Path.GetFileName(report), StringComparison.Ordinal);
@@ -288,6 +314,7 @@ public sealed class PlanCheckTests : IDisposable
         Assert.Contains("# Experiment plan: guide9.txt", File.ReadAllText(report));
 
         Assert.Contains("Planning needs the target language", Assert.Throws<McpException>(() =>
-            PlanTools.PlanExperiment(Text(), _termbase, null, "en", null, Cancel)).Message);
+            PlanTools.PlanExperiment(Text(), _termbase, null, "en", null, cancellationToken: Cancel)).Message);
+        Assert.Contains("Comparisons: 3, corrected for one another", PlanTools.PlanExperiment(Text(), _termbase, null, "en", "de", 3, Cancel));
     }
 }

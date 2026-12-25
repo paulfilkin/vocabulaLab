@@ -85,6 +85,8 @@ public static partial class Report
     private static void PlanHeading(StringBuilder sb, ExperimentPlan r, string end)
     {
         sb.Append(Invariant, $"Plan of an experiment, without and with the termbase{end}");
+        if (r.Comparisons > 1)
+            sb.Append(Invariant, $"Comparisons: {r.Comparisons}, corrected for one another, so the one with the smallest p needs {r.Fewest} entries that change and not {EntryEffect.FewestToTell}.  Translations made without the termbase show the room for the comparison with 'without' only.{end}");
         sb.Append(Invariant, $"Source: {r.Source}{end}");
         ProjectLines(sb, r.Project, end);
         sb.Append(Invariant, $"Termbase: {r.Termbase}{end}");
@@ -98,7 +100,7 @@ public static partial class Report
     /// <summary>Whether the experiment can show an effect, and what it would take, in sentences.</summary>
     internal static string PlanResultText(ExperimentPlan r)
     {
-        const int fewest = EntryEffect.FewestToTell;
+        var fewest = r.Fewest;
         var room = r.Baseline?.WithRoom.Count ?? 0;
         var one = r.Baseline?.Translations.Count == 1;
         var runs = one ? "one run" : string.Create(Invariant, $"{r.Baseline?.Translations.Count} runs");
@@ -151,7 +153,7 @@ public static partial class Report
     }
 
     private static string SmallestText(ExperimentPlan r, string runs) => string.Create(Invariant,
-        $"The smallest change {runs} can show: {r.SmallestChange:+0.0#} points, {EntryEffect.FewestToTell} entries better in one place each and none worse.");
+        $"The smallest change {runs} can show: {r.SmallestChange:+0.0#} points, {r.Fewest} entries better in one place each and none worse.");
 
     private static string PlacesText(int n) => n == 1 ? "1 place" : string.Create(Invariant, $"{n} places");
 }

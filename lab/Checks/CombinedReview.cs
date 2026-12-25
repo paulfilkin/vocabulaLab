@@ -1,3 +1,5 @@
+using VocabulaLab.Translation;
+
 namespace VocabulaLab.Checks;
 
 /// <summary>
@@ -83,7 +85,9 @@ public static class CombinedReview
         var head = books[0];
         foreach (var b in books.Skip(1)) RefuseDifferent(head, b);
 
-        var texts = Texts(Comparisons(books));
+        var comparisons = Comparisons(books);
+        RefuseOtherConditions(books);
+        var texts = Texts(comparisons);
         var labels = (First: head.Review.First.Label, Second: head.Review.Second.Label);
         var warnings = new List<string>();
         if (books.Any(b => (b.Review.First.Label, b.Review.Second.Label) != labels))
@@ -167,6 +171,19 @@ public static class CombinedReview
             throw new CheckException($"{a.Reviewer} is {a.Review.SourceLanguage} to {a.Review.TargetLanguage} and {b.Reviewer} is {b.Review.SourceLanguage} to {b.Review.TargetLanguage}: combine reviews of the same languages.");
         if (!a.Review.Severities.OrderBy(s => s.Name, StringComparer.Ordinal).SequenceEqual(b.Review.Severities.OrderBy(s => s.Name, StringComparer.Ordinal)))
             throw new CheckException($"{a.Reviewer} and {b.Reviewer} have different severity weights on their {ReviewWorkbook.SettingsSheet} sheets: their penalties can't be put together.  Use the same weights in every workbook.");
+    }
+
+    /// <summary>
+    /// Refuses reviews of different conditions of a translation run (#91), as one figure over them would be of neither.
+    /// The run's file names show the conditions; a file with another name isn't known to differ.
+    /// </summary>
+    private static void RefuseOtherConditions(List<(string Reviewer, CompareReviewResult Review)> books)
+    {
+        var known = books.Select(b => (b.Reviewer, First: TranslationRun.ConditionOf(b.Review.First.File), Second: TranslationRun.ConditionOf(b.Review.Second.File)))
+            .Where(b => b.First is not null && b.Second is not null).ToList();
+        static bool Same(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+        if (known.FirstOrDefault(b => !Same(b.First, known[0].First) || !Same(b.Second, known[0].Second)) is { Reviewer: not null } other)
+            throw new CheckException($"{known[0].Reviewer} compares '{known[0].Second}' with '{known[0].First}' and {other.Reviewer} compares '{other.Second}' with '{other.First}': combine reviews of the same two conditions, the same one first.");
     }
 
     /// <summary>Two languages as the workbook has them, German (DE-DE): the same language, whatever the region.</summary>

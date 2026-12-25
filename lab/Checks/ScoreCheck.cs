@@ -38,6 +38,12 @@ public sealed record MetricDifference(string Metric, int Segments, double First,
 {
     public double? P => CompareReview.SignTest(Better, Worse);
 
+    /// <summary>How many comparisons <see cref="CorrectedP"/> is corrected for, this one with them; 1 for a comparison by itself.</summary>
+    public int Comparisons { get; init; } = 1;
+
+    /// <summary>p corrected for the comparisons of the same metric (<see cref="Statistics.Holm"/>); null for one comparison or without a p.</summary>
+    public double? CorrectedP { get; init; }
+
     internal static MetricDifference? Of(string metric, IReadOnlyList<(double First, double Second)> scores)
     {
         if (scores.Count == 0) return null;
@@ -54,6 +60,12 @@ public sealed record MetricDifference(string Metric, int Segments, double First,
 /// <summary>Translations scored against a reference: each pair, the paired differences and, for several runs, the files' scores over the runs.</summary>
 public sealed record ScoreResult(string Name, string FirstLabel, string SecondLabel, string Reference, string? CometFile, IReadOnlyList<PairScores> Pairs,
     MetricDifference ChrF, MetricDifference? Comet, FigureAcrossRuns? ChrFRuns, FigureAcrossRuns? CometRuns, int WithoutComet, IReadOnlyList<string> Warnings);
+
+/// <summary>
+/// A translation run scored: each condition with its baseline.  With several comparisons, the sign tests of a metric are
+/// corrected for one another, and the warnings on the run are here and not in each.
+/// </summary>
+public sealed record RunScores(string Name, IReadOnlyList<ScoreResult> Comparisons, IReadOnlyList<string> Warnings);
 
 /// <summary>
 /// Automatic scores against a reference translation (#53): chrF, worked out here, and COMET, read from a file made
@@ -108,20 +120,42 @@ public static class ScoreCheck
             comet is null ? 0 : pairs.Sum(p => p.Segments.Count(s => Comet(s) is null)), warnings ?? []);
     }
 
-    /// <summary>Writes the text files for comet-score, each translation's lines those of the segments with a reference; returns the command.</summary>
-    public static string ExportComet(ScoreResult result, IReadOnlyList<(string First, string Second)> names, string folder)
+    /// <summary>A translation run's files scored, each condition's beside its baseline's (<see cref="RunsCheck.Files"/>).</summary>
+    internal static RunScores Run(RunsCheck.RunFiles run, string reference, string? cometFile = null, CancellationToken cancel = default)
+    {
+        var several = run.Comparisons.Count > 1;
+        var scored = run.Comparisons.Select(c => Run(run.Name, c.Pairs, reference, run.SourceLocale, run.TargetLocale, c.Baseline, c.Condition, cometFile,
+            several ? null : run.Warnings, cancel)).ToList();
+        if (!several) return new RunScores(run.Name, scored, run.Warnings);
+
+        MetricDifference Corrected(MetricDifference d, double? p) => d with { Comparisons = scored.Count, CorrectedP = p };
+        var (chrF, comet) = (Statistics.Holm(scored.Select(s => s.ChrF.P).ToList()), Statistics.Holm(scored.Select(s => s.Comet?.P).ToList()));
+        return new RunScores(run.Name, scored.Select((s, i) => s with { ChrF = Corrected(s.ChrF, chrF[i]), Comet = s.Comet is { } c ? Corrected(c, comet[i]) : null }).ToList(), run.Warnings);
+    }
+
+    /// <summary>
+    /// Writes the text files for comet-score, each translation's lines those of the segments with a reference; returns the
+    /// command.  A baseline compared with several conditions has one file, with every segment scored in any of them.
+    /// </summary>
+    public static string ExportComet(IReadOnlyList<(ScoreResult Result, IReadOnlyList<(string First, string Second)> Names)> scored, string folder)
     {
         // Every run has the same source, so the segments are the first's; one not scored in a run is an empty line there.
         static (string, int) Key(SegmentScore s) => (CometScores.Line(s.Source), s.Occurrence);
-        var rows = result.Pairs.SelectMany(p => p.Segments).DistinctBy(Key).ToList();
-        var files = new List<(string, IReadOnlyList<string?>)>();
-        foreach (var (pair, name) in result.Pairs.Zip(names))
+        var rows = scored.SelectMany(r => r.Result.Pairs).SelectMany(p => p.Segments).DistinctBy(Key).ToList();
+        var files = new List<(string Name, Dictionary<(string, int), string> Lines)>();
+        void Add(string name, PairScores pair, Func<SegmentScore, string> text)
         {
-            var by = pair.Segments.ToDictionary(Key);
-            files.Add((name.First, rows.Select(r => by.GetValueOrDefault(Key(r))?.First).ToList()));
-            files.Add((name.Second, rows.Select(r => by.GetValueOrDefault(Key(r))?.Second).ToList()));
+            if (files.All(f => f.Name != name)) files.Add((name, []));
+            var lines = files.First(f => f.Name == name).Lines;
+            foreach (var s in pair.Segments) lines.TryAdd(Key(s), text(s));
         }
-        return CometScores.Export(folder, rows.Select(r => (r.Source, r.Reference)).ToList(), files);
+        foreach (var (pair, name) in scored.SelectMany(r => r.Result.Pairs.Zip(r.Names)))
+        {
+            Add(name.First, pair, s => s.First);
+            Add(name.Second, pair, s => s.Second);
+        }
+        return CometScores.Export(folder, rows.Select(r => (r.Source, r.Reference)).ToList(),
+            files.Select(f => (f.Name, (IReadOnlyList<string?>)rows.Select(r => f.Lines.GetValueOrDefault(Key(r))).ToList())).ToList());
     }
 
     private static (PairScores, Dictionary<(string, int), SegmentScore>) Score(Input input, CultureInfo source, CultureInfo target,

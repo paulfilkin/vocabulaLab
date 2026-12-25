@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using Vocabula.Terminology.Exchange;
 using Vocabula.Terminology.Extraction;
 using Vocabula.Terminology.Languages;
@@ -13,9 +14,13 @@ using VocabulaLab.Checks;
 
 namespace VocabulaLab.Translation;
 
-/// <summary>How a run is made: the service, the model, where and with which key variable, the sampling settings sent, the batch size, the runs and extra instructions.</summary>
+/// <summary>How a run is made: the service, the model, where and with which key variable, the sampling settings sent, the batch size, the runs, extra instructions and the conditions.</summary>
 public sealed record RunSettings(Provider Provider, string Model, Uri Address, string? KeyVariable, double? Temperature, int? Seed,
-    int BatchSize, int Runs, string? Instructions);
+    int BatchSize, int Runs, string? Instructions)
+{
+    /// <summary>The conditions each run has, in the order the first run makes them.</summary>
+    public IReadOnlyList<Condition> Conditions { get; init; } = Condition.Default;
+}
 
 /// <summary>
 /// A run ready to go: its settings, the key (held here only), the source and termbase, the languages, the TMX locales
@@ -27,8 +32,11 @@ public sealed record PreparedRun(RunSettings Settings, string? Key, string Sourc
     /// <summary>The segments with at least one entry whose source term the Lab found in them.</summary>
     public int WithTerms => Units.Count(u => u.Terms.Count > 0);
 
-    /// <summary>Segments to translate in all: each segment, in both conditions, in each run.</summary>
-    public int Total => Units.Count * 2 * Settings.Runs;
+    /// <summary>Segments to translate in all: each segment, in every condition, in each run.</summary>
+    public int Total => Units.Count * Settings.Conditions.Count * Settings.Runs;
+
+    /// <summary>The requests that takes when every reply is right the first time.</summary>
+    public int Requests => (Units.Count + Settings.BatchSize - 1) / Settings.BatchSize * Settings.Conditions.Count * Settings.Runs;
 
     public override string ToString() => $"{Settings.Provider} {Settings.Model}";
 }
@@ -40,6 +48,9 @@ public sealed record Failure(int Segment, string Location, string Source, string
 public sealed record RunFile(int Run, string Condition, string File, int Translated, int Failed, int Requests, long InputTokens,
     long OutputTokens, double Seconds, IReadOnlyDictionary<string, int> ModelsReturned, IReadOnlyList<string> Fingerprints,
     IReadOnlyList<string> StopReasons, IReadOnlyList<Failure> Failures);
+
+/// <summary>A condition as <c>run.json</c> has it: its name, the condition it is compared with, null for one that is only a baseline, and its exact system prompt.</summary>
+public sealed record ConditionRecord(string Name, string? ComparedWith, string SystemPrompt);
 
 /// <summary>What <c>run.json</c> records about a run: everything sent and returned except the key and the texts.</summary>
 public sealed record RunRecord
@@ -66,19 +77,19 @@ public sealed record RunRecord
     public required string TargetLanguage { get; init; }
     public required int Segments { get; init; }
     public required int SegmentsWithTerms { get; init; }
-    public required string SystemPromptWithout { get; init; }
-    public required string SystemPromptWith { get; init; }
+    /// <summary>Records made before the conditions had names (#91) lack this, and have <c>without</c> and <c>with</c>.</summary>
+    public required IReadOnlyList<ConditionRecord> Conditions { get; init; }
     public List<RunFile> Files { get; } = [];
 }
 
 /// <summary>
-/// The Lab translating a source itself, with and without the termbase (#48).  <see cref="Prepare"/> reads and refuses
-/// up front; <see cref="Execute"/> makes the runs, both conditions in each, alternating which goes first, and writes
-/// each run and condition as a TMX file as it finishes, with <c>run.json</c> beside them.
+/// The Lab translating a source itself, with and without the termbase (#48) or in other conditions (#91).
+/// <see cref="Prepare"/> reads and refuses up front; <see cref="Execute"/> makes the runs, every condition in each,
+/// taking turns at which goes first, and writes each run and condition as a TMX file as it finishes, with
+/// <c>run.json</c> beside them.
 /// </summary>
-public static class TranslationRun
+public static partial class TranslationRun
 {
-    public const string Without = "without", With = "with";
     public const string RecordName = "run.json";
     public const int MaxRuns = 50, MaxBatch = 50;
 
@@ -192,9 +203,10 @@ public static class TranslationRun
     }
 
     /// <summary>
-    /// Makes the runs into <paramref name="folder"/>: in run 1 without the termbase first, in run 2 with it first, and
-    /// so on.  <paramref name="progress"/> gets the segments done so far.  A service that refuses the key, the model or
-    /// the address stops the run, with the error in the record; the files written so far stay.
+    /// Makes the runs into <paramref name="folder"/>.  The conditions keep their order and take turns at going first: run 1
+    /// starts with the first, run 2 with the second, and so on.  <paramref name="progress"/> gets the segments done so far.
+    /// A service that refuses the key, the model or the address stops the run, with the error in the record; the files
+    /// written so far stay.
     /// </summary>
     public static async Task<RunRecord> Execute(PreparedRun run, ModelClient client, string folder, Action<int>? progress = null,
         CancellationToken cancel = default)
@@ -223,17 +235,17 @@ public static class TranslationRun
             TargetLanguage = run.TargetLanguage,
             Segments = run.Units.Count,
             SegmentsWithTerms = run.WithTerms,
-            SystemPromptWithout = Prompt.System(run.SourceLanguage, run.TargetLanguage, withTermbase: false, s.Instructions),
-            SystemPromptWith = Prompt.System(run.SourceLanguage, run.TargetLanguage, withTermbase: true, s.Instructions),
+            Conditions = s.Conditions.Select(c => new ConditionRecord(c.Name, c.ComparedWith, Prompt.System(run.SourceLanguage, run.TargetLanguage, c, s.Instructions))).ToList(),
         };
         var done = 0;
         Save(record, folder);
         try
         {
             for (var r = 1; r <= s.Runs; r++)
-                foreach (var withTermbase in r % 2 == 1 ? new[] { false, true } : [true, false])
+                for (var turn = 0; turn < s.Conditions.Count; turn++)
                 {
-                    var file = await Condition(run, client, folder, r, withTermbase, n => progress?.Invoke(done += n), cancel).ConfigureAwait(false);
+                    var condition = s.Conditions[(r - 1 + turn) % s.Conditions.Count];
+                    var file = await Make(run, client, folder, r, condition, n => progress?.Invoke(done += n), cancel).ConfigureAwait(false);
                     record.Files.Add(file);
                     Save(record, folder);
                 }
@@ -255,14 +267,20 @@ public static class TranslationRun
     }
 
     /// <summary>The file name of one run and condition: run1-without.tmx.</summary>
-    public static string FileName(int run, bool withTermbase) =>
-        $"run{run.ToString(CultureInfo.InvariantCulture)}-{(withTermbase ? With : Without)}.tmx";
+    public static string FileName(int run, string condition) => $"run{run.ToString(CultureInfo.InvariantCulture)}-{condition}.tmx";
 
-    private static async Task<RunFile> Condition(PreparedRun run, ModelClient client, string folder, int number, bool withTermbase,
+    /// <summary>The condition in a run's file name (<see cref="FileName"/>); null for another file.</summary>
+    internal static string? ConditionOf(string path) => FileNames().Match(Path.GetFileName(path)) is { Success: true } m ? m.Groups[1].Value : null;
+
+    [GeneratedRegex(@"^run\d+-(.+)\.tmx$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex FileNames();
+
+    /// <summary>Makes one run in one condition and writes its file.</summary>
+    private static async Task<RunFile> Make(PreparedRun run, ModelClient client, string folder, int number, Condition condition,
         Action<int> progress, CancellationToken cancel)
     {
         var started = DateTime.UtcNow;
-        var system = Prompt.System(run.SourceLanguage, run.TargetLanguage, withTermbase, run.Settings.Instructions);
+        var system = Prompt.System(run.SourceLanguage, run.TargetLanguage, condition, run.Settings.Instructions);
         var translations = new Dictionary<int, string>();
         var failures = new List<Failure>();
         var models = new SortedDictionary<string, int>(StringComparer.Ordinal);
@@ -278,7 +296,7 @@ public static class TranslationRun
             try
             {
                 requests++;
-                var reply = await client.Send(system, Prompt.User(batch, withTermbase), cancel).ConfigureAwait(false);
+                var reply = await client.Send(system, Prompt.User(batch, condition), cancel).ConfigureAwait(false);
                 input += reply.InputTokens;
                 output += reply.OutputTokens;
                 if (reply.Model is { } m) models[m] = models.GetValueOrDefault(m) + 1;
@@ -313,9 +331,9 @@ public static class TranslationRun
             progress(batch.Length);
         }
 
-        var name = FileName(number, withTermbase);
+        var name = FileName(number, condition.Name);
         TmxWriter.Write(Path.Combine(folder, name), run.SourceLocale, run.TargetLocale, run.Units, translations, "vocabulaLab", LabVersion);
-        return new RunFile(number, withTermbase ? With : Without, name, translations.Count, failures.Count, requests, input, output,
+        return new RunFile(number, condition.Name, name, translations.Count, failures.Count, requests, input, output,
             Math.Round((DateTime.UtcNow - started).TotalSeconds, 1), models, fingerprints.ToList(), stops.ToList(), failures);
     }
 

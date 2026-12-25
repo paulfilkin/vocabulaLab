@@ -38,6 +38,8 @@ public sealed class ScoreTests : IDisposable
     private ScoreResult Score(string first, string second, string reference, string? comet = null) =>
         ScoreCheck.Run("pair", [new ScoreCheck.Input("pair", first, second)], reference, "en", "de", "a", "b", comet, cancel: Cancel);
 
+    private static string Summary(ScoreResult r) => Report.Summary(new RunScores(r.Name, [r], []), null);
+
     // sacreBLEU 2.6.0, chrF|nc:6|nw:0|space:no|eff:yes|case:mixed.
     public static readonly TheoryData<string, string, double> Known = new()
     {
@@ -92,7 +94,7 @@ public sealed class ScoreTests : IDisposable
 
         var pair = Assert.Single(r.Pairs);
         Assert.Equal((1, 1, 1, 2), (pair.Segments.Count, pair.NoReference.Count, pair.Untranslated.Count, pair.Unpaired.Count));
-        var text = Report.Summary(r, null);
+        var text = Summary(r);
         Assert.Contains("1 segment without a reference", text);
         Assert.Contains("1 segment not translated in both", text);
         Assert.Contains("2 segments in one file only", text);
@@ -127,7 +129,7 @@ public sealed class ScoreTests : IDisposable
         var pair = new PairScores("pair", [Segment(0, "Eins"), Segment(1, "Zwei")], [], [], []);
         var result = new ScoreResult("x", "a", "b", "ref", null, [pair], MetricDifference.Of("chrF", [(0, 0)])!, null, null, null, 0, []);
         var folder = Path.Combine(_folder, "comet");
-        ScoreCheck.ExportComet(result, [("first.txt", "second.txt")], folder);
+        ScoreCheck.ExportComet([(result, [("first.txt", "second.txt")])], folder);
         Assert.Equal(["Eins", "Zwei"], File.ReadAllLines(Path.Combine(folder, "first.txt")));
         Assert.Equal(["Druck", "Druck"], File.ReadAllLines(Path.Combine(folder, "reference.txt")));
     }
@@ -258,6 +260,63 @@ public sealed class ScoreTests : IDisposable
         // Without: run 1's three segments 0.5, 0.8, 0.8; the others' four 0.5, 0.5, 0.8, 0.8.
         Assert.Contains("over the runs, COMET: 0.6667 (0.6500 to 0.7000; CI ", text);
         Assert.Contains("COMET, 4 segments: mean +0.1500", text);
+    }
+
+    [Fact]
+    public void Three_conditions_are_scored_with_their_partners_and_corrected_for_one_another()
+    {
+        DocumentTools.ReportFolder = Path.Combine(_folder, "reports");
+        var run = Path.Combine(TranslateTools.RunsFolder, "three");
+        Directory.CreateDirectory(run);
+        // Seven segments.  'with' has the reference in all of them, and 'without' in none: seven better.
+        string[] sources = [.. Enumerable.Range(1, 7).Select(i => $"Source {i}.")], texts = [.. Enumerable.Range(1, 7).Select(i => $"Übersetzung Nummer {i}.")];
+        Tmx("run1-without.tmx", [.. texts.Select(t => "Anders: " + t)], sources, run);
+        Tmx("run1-with.tmx", texts, sources, run);
+        // The third is worse in six segments, and has none for the seventh.
+        Tmx("run1-noforbidden.tmx", [.. texts.Take(6).Select(t => "Falsch: " + t), null], sources, run);
+        var files = new JsonArray([.. new[] { "without", "with", "noforbidden" }.Select(c => (JsonNode)new JsonObject { ["file"] = $"run1-{c}.tmx", ["translated"] = 7 })]);
+        JsonObject Named(string name, string? partner) => new() { ["name"] = name, ["comparedWith"] = partner };
+        File.WriteAllText(Path.Combine(run, "run.json"), new JsonObject
+        {
+            ["state"] = "done", ["runs"] = 2, ["sourceLanguage"] = "English (EN-GB)", ["targetLanguage"] = "German (DE-DE)", ["files"] = files,
+            ["conditions"] = new JsonArray(Named("without", null), Named("with", "without"), Named("noforbidden", "with")),
+        }.ToJsonString());
+        var reference = Tmx("ref.tmx", texts, sources);
+
+        var scores = ScoreCheck.Run(RunsCheck.Files(run), reference, cancel: Cancel);
+        Assert.Equal([("without", "with"), ("with", "noforbidden")], scores.Comparisons.Select(c => (c.FirstLabel, c.SecondLabel)));
+        Assert.Equal([(7, 0), (0, 6)], scores.Comparisons.Select(c => (c.ChrF.Better, c.ChrF.Worse)));
+        // 2 of 2^7 and 2 of 2^6: the smaller is doubled, to 2 of 2^6, and the other keeps its own.
+        Assert.Equal([2.0 / 128, 2.0 / 64], scores.Comparisons.Select(c => Math.Round(c.ChrF.P!.Value, 12)));
+        Assert.Equal([2.0 / 64, 2.0 / 64], scores.Comparisons.Select(c => Math.Round(c.ChrF.CorrectedP!.Value, 12)));
+
+        var text = ScoreTools.ScoreTranslations(reference, run: "three", cancellationToken: Cancel);
+        Assert.Contains("- 'with' against 'without', chrF, 7 segments: mean +", text);
+        Assert.Contains("better 7, worse 0, the same 0; sign test p = 0.0156, corrected for the 2 comparisons = 0.0313", text);
+        Assert.Contains("=== 'noforbidden' against 'with'; first: with, second: noforbidden ===", text);
+        // The run left out is a warning of each comparison, given once with its name.
+        Assert.Contains("- 'with' against 'without': run 2 is left out", text);
+        Assert.Contains("- 'noforbidden' against 'with': run 2 is left out", text);
+        var report = File.ReadAllText(Assert.Single(Directory.GetFiles(DocumentTools.ReportFolder, "scores_three_*.md")));
+        Assert.Contains("| 'noforbidden' against 'with' | chrF | 6 |", report);
+        Assert.Contains("| 0 | 6 | 0 | 0.0313 | 0.0313 |", report);
+        Assert.Contains("### Segments: Run 1", report);
+
+        // COMET gets the file of 'with' once, whole, though the comparison with the third leaves its last segment out.
+        Assert.Contains("-t run1-without.txt run1-with.txt run1-noforbidden.txt --to_json", text);
+        var folder = Assert.Single(Directory.GetDirectories(DocumentTools.ReportFolder), d => d.EndsWith("_comet", StringComparison.Ordinal));
+        Assert.Equal(texts, File.ReadAllLines(Path.Combine(folder, "run1-with.txt")));
+        Assert.Equal("", File.ReadAllLines(Path.Combine(folder, "run1-noforbidden.txt"))[6]);
+        text = ScoreTools.ScoreTranslations(reference, run: "three", cometFile: CometJson(folder), cancellationToken: Cancel);
+        Assert.Contains("- 'with' against 'without', COMET, 7 segments: mean +0.3000", text);
+        Assert.Contains("- 'noforbidden' against 'with', COMET, 6 segments: mean -0.3000", text);
+
+        // Another baseline, for all of them.
+        text = ScoreTools.ScoreTranslations(reference, run: "three", baseline: "without", cancellationToken: Cancel);
+        Assert.Contains("- 'noforbidden' against 'without', chrF, 6 segments:", text);
+        Assert.Contains("no condition 'other'", Assert.Throws<McpException>(() => ScoreTools.ScoreTranslations(reference, run: "three", baseline: "other", cancellationToken: Cancel)).Message);
+        Assert.Contains("The baseline is a condition of a run", Assert.Throws<McpException>(() =>
+            ScoreTools.ScoreTranslations(reference, first: reference, second: reference, baseline: "without", cancellationToken: Cancel)).Message);
     }
 
     [Fact]

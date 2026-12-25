@@ -53,27 +53,45 @@ public sealed class RunsCheckTests : IDisposable
     private CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     /// <summary>A run's file from the three terms used in its three segments with one; a null leaves the segment untranslated.</summary>
-    private static void Tmx(string folder, int run, bool with, params string?[] terms)
+    private static void Tmx(string folder, int run, bool with, params string?[] terms) => Tmx(folder, run, with ? "with" : "without", terms);
+
+    private static void Tmx(string folder, int run, string condition, string?[] terms)
     {
         string?[] texts = [terms[0] is { } a ? $"Der {a} ist bereit." : null, terms[1] is { } b ? $"Schließen Sie das {b} an." : null,
             terms[2] is { } c ? $"Schalten Sie den {c} aus." : null, "Schließen Sie den Deckel."];
-        TmxWriter.Write(Path.Combine(folder, TranslationRun.FileName(run, with)), "en-GB", "de-DE",
+        TmxWriter.Write(Path.Combine(folder, TranslationRun.FileName(run, condition)), "en-GB", "de-DE",
             Sources.Select((s, i) => new SourceUnit(i + 1, $"{i + 1}", s, [])).ToList(),
             texts.Select((t, i) => (t, i)).Where(x => x.t is not null).ToDictionary(x => x.i + 1, x => x.t!), "test", "1");
     }
 
-    private void Record(string folder, int runs, string state = "done", Func<string, string>? model = null, string? sha = null, params string[] without)
+    private void Record(string folder, int runs, string state = "done", Func<string, string>? model = null, string? sha = null, params string[] without) =>
+        Record(folder, runs, null, state, model, sha, without);
+
+    /// <summary>A run's record.  Without conditions it is one from before they had names, which has no list of them.</summary>
+    private void Record(string folder, int runs, (string Name, string? ComparedWith)[]? conditions, string state = "done", Func<string, string>? model = null, string? sha = null, params string[] without)
     {
         var files = new JsonArray();
         for (var r = 1; r <= runs; r++)
-            foreach (var name in new[] { TranslationRun.FileName(r, false), TranslationRun.FileName(r, true) }.Except(without))
+            foreach (var name in (conditions?.Select(c => c.Name) ?? ["without", "with"]).Select(c => TranslationRun.FileName(r, c)).Except(without))
                 files.Add(new JsonObject { ["file"] = name, ["translated"] = 4, ["modelsReturned"] = new JsonObject { [model?.Invoke(name) ?? "model-a"] = 1 } });
-        File.WriteAllText(Path.Combine(folder, TranslationRun.RecordName), new JsonObject
+        var record = new JsonObject
         {
             ["state"] = state, ["provider"] = "anthropic", ["model"] = "model-a", ["runs"] = runs, ["source"] = "guide.txt",
             ["termbase"] = _termbase, ["termbaseSha256"] = sha ?? TranslationRun.Sha256(_termbase),
             ["sourceLanguage"] = "English (EN-GB)", ["targetLanguage"] = "German (DE-DE)", ["files"] = files,
-        }.ToJsonString());
+        };
+        if (conditions is not null)
+            record["conditions"] = new JsonArray([.. conditions.Select(c => (JsonNode)new JsonObject { ["name"] = c.Name, ["comparedWith"] = c.ComparedWith, ["systemPrompt"] = "" })]);
+        File.WriteAllText(Path.Combine(folder, TranslationRun.RecordName), record.ToJsonString());
+    }
+
+    /// <summary>A run's one comparison, that of the termbase, with its result for the report.</summary>
+    private RunsComparison Only(string folder, out RunsResult result, string? reference = null)
+    {
+        result = RunsCheck.Run(folder, referencePath: reference, cancel: Cancel);
+        var only = Assert.Single(result.Comparisons);
+        Assert.Equal(("without", "with", 1), (only.Baseline, only.Condition, only.ByEntry.Comparisons));
+        return only;
     }
 
     /// <summary>
@@ -96,17 +114,17 @@ public sealed class RunsCheckTests : IDisposable
     [Fact]
     public void Each_run_and_the_figures_over_them_match_values_worked_out_by_hand()
     {
-        var r = RunsCheck.Run(ThreeRuns(), cancel: Cancel);
+        var r = Only(ThreeRuns(), out var result);
 
-        Assert.Empty(r.Warnings);
+        Assert.Empty(result.Warnings);
         Assert.Equal([(2, 0), (1, 1), (3, 0)], r.Runs.Select(x => (x.Gained, x.Lost)));
         Assert.Equal([0.5, 1, 0.25], r.Runs.Select(x => Math.Round(x.P!.Value, 6)));
 
         var preferred = r.Figures[0];
-        Assert.Equal(1.0 / 3, preferred.Without!.Mean, 6);
-        Assert.Equal(0, preferred.Without.Low, 6);
-        Assert.Equal(2.0 / 3, preferred.Without.High, 6);
-        Assert.Equal(8.0 / 9, preferred.With!.Mean, 6);
+        Assert.Equal(1.0 / 3, preferred.First!.Mean, 6);
+        Assert.Equal(0, preferred.First.Low, 6);
+        Assert.Equal(2.0 / 3, preferred.First.High, 6);
+        Assert.Equal(8.0 / 9, preferred.Second!.Mean, 6);
         // Changes 2/3, 0 and 1: mean 5/9, deviation 0.50918, t(2) 4.30265, so a margin of 1.26487.
         Assert.Equal(5.0 / 9, preferred.Change!.Mean, 6);
         Assert.Equal(5.0 / 9 - 1.26487, preferred.Change.Interval!.Value.Low, 4);
@@ -114,15 +132,15 @@ public sealed class RunsCheckTests : IDisposable
         Assert.Equal((2, 0, 1), r.Direction);
 
         // Forbidden (Printer) without: 1/3, 0 and 2/3; never with.
-        Assert.Equal(1.0 / 3, r.Figures[2].Without!.Mean, 6);
-        Assert.Equal(0, r.Figures[2].With!.Mean, 6);
+        Assert.Equal(1.0 / 3, r.Figures[2].First!.Mean, 6);
+        Assert.Equal(0, r.Figures[2].Second!.Mean, 6);
 
         // Only the printer is in two segments.  Without: mixed, consistent, never; with: consistent, mixed, consistent.
         var (consistent, mixed) = (r.Figures[3], r.Figures[4]);
         Assert.Equal(("Consistent entries", "Mixed entries"), (consistent.Name, mixed.Name));
-        Assert.Equal((1.0 / 3, 2.0 / 3, 1.0 / 3), (consistent.Without!.Mean, consistent.With!.Mean, consistent.Change!.Mean), Close);
-        Assert.Equal((1.0 / 3, 1.0 / 3, 0), (mixed.Without!.Mean, mixed.With!.Mean, mixed.Change!.Mean), Close);
-        Assert.Contains("| 1 | 4 | 0 / 0 | 3 | 33.3% / 100.0% | +66.7 points | 66.7% / 100.0% | 33.3% / 0.0% | 0.0% / 100.0% | 100.0% / 0.0% | 2 | 0 | 0.5 |", Report.Markdown(r));
+        Assert.Equal((1.0 / 3, 2.0 / 3, 1.0 / 3), (consistent.First!.Mean, consistent.Second!.Mean, consistent.Change!.Mean), Close);
+        Assert.Equal((1.0 / 3, 1.0 / 3, 0), (mixed.First!.Mean, mixed.Second!.Mean, mixed.Change!.Mean), Close);
+        Assert.Contains("| 1 | 4 | 0 / 0 | 3 | 33.3% / 100.0% | +66.7 points | 66.7% / 100.0% | 33.3% / 0.0% | 0.0% / 100.0% | 100.0% / 0.0% | 2 | 0 | 0.5 |", Report.Markdown(result));
 
         static bool Close((double A, double B, double C) x, (double A, double B, double C) y) =>
             Math.Abs(x.A - y.A) < 1e-6 && Math.Abs(x.B - y.B) < 1e-6 && Math.Abs(x.C - y.C) < 1e-6;
@@ -131,7 +149,7 @@ public sealed class RunsCheckTests : IDisposable
     [Fact]
     public void The_change_by_entry_adds_the_runs_together()
     {
-        var r = RunsCheck.Run(ThreeRuns(), cancel: Cancel);
+        var r = Only(ThreeRuns(), out var result);
         var e = r.ByEntry;
 
         // The printer +1, -1 and +2 of two pairs each time, the power cable +1 of one each time.
@@ -144,7 +162,7 @@ public sealed class RunsCheckTests : IDisposable
         Assert.Equal((100.0 / 3, 100), e.Interval);
         Assert.Equal(0.5, e.P!.Value, 12);
 
-        var (text, summary) = (Report.Markdown(r), Report.Summary(r, null));
+        var (text, summary) = (Report.Markdown(result), Report.Summary(result, null));
         foreach (var output in new[] { text, summary })
         {
             Assert.Contains("the 3 runs added together", output);
@@ -163,15 +181,15 @@ public sealed class RunsCheckTests : IDisposable
     [Fact]
     public void Runs_of_one_condition_are_set_beside_the_two_conditions()
     {
-        var r = RunsCheck.Run(ThreeRuns(), cancel: Cancel);
+        var r = Only(ThreeRuns(), out _);
 
         // Without: runs 1 and 2 differ in 1 of 4 texts, 1 and 3 in 1, 2 and 3 in 2; of 3 pairs, 1, 1 and 2.
-        Assert.Equal(3, r.WithoutToWithout.Comparisons);
-        Assert.Equal(1.0 / 3, r.WithoutToWithout.Text!.Value, 6);
-        Assert.Equal(4.0 / 9, r.WithoutToWithout.Terms!.Value, 6);
+        Assert.Equal(3, r.WithinBaseline.Comparisons);
+        Assert.Equal(1.0 / 3, r.WithinBaseline.Text!.Value, 6);
+        Assert.Equal(4.0 / 9, r.WithinBaseline.Terms!.Value, 6);
         // With: runs 1 and 3 are the same, and run 2 differs from each in one.
-        Assert.Equal(1.0 / 6, r.WithToWith.Text!.Value, 6);
-        Assert.Equal(2.0 / 9, r.WithToWith.Terms!.Value, 6);
+        Assert.Equal(1.0 / 6, r.WithinCondition.Text!.Value, 6);
+        Assert.Equal(2.0 / 9, r.WithinCondition.Terms!.Value, 6);
         // Between the conditions: 2, 2 and 3 of 4 texts; 2, 2 and 3 of 3 pairs.
         Assert.Equal(7.0 / 12, r.Between.Text!.Value, 6);
         Assert.Equal(7.0 / 9, r.Between.Terms!.Value, 6);
@@ -183,13 +201,13 @@ public sealed class RunsCheckTests : IDisposable
         var folder = ThreeRuns();
         Tmx(folder, 1, false, null, "Stromkabel", "Drucker");
         File.Delete(Path.Combine(folder, "run2-with.tmx"));
-        var r = RunsCheck.Run(folder, cancel: Cancel);
+        var r = Only(folder, out var result);
 
         Assert.Equal([1, 3], r.Runs.Select(x => x.Run));
-        Assert.Equal((1, 0, 2), (r.Runs[0].UntranslatedWithout, r.Runs[0].UntranslatedWith, r.Runs[0].Effect.Compared));
-        Assert.Contains(r.Warnings, w => w.Contains("Run 2 is left out: there is no run2-with.tmx"));
-        Assert.Contains(r.Warnings, w => w.StartsWith("Run 1 has untranslated segments (without the termbase 1, with it 0, of 4)", StringComparison.Ordinal));
-        Assert.Equal(1, r.WithToWith.Comparisons);
+        Assert.Equal((1, 0, 2), (r.Runs[0].UntranslatedFirst, r.Runs[0].UntranslatedSecond, r.Runs[0].Effect.Compared));
+        Assert.Contains(result.Warnings, w => w.Contains("Run 2 is left out: there is no run2-with.tmx"));
+        Assert.Contains(result.Warnings, w => w.StartsWith("Run 1 has untranslated segments (without the termbase 1, with it 0, of 4)", StringComparison.Ordinal));
+        Assert.Equal(1, r.WithinCondition.Comparisons);
         // By entry the pairs are pooled, 4 of 5; the runs' mean gives each run the same weight, (1/2 + 1) / 2.
         Assert.Equal((2, 80.0), (r.ByEntry.Runs, Math.Round(r.ByEntry.Change!.Value, 9)));
         Assert.Equal(0.75, r.Figures[0].Change!.Mean, 9);
@@ -217,10 +235,143 @@ public sealed class RunsCheckTests : IDisposable
         Tmx(folder, 1, false, "Printer", "Stromkabel", "Drucker");
         Tmx(folder, 1, true, "Drucker", "Netzkabel", "Drucker");
         Record(folder, 1);
-        var r = RunsCheck.Run(folder, cancel: Cancel);
+        var r = Only(folder, out var result);
         Assert.Null(r.Figures[0].Change!.Interval);
-        Assert.Equal((0, null, null), (r.WithToWith.Comparisons, r.WithToWith.Text, r.WithToWith.Terms));
-        Assert.Contains("With one run there is no confidence interval", Report.Summary(r, null));
+        Assert.Equal((0, null, null), (r.WithinCondition.Comparisons, r.WithinCondition.Text, r.WithinCondition.Terms));
+        Assert.Contains("With one run there is no confidence interval", Report.Summary(result, null));
+    }
+
+    private static readonly (string, string?)[] ThreeConditions = [("without", null), ("with", "without"), ("noforbidden", "with")];
+
+    /// <summary>
+    /// The three runs with a third condition, compared with 'with': of the printer's two and the cable's one, it has the
+    /// printer once and the cable in run 1, all three in run 2 and none in run 3.
+    /// </summary>
+    private string ThreeWithAThird((string, string?)[]? conditions = null, params string[] without)
+    {
+        var folder = ThreeRuns();
+        Tmx(folder, 1, "noforbidden", ["Drucker", "Netzkabel", "Kasten"]);
+        Tmx(folder, 2, "noforbidden", ["Drucker", "Netzkabel", "Drucker"]);
+        Tmx(folder, 3, "noforbidden", ["Kasten", "Stromkabel", "Kasten"]);
+        Record(folder, 3, conditions ?? ThreeConditions, without: without);
+        return folder;
+    }
+
+    [Fact]
+    public void Each_condition_is_compared_with_its_own_partner_and_the_tests_are_corrected_together()
+    {
+        var folder = ThreeWithAThird();
+        var r = RunsCheck.Run(folder, cancel: Cancel);
+
+        Assert.Empty(r.Warnings);
+        Assert.Equal([("without", "with"), ("with", "noforbidden")], r.Comparisons.Select(c => (c.Baseline, c.Condition)));
+        // The first is the same as for a run with two conditions, but for the correction.
+        var (termbase, third) = (r.Comparisons[0], r.Comparisons[1]);
+        Assert.Equal(1.0 / 3, termbase.Figures[0].First!.Mean, 6);
+        Assert.Equal(8.0 / 9, termbase.Figures[0].Second!.Mean, 6);
+        Assert.Equal((2, 0.5, 1.0), (termbase.ByEntry.Comparisons, termbase.ByEntry.P!.Value, termbase.ByEntry.CorrectedP!.Value));
+        // Against 'with': 2 of 3 for 3, 3 for 2 and 0 for 3.  The printer -1, +1 and -2 and the cable 0, 0 and -1.
+        Assert.Equal(8.0 / 9, third.Figures[0].First!.Mean, 6);
+        Assert.Equal(5.0 / 9, third.Figures[0].Second!.Mean, 6);
+        Assert.Equal([("printer", -2), ("power cable", -1)], third.ByEntry.Entries.Select(e => (e.SourceTerms[0], e.Net)));
+        Assert.Equal((0.5, 1.0), (third.ByEntry.P!.Value, third.ByEntry.CorrectedP!.Value));
+        Assert.Equal((1, 2, 0), third.Direction);
+        // Runs 1 and 2 differ in 1 of 4 texts, 1 and 3 in 2, 2 and 3 in 3.
+        Assert.Equal(0.5, third.WithinCondition.Text!.Value, 6);
+        Assert.Equal(termbase.WithinCondition.Text, third.WithinBaseline.Text);
+    }
+
+    [Fact]
+    public void Several_comparisons_are_side_by_side_first_and_then_each_on_its_own()
+    {
+        var r = RunsCheck.Run(ThreeWithAThird(), referencePath: Reference("Drucker", "Stromkabel", "Drucker"), cancel: Cancel);
+        var (text, summary) = (Report.Markdown(r), Report.Summary(r, null));
+
+        Assert.Contains("The 2 comparisons, by the preferred term's share", summary);
+        Assert.Contains("- 'with' against 'without': 33.3% / 88.9%, change +55.6 points; entries changed 2; p = 0.5, corrected = 1: too few entries to tell", summary);
+        Assert.Contains("- 'noforbidden' against 'with': 88.9% / 55.6%, change -33.3 points; entries changed 2; p = 0.5, corrected = 1: too few entries to tell", summary);
+        Assert.Contains("=== 'noforbidden' against 'with' ===\nRuns compared: 3 of 3.", summary);
+        Assert.Contains("Over the runs, without / with the termbase, and the change", summary);
+        Assert.Contains("Over the runs, 'with' / 'noforbidden', and the change", summary);
+        Assert.Contains("- Runs with a higher preferred-term share in 'noforbidden' than in 'with': 1; lower: 2; the same: 0.", summary);
+
+        Assert.Contains("| 'with' against 'without' | 3 of 3 | 33.3% | 88.9% | +55.6 points | 2 | 0.5 | 1 | too few entries to tell |", text);
+        Assert.Contains("| 'noforbidden' against 'with' | 3 of 3 | 88.9% | 55.6% | -33.3 points | 2 | 0.5 | 1 | too few entries to tell |", text);
+        Assert.Contains("exact sign-flip test p = 0.5, corrected for the 2 comparisons = 1.", text);
+        Assert.Contains("| | 'with' | 'noforbidden' | Reference |", text);
+        Assert.Contains("| Two runs of 'noforbidden' | 3 | 50.0% |", text);
+        // One heading of the report, one for each comparison and those under them, each once a comparison.
+        var headings = text.Split('\n').Where(l => l.StartsWith('#')).ToList();
+        Assert.Equal(["## The comparisons", "## 'with' against 'without'", "## 'noforbidden' against 'with'", "## Models returned"], headings.Where(h => h.StartsWith("## ", StringComparison.Ordinal)));
+        Assert.Equal(["### Over the runs", "### By entry", "### Beside the reference", "### Each run", "### Run to run"],
+            headings.Where(h => h.StartsWith("### ", StringComparison.Ordinal)).Take(5));
+        Assert.Equal(10, headings.Count(h => h.StartsWith("### ", StringComparison.Ordinal)));
+        foreach (var output in new[] { text, summary }) Assert.Contains("Holm's method", output);
+        // With one comparison there is nothing to correct for.
+        foreach (var output in new[] { Report.Markdown(One()), Report.Summary(One(), null) }) Assert.DoesNotContain("orrected", output);
+
+        RunsResult One()
+        {
+            Only(ThreeRuns(), out var one);
+            return one;
+        }
+    }
+
+    [Fact]
+    public void Another_baseline_is_compared_with_every_other_condition()
+    {
+        var folder = ThreeWithAThird();
+        var r = RunsCheck.Run(folder, baseline: " Without ", cancel: Cancel);
+        Assert.Equal([("without", "with"), ("without", "noforbidden")], r.Comparisons.Select(c => (c.Baseline, c.Condition)));
+        Assert.Equal(2.0 / 9, r.Comparisons[1].Figures[0].Change!.Mean, 6); // 1 to 2, 2 to 3 and 0 to 0 of 3
+
+        // The other way round for two conditions.
+        r = RunsCheck.Run(ThreeRuns(), baseline: "with", cancel: Cancel);
+        Assert.Equal(("with", "without"), (Assert.Single(r.Comparisons).Baseline, r.Comparisons[0].Condition));
+        Assert.Equal(-5.0 / 9, r.Comparisons[0].Figures[0].Change!.Mean, 6);
+        Assert.Contains("Over the runs, 'with' / 'without', and the change", Report.Summary(r, null));
+
+        Assert.Contains("has no condition 'other' to compare the others with.  It has: without, with, noforbidden.",
+            Assert.Throws<CheckException>(() => RunsCheck.Run(ThreeWithAThird(), baseline: "other", cancel: Cancel)).Message);
+    }
+
+    [Fact]
+    public void A_condition_whose_partner_isnt_in_the_run_needs_a_baseline()
+    {
+        var folder = ThreeWithAThird([("without", null), ("noforbidden", "with")]);
+        Assert.Contains("Name the baseline to compare the others with: without, noforbidden.", Assert.Throws<CheckException>(() => RunsCheck.Run(folder, cancel: Cancel)).Message);
+        Assert.Equal(("without", "noforbidden"), RunsCheck.Run(folder, baseline: "without", cancel: Cancel).Comparisons.Select(c => (c.Baseline, c.Condition)).Single());
+
+        // With another comparison to make, it is a warning.
+        folder = ThreeWithAThird([("without", null), ("with", "without"), ("noforbidden", "missing")]);
+        var r = RunsCheck.Run(folder, cancel: Cancel);
+        Assert.Equal("with", Assert.Single(r.Comparisons).Condition);
+        Assert.Contains("'noforbidden' isn't compared: the run doesn't have 'missing', which it is compared with.  Name another baseline to compare it.", r.Warnings);
+        Assert.Equal(1, r.Comparisons[0].ByEntry.Comparisons);
+    }
+
+    [Fact]
+    public void A_condition_missing_in_a_run_leaves_the_other_comparisons_whole()
+    {
+        // The third isn't in run 2, so only its own comparison is without that run.
+        var r = RunsCheck.Run(ThreeWithAThird(without: "run2-noforbidden.tmx"), cancel: Cancel);
+        Assert.Equal([3, 2], r.Comparisons.Select(c => c.Runs.Count));
+        Assert.Equal("'noforbidden' against 'with': run 2 is left out: there is no run2-noforbidden.tmx.", Assert.Single(r.Warnings));
+
+        // In no run at all, it isn't compared or corrected for.
+        r = RunsCheck.Run(ThreeWithAThird(without: ["run1-noforbidden.tmx", "run2-noforbidden.tmx", "run3-noforbidden.tmx"]), cancel: Cancel);
+        Assert.Equal(("with", 1, 0.5), (Assert.Single(r.Comparisons).Condition, r.Comparisons[0].ByEntry.Comparisons, r.Comparisons[0].ByEntry.CorrectedP));
+        Assert.Contains("'noforbidden' against 'with': not compared, as no run has both files translated.", r.Warnings);
+    }
+
+    [Fact]
+    public void A_run_with_one_condition_has_nothing_to_compare()
+    {
+        var folder = ThreeRuns();
+        Record(folder, 3, [("without", null)]);
+        Assert.Contains("has one condition only (without), so there is nothing to compare.  Its files are for plan_experiment.",
+            Assert.Throws<CheckException>(() => RunsCheck.Run(folder, cancel: Cancel)).Message);
+        Assert.Contains("one condition only (without)", Assert.Throws<CheckException>(() => RunsCheck.Files(folder)).Message);
     }
 
     [Theory] // Two-sided 95% points of Student's t, from published tables.
@@ -260,22 +411,22 @@ public sealed class RunsCheckTests : IDisposable
         var folder = Path.Combine(_folder, "person");
         Directory.CreateDirectory(folder);
         Tmx(folder, 1, false, terms);
-        return Path.Combine(folder, TranslationRun.FileName(1, false));
+        return Path.Combine(folder, TranslationRun.FileName(1, "without"));
     }
 
     [Fact]
     public void The_runs_are_set_beside_a_reference()
     {
         var folder = ThreeRuns();
-        var plain = RunsCheck.Run(folder, cancel: Cancel);
-        var r = RunsCheck.Run(folder, referencePath: Reference("Drucker", "Stromkabel", "Drucker"), cancel: Cancel);
+        var plain = Only(folder, out var plainResult);
+        var r = Only(folder, out var result, Reference("Drucker", "Stromkabel", "Drucker"));
         var b = r.Reference!;
 
         Assert.Null(plain.Reference);
         Assert.Equal((3, 3), (b.Runs, b.Pairs));
         // The reference has 2 of 3 in every run; the translations' figures are those of the runs, as every segment is in it.
         Assert.Equal(2.0 / 3, b.Figures[0].Reference!.Value, 9);
-        Assert.Equal(r.Figures.Select(f => (f.Name, f.Without, f.With)), b.Figures.Select(f => (f.Name, f.First, f.Second)));
+        Assert.Equal(r.Figures.Select(f => (f.Name, f.First, f.Second)), b.Figures.Select(f => (f.Name, f.First, f.Second)));
         Assert.Equal(plain.Figures, r.Figures);
         Assert.Equal((false, true), (b.Figures[0].FirstHigher, b.Figures[0].SecondHigher)); // 1/3 and 8/9
 
@@ -284,15 +435,15 @@ public sealed class RunsCheckTests : IDisposable
         Assert.Equal(("power cable", 1, 3, 0, 3), (cable.SourceTerms[0], cable.Segments.Count, cable.Pairs, cable.First, cable.Second));
         Assert.Equal(("Stromkabel", 1), (cable.Instead.Renderings[0].Term, cable.Instead.Renderings[0].Segments));
 
-        foreach (var output in new[] { Report.Summary(r, null), Report.Markdown(r) })
+        foreach (var output in new[] { Report.Summary(result, null), Report.Markdown(result) })
         {
             // The mean of the runs against the reference's.
             Assert.Contains("- Higher than the reference: with the termbase (preferred term 88.9% against 66.7%).  That isn't necessarily better", output);
             Assert.Contains("- The reference has no preferred term in 1 of the 3 pairs.  In those pairs, the 3 runs added together, the translations have it: without the termbase 0 of 3; with the termbase 3 of 3.", output);
         }
-        Assert.Contains("over the 3 segment and entry pairs translated in all three, the mean of the 3 runs:\n- Preferred term: 33.3% / 88.9% / 66.7%", Report.Summary(r, null));
-        Assert.Contains("| | Without the termbase | With the termbase | Reference |", Report.Markdown(r));
-        Assert.DoesNotContain("reference", Report.Markdown(plain), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("over the 3 segment and entry pairs translated in all three, the mean of the 3 runs:\n- Preferred term: 33.3% / 88.9% / 66.7%", Report.Summary(result, null));
+        Assert.Contains("| | Without the termbase | With the termbase | Reference |", Report.Markdown(result));
+        Assert.DoesNotContain("reference", Report.Markdown(plainResult), StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -300,14 +451,14 @@ public sealed class RunsCheckTests : IDisposable
     {
         var folder = ThreeRuns();
         Tmx(folder, 1, false, null, "Stromkabel", "Drucker");
-        var b = RunsCheck.Run(folder, referencePath: Reference("Drucker", "Stromkabel", "Drucker"), cancel: Cancel).Reference!;
+        var b = Only(folder, out _, Reference("Drucker", "Stromkabel", "Drucker")).Reference!;
 
         // 1 of 2 in run 1 and 2 of 3 in the others.
         Assert.Equal((1.0 / 2 + 2.0 / 3 + 2.0 / 3) / 3, b.Figures[0].Reference!.Value, 9);
         Assert.Equal(3, b.Pairs);
 
         // Untranslated in the reference: left out of every run and listed once.
-        b = RunsCheck.Run(folder, referencePath: Reference("Drucker", null, "Drucker"), cancel: Cancel).Reference!;
+        b = Only(folder, out _, Reference("Drucker", null, "Drucker")).Reference!;
         Assert.Equal((2, 1.0), (b.Pairs, b.Figures[0].Reference));
         Assert.Single(b.Untranslated);
         Assert.Empty(b.Absent);

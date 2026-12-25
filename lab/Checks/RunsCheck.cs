@@ -6,18 +6,18 @@ using VocabulaLab.Translation;
 namespace VocabulaLab.Checks;
 
 /// <summary>
-/// One run's pair of files compared (<see cref="CompareCheck"/>, without the termbase first): its segments, those
+/// One run's files of two conditions compared (<see cref="CompareCheck"/>, the baseline first): its segments, those
 /// untranslated in each file, the terminology effect, and the segment and entry pairs that gained or lost the preferred
-/// term with the termbase.
+/// term against the baseline.
 /// </summary>
-public sealed record RunFigures(int Run, int Segments, int UntranslatedWithout, int UntranslatedWith, TermEffect Effect, int Gained, int Lost)
+public sealed record RunFigures(int Run, int Segments, int UntranslatedFirst, int UntranslatedSecond, TermEffect Effect, int Gained, int Lost)
 {
     /// <summary>The exact sign test on the pairs that gained and lost the preferred term (McNemar's test, exact); null when none did.</summary>
     public double? P => CompareReview.SignTest(Gained, Lost);
 }
 
-/// <summary>A rate over the runs, 0 to 1: without the termbase, with it, and the change; each null when no run has it.</summary>
-public sealed record FigureAcrossRuns(string Name, Spread? Without, Spread? With, Spread? Change);
+/// <summary>A figure over the runs, such as a rate from 0 to 1: the baseline's, the other condition's, and the change; each null when no run has it.</summary>
+public sealed record FigureAcrossRuns(string Name, Spread? First, Spread? Second, Spread? Change);
 
 /// <summary>
 /// How much translations of the same text differ, averaged over the comparisons made: the share of segments whose text
@@ -26,31 +26,24 @@ public sealed record FigureAcrossRuns(string Name, Spread? Without, Spread? With
 public sealed record Variation(int Comparisons, double? Text, double? Terms);
 
 /// <summary>
-/// All the runs of a translation run (<see cref="TranslationRun"/>), each compared and taken together, the change by
-/// entry with the runs added together and, when one was given, a person's translation beside them.
+/// A condition against its baseline over the runs that have both: each run compared, the figures over them, the change by
+/// entry with the runs added together, and how much two runs of the baseline, two of the condition, and the two
+/// conditions in one run differ.
 /// </summary>
-public sealed record RunsResult(
-    string Folder,
-    string Provider,
-    string Model,
-    string Source,
-    string Termbase,
-    string SourceLanguage,
-    string TargetLanguage,
-    int RunsAsked,
+public sealed record RunsComparison(
+    string Baseline,
+    string Condition,
     IReadOnlyList<RunFigures> Runs,
     IReadOnlyList<FigureAcrossRuns> Figures,
     EntryEffect ByEntry,
-    Variation WithoutToWithout,
-    Variation WithToWith,
-    Variation Between,
-    IReadOnlyDictionary<string, IReadOnlyList<string>> ModelsReturned,
-    IReadOnlyList<string> Warnings)
+    Variation WithinBaseline,
+    Variation WithinCondition,
+    Variation Between)
 {
     /// <summary>The runs beside a person's translation; null when no reference was given.</summary>
     public BesideReference? Reference { get; init; }
 
-    /// <summary>The runs whose share with the preferred term was higher, lower and the same with the termbase.</summary>
+    /// <summary>The runs whose share with the preferred term was higher, lower and the same in the condition as in its baseline.</summary>
     public (int Higher, int Lower, int Same) Direction
     {
         get
@@ -62,13 +55,31 @@ public sealed record RunsResult(
 }
 
 /// <summary>
-/// The figures across the runs <c>run_translations</c> made (#52): each run's two files compared against the termbase,
-/// the figures over the runs, and how much runs of one condition differ from each other beside how much the conditions
-/// differ, so the termbase's effect can be told from the model's own variation.
+/// A translation run (<see cref="TranslationRun"/>) with its conditions compared: one comparison for a run without and
+/// with the termbase, more for one with more conditions, whose tests by entry are corrected for one another.
+/// </summary>
+public sealed record RunsResult(
+    string Folder,
+    string Provider,
+    string Model,
+    string Source,
+    string Termbase,
+    string SourceLanguage,
+    string TargetLanguage,
+    int RunsAsked,
+    IReadOnlyList<RunsComparison> Comparisons,
+    IReadOnlyDictionary<string, IReadOnlyList<string>> ModelsReturned,
+    IReadOnlyList<string> Warnings);
+
+/// <summary>
+/// The figures across the runs <c>run_translations</c> made (#52): each run's files of two conditions compared against
+/// the termbase, the figures over the runs, and how much runs of one condition differ from each other beside how much the
+/// conditions differ, so a condition's effect can be told from the model's own variation.  Each condition is compared
+/// with the one its record names, or all of them with one baseline (#91).
 /// </summary>
 public static class RunsCheck
 {
-    public static RunsResult Run(string folder, string? termbasePath = null, string? referencePath = null, CancellationToken cancel = default)
+    public static RunsResult Run(string folder, string? termbasePath = null, string? referencePath = null, string? baseline = null, CancellationToken cancel = default)
     {
         var record = Read(folder);
         string Text(string name) => record[name]?.GetValue<string>() ?? throw Lost(folder, name);
@@ -84,17 +95,71 @@ public static class RunsCheck
             warnings.Add("The termbase has changed since the translations were made: the figures are against the termbase as it is now, not the terms the model was given.");
 
         var models = Models(record, warnings);
+        var pairs = Pairs(folder, record, baseline, warnings);
 
         var reference = ReferenceTranslation.At(referencePath, termbase, source, target);
-        var compared = new List<(int Run, CompareResult Result)>();
-        foreach (var (run, first, second) in Whole(folder, record, asked, warnings))
+        var compared = new List<(Pair Pair, List<(int Run, CompareResult Result)> Results)>();
+        foreach (var pair in pairs)
         {
-            cancel.ThrowIfCancellationRequested();
-            compared.Add((run, CompareCheck.Run(first, second, termbase, source, target, TranslationRun.Without, TranslationRun.With, reference, cancel)));
+            var results = new List<(int, CompareResult)>();
+            foreach (var (run, first, second) in Whole(folder, record, asked, pair, warnings))
+            {
+                cancel.ThrowIfCancellationRequested();
+                results.Add((run, CompareCheck.Run(first, second, termbase, source, target, pair.Baseline, pair.Condition, reference, cancel)));
+            }
+            if (results.Count > 0) compared.Add((pair, results));
         }
         if (compared.Count == 0)
             throw new CheckException($"No run in {folder} has both of its files translated, so there is nothing to compare.  {string.Join("  ", warnings)}");
 
+        var comparisons = compared.Select(c => Compared(c.Pair, c.Results, warnings)).ToList();
+        var corrected = Statistics.Holm(comparisons.Select(c => c.ByEntry.P).ToList());
+        comparisons = comparisons.Select((c, i) => c with { ByEntry = c.ByEntry with { Comparisons = comparisons.Count, CorrectedP = corrected[i] } }).ToList();
+        var any = compared[0].Results[0].Result;
+        return new RunsResult(folder, Text("provider"), Text("model"), Text("source"), termbase, any.SourceLanguage, any.TargetLanguage, asked,
+            comparisons, models.ToDictionary(m => m.Key, m => (IReadOnlyList<string>)m.Value), warnings);
+    }
+
+    /// <summary>A condition to compare and its baseline, and whether there are others beside it, when a warning has to name them.</summary>
+    private sealed record Pair(string Baseline, string Condition, bool Several)
+    {
+        public string Warning(string text) => Several ? $"'{Condition}' against '{Baseline}': {char.ToLowerInvariant(text[0])}{text[1..]}" : text;
+    }
+
+    /// <summary>
+    /// The comparisons of a run: each condition with the one its record names, or every other condition with the
+    /// baseline when one is asked for.  A warning for a condition whose partner the run doesn't have.
+    /// </summary>
+    private static List<Pair> Pairs(string folder, JsonNode record, string? baseline, List<string> warnings)
+    {
+        // A record without them is from before the conditions had names, and has the two every run had.
+        var conditions = record["conditions"] is JsonArray list
+            ? list.Select(c => (Name: c?["name"]?.GetValue<string>() ?? throw Lost(folder, "conditions"), ComparedWith: c!["comparedWith"]?.GetValue<string>())).ToList()
+            : Condition.Default.Select(c => (c.Name, c.ComparedWith)).ToList();
+        var names = string.Join(", ", conditions.Select(c => c.Name));
+        if (conditions.Count < 2)
+            throw new CheckException($"The run in {folder} has one condition only ({names}), so there is nothing to compare.{(names == Condition.Without.Name ? "  Its files are for plan_experiment." : "")}");
+
+        var pairs = new List<(string Baseline, string Condition)>();
+        if (!string.IsNullOrWhiteSpace(baseline))
+        {
+            var asked = conditions.Select(c => c.Name).FirstOrDefault(n => string.Equals(n, baseline.Trim(), StringComparison.OrdinalIgnoreCase))
+                ?? throw new CheckException($"The run in {folder} has no condition '{baseline.Trim()}' to compare the others with.  It has: {names}.");
+            pairs.AddRange(conditions.Where(c => c.Name != asked).Select(c => (asked, c.Name)));
+        }
+        else
+            foreach (var (name, partner) in conditions)
+                if (partner is null) continue;
+                else if (conditions.Any(c => c.Name == partner)) pairs.Add((partner, name));
+                else warnings.Add($"'{name}' isn't compared: the run doesn't have '{partner}', which it is compared with.  Name another baseline to compare it.");
+        if (pairs.Count == 0)
+            throw new CheckException($"No condition of the run in {folder} has the one it is compared with beside it.  Name the baseline to compare the others with: {names}.");
+        return pairs.Select(p => new Pair(p.Baseline, p.Condition, pairs.Count > 1)).ToList();
+    }
+
+    /// <summary>One comparison from its runs' results, with a warning for each run that has untranslated segments.</summary>
+    private static RunsComparison Compared(Pair pair, List<(int Run, CompareResult Result)> compared, List<string> warnings)
+    {
         var runs = compared.Select(c =>
         {
             var both = c.Result.Findings.Where(f => f.First.Outcome is not null && f.Second.Outcome is not null).ToList();
@@ -102,8 +167,9 @@ public static class RunsCheck
                 c.Result.Pairs.Count(p => string.IsNullOrWhiteSpace(p.FirstTarget)), c.Result.Pairs.Count(p => string.IsNullOrWhiteSpace(p.SecondTarget)),
                 c.Result.Effect, both.Count(f => f.First.Rank < 3 && f.Second.Rank == 3), both.Count(f => f.First.Rank == 3 && f.Second.Rank < 3));
         }).ToList();
-        foreach (var r in runs.Where(r => r.UntranslatedWithout + r.UntranslatedWith > 0))
-            warnings.Add($"Run {r.Run} has untranslated segments (without the termbase {r.UntranslatedWithout}, with it {r.UntranslatedWith}, of {r.Segments}): its figures leave out the terms in them.");
+        var (one, other) = (pair.Baseline, pair.Condition) == (Condition.Without.Name, Condition.With.Name) ? ("without the termbase", "with it") : ($"'{pair.Baseline}'", $"'{pair.Condition}'");
+        foreach (var r in runs.Where(r => r.UntranslatedFirst + r.UntranslatedSecond > 0))
+            warnings.Add(pair.Warning($"Run {r.Run} has untranslated segments ({one} {r.UntranslatedFirst}, {other} {r.UntranslatedSecond}, of {r.Segments}): its figures leave out the terms in them."));
 
         FigureAcrossRuns Figure(string name, Func<SideRates, double?> rate) => new(name,
             Spread.Of(runs.Select(r => rate(r.Effect.First))), Spread.Of(runs.Select(r => rate(r.Effect.Second))),
@@ -111,11 +177,9 @@ public static class RunsCheck
         var figures = SideRates.All.Select(s => Figure(s.Name, s.Rate)).ToList();
         var results = compared.Select(c => c.Result).ToList();
 
-        var without = compared.Select(c => Version.Of(c.Result, first: true)).ToList();
-        var with = compared.Select(c => Version.Of(c.Result, first: false)).ToList();
-        return new RunsResult(folder, Text("provider"), Text("model"), Text("source"), termbase, compared[0].Result.SourceLanguage,
-            compared[0].Result.TargetLanguage, asked, runs, figures, EntryEffect.Of(results), Within(without), Within(with),
-            Differences(without.Zip(with)), models.ToDictionary(m => m.Key, m => (IReadOnlyList<string>)m.Value), warnings)
+        var first = compared.Select(c => Version.Of(c.Result, first: true)).ToList();
+        var second = compared.Select(c => Version.Of(c.Result, first: false)).ToList();
+        return new RunsComparison(pair.Baseline, pair.Condition, runs, figures, EntryEffect.Of(results), Within(first), Within(second), Differences(first.Zip(second)))
         {
             Reference = BesideReference.Of(results),
         };
@@ -148,40 +212,47 @@ public static class RunsCheck
     }
 
     /// <summary>
-    /// A run's pairs of files, for another check: its name, the locales of its files (the record has the termbase's,
-    /// which can be another region), and as warnings an unfinished run, a changed model and the runs left out.
+    /// A run's files, for another check: its name, its comparisons, the locales of its files (the record has the
+    /// termbase's, which can be another region), and as warnings an unfinished run, a changed model and the runs left out.
     /// </summary>
-    internal sealed record RunPairs(string Name, IReadOnlyList<ScoreCheck.Input> Pairs, string SourceLocale, string TargetLocale, string FirstLabel, string SecondLabel, IReadOnlyList<string> Warnings);
+    internal sealed record RunFiles(string Name, IReadOnlyList<RunPairs> Comparisons, string SourceLocale, string TargetLocale, IReadOnlyList<string> Warnings);
 
-    internal static RunPairs Files(string folder)
+    /// <summary>A condition's files beside its baseline's, a pair for each run that has both.</summary>
+    internal sealed record RunPairs(string Baseline, string Condition, IReadOnlyList<ScoreCheck.Input> Pairs);
+
+    internal static RunFiles Files(string folder, string? baseline = null)
     {
         var record = Read(folder);
         var warnings = new List<string>();
         Unfinished(folder, record, warnings);
         Models(record, warnings);
-        var pairs = Whole(folder, record, record["runs"]?.GetValue<int>() ?? throw Lost(folder, "runs"), warnings).Select(p => new ScoreCheck.Input($"Run {p.Run}", p.First, p.Second)).ToList();
-        if (pairs.Count == 0) throw new CheckException($"No run in {folder} has both of its files translated, so there is nothing to score.  {string.Join("  ", warnings)}");
-        if (TmxReader.Languages(pairs[0].First) is not [var source, var target, ..])
-            throw new CheckException($"{pairs[0].First} has no translation: use the run's files as run_translations wrote them.");
-        return new RunPairs(Path.GetFileName(Path.TrimEndingDirectorySeparator(folder)), pairs, source, target, TranslationRun.Without, TranslationRun.With, warnings);
+        var asked = record["runs"]?.GetValue<int>() ?? throw Lost(folder, "runs");
+        var comparisons = Pairs(folder, record, baseline, warnings).Select(pair => new RunPairs(pair.Baseline, pair.Condition,
+            Whole(folder, record, asked, pair, warnings).Select(p => new ScoreCheck.Input($"Run {p.Run}", p.First, p.Second)).ToList())).Where(c => c.Pairs.Count > 0).ToList();
+        if (comparisons.Count == 0) throw new CheckException($"No run in {folder} has both of its files translated, so there is nothing to score.  {string.Join("  ", warnings)}");
+        var any = comparisons[0].Pairs[0].First;
+        if (TmxReader.Languages(any) is not [var source, var target, ..])
+            throw new CheckException($"{any} has no translation: use the run's files as run_translations wrote them.");
+        return new RunFiles(Path.GetFileName(Path.TrimEndingDirectorySeparator(folder)), comparisons, source, target, warnings);
     }
 
-    /// <summary>The runs with both files finished and translated, by their paths; a warning for each one that isn't.</summary>
-    private static List<(int Run, string First, string Second)> Whole(string folder, JsonNode record, int asked, List<string> warnings)
+    /// <summary>The runs with both conditions' files finished and translated, by their paths; a warning for each one that isn't.</summary>
+    private static List<(int Run, string First, string Second)> Whole(string folder, JsonNode record, int asked, Pair pair, List<string> warnings)
     {
         var translated = (record["files"]?.AsArray() ?? []).Where(f => f?["file"] is not null)
             .ToDictionary(f => f!["file"]!.GetValue<string>(), f => f!["translated"]?.GetValue<int>() ?? 0, StringComparer.OrdinalIgnoreCase);
         var whole = new List<(int, string, string)>();
         for (var run = 1; run <= asked; run++)
         {
-            var names = new[] { TranslationRun.FileName(run, withTermbase: false), TranslationRun.FileName(run, withTermbase: true) };
+            var names = new[] { TranslationRun.FileName(run, pair.Baseline), TranslationRun.FileName(run, pair.Condition) };
             var missing = names.Where(n => !translated.ContainsKey(n) || !File.Exists(Path.Combine(folder, n))).ToList();
             // A file whose every segment failed has nothing to check; the other runs still count.
             var none = names.Except(missing).Where(n => translated[n] == 0).ToList();
-            if (missing.Count > 0) warnings.Add($"Run {run} is left out: there is no {string.Join(" or ", missing)}.");
-            else if (none.Count > 0) warnings.Add($"Run {run} is left out: no segment was translated in {string.Join(" or ", none)}.");
+            if (missing.Count > 0) warnings.Add(pair.Warning($"Run {run} is left out: there is no {string.Join(" or ", missing)}."));
+            else if (none.Count > 0) warnings.Add(pair.Warning($"Run {run} is left out: no segment was translated in {string.Join(" or ", none)}."));
             else whole.Add((run, Path.Combine(folder, names[0]), Path.Combine(folder, names[1])));
         }
+        if (whole.Count == 0 && pair.Several) warnings.Add(pair.Warning("Not compared, as no run has both files translated."));
         return whole;
     }
 

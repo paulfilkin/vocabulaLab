@@ -52,6 +52,7 @@ public sealed class TranslationTests : IDisposable
         TranslateTools.Delay = null;
         TranslateTools.KeySource = null;
         DocumentTools.ReportFolder = null;
+        Condition.Added = [];
         try { Directory.Delete(_folder, recursive: true); } catch (IOException) { }
     }
 
@@ -107,11 +108,12 @@ public sealed class TranslationTests : IDisposable
         var folder = RunFolder();
         await Execute(Prepare(Settings(runs: 3, batch: 2)), new StandIn(), folder);
         var r = RunsCheck.Run(folder, cancel: TestContext.Current.CancellationToken);
-        Assert.Equal([1, 2, 3], r.Runs.Select(x => x.Run));
+        var c = Assert.Single(r.Comparisons);
+        Assert.Equal([1, 2, 3], c.Runs.Select(x => x.Run));
         Assert.Empty(r.Warnings);
         // The stand-in gives the preferred term only when it is sent it, the same each time.
-        Assert.Equal((0, 1), (r.Figures[0].Without!.Mean, r.Figures[0].With!.Mean));
-        Assert.Equal((0, 0), (r.WithoutToWithout.Text, r.WithToWith.Text));
+        Assert.Equal((0, 1), (c.Figures[0].First!.Mean, c.Figures[0].Second!.Mean));
+        Assert.Equal((0, 0), (c.WithinBaseline.Text, c.WithinCondition.Text));
         Assert.Equal(["test-model"], r.ModelsReturned.Keys);
     }
 
@@ -122,9 +124,131 @@ public sealed class TranslationTests : IDisposable
         var folder = RunFolder();
         await Execute(Prepare(Settings(runs: 2)), new StandIn { Fail = (n, _) => n <= ModelClient.Attempts ? HttpStatusCode.InternalServerError : null }, folder);
         var r = RunsCheck.Run(folder, cancel: TestContext.Current.CancellationToken);
-        Assert.Equal(2, Assert.Single(r.Runs).Run);
+        var c = Assert.Single(r.Comparisons);
+        Assert.Equal(2, Assert.Single(c.Runs).Run);
         Assert.Contains("Run 1 is left out: no segment was translated in run1-without.tmx.", r.Warnings);
-        Assert.Null(r.Figures[0].Change!.Interval);
+        Assert.Null(c.Figures[0].Change!.Interval);
+    }
+
+    /// <summary>A third condition, made here: it is sent only the printer's terms, and is compared with 'with'.</summary>
+    private static readonly Condition PrinterOnly = new("printer-only", "with", "Only the terms of the printer are given.",
+        unit => unit.Terms.Where(t => t.Source == "printer").ToList());
+
+    /// <summary>Starts a run through the tool, waits for it and returns the tool's answer and the run's ID.</summary>
+    private async Task<(string Answer, string Id)> Started(StandIn service, int runs, params string[] conditions)
+    {
+        DocumentTools.ReportFolder = _folder;
+        TranslateTools.Handler = service;
+        TranslateTools.Delay = NoWait;
+        TranslateTools.KeySource = _ => Key;
+        var answer = TranslateTools.RunTranslations(_source, _termbase, "anthropic", "test-model", runs: runs, batchSize: 2, conditions: conditions);
+        var id = answer.Split(' ')[2].TrimEnd(':');
+        await TranslationJobs.Wait(TranslationJobs.Find(id)!);
+        return (answer, id);
+    }
+
+    [Fact]
+    public async Task Three_conditions_go_through_the_tools()
+    {
+        Condition.Added = [PrinterOnly];
+        var service = new StandIn();
+        var (answer, id) = await Started(service, 3, "without", "with", " Printer-Only ");
+
+        // 5 segments and 3 requests, in 3 conditions and 3 runs.
+        Assert.Contains("Runs: 3, each in 3 conditions (without, with, printer-only): 45 segment translations in about 27 requests.", answer);
+        Assert.Contains("compare_translations on two files of one run, the baseline first", answer);
+        Assert.Equal(27, service.Requests.Count);
+        var status = TranslateTools.TranslationStatus(id);
+        Assert.Contains("Segments done: 45 of 45.", status);
+        Assert.Contains("- run3-printer-only.tmx: 5 translated, 0 failed, 3 requests", status);
+
+        // Each run starts one further on, and the others keep their order.
+        var folder = Path.Combine(TranslateTools.RunsFolder, id);
+        var record = JsonNode.Parse(File.ReadAllText(Path.Combine(folder, TranslationRun.RecordName)))!;
+        Assert.Equal(
+            ["run1-without.tmx", "run1-with.tmx", "run1-printer-only.tmx", "run2-with.tmx", "run2-printer-only.tmx", "run2-without.tmx", "run3-printer-only.tmx", "run3-without.tmx", "run3-with.tmx"],
+            record["files"]!.AsArray().Select(f => f!["file"]!.GetValue<string>()));
+        Assert.Equal([("without", null), ("with", "without"), ("printer-only", "with")],
+            record["conditions"]!.AsArray().Select(c => (c!["name"]!.GetValue<string>(), c["comparedWith"]?.GetValue<string>())));
+
+        // The prompts differ in the condition's paragraph only, and the record's are the ones sent.
+        var prompts = record["conditions"]!.AsArray().Select(c => c!["systemPrompt"]!.GetValue<string>()).ToList();
+        Assert.Equal(prompts.Order(), service.Requests.Select(r => r.Body["system"]!.GetValue<string>()).Distinct().Order());
+        Assert.Contains(PrinterOnly.Paragraph!, prompts[2]);
+        Assert.Equal(prompts[1].Replace(Condition.With.Paragraph!, "", StringComparison.Ordinal), prompts[2].Replace(PrinterOnly.Paragraph!, "", StringComparison.Ordinal));
+        var sent = service.Requests.Where(r => r.Body["system"]!.GetValue<string>() == prompts[2]).Select(r => r.User).ToList();
+        Assert.Contains(sent, u => u.Contains("\"Drucker\"", StringComparison.Ordinal));
+        Assert.DoesNotContain(sent, u => u.Contains("Netzkabel", StringComparison.Ordinal));
+
+        // Of the three terms, 'without' has none, 'with' all and the third the printer's.
+        var compared = CompareTools.CompareRuns(id, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Contains("- 'with' against 'without': 0.0% / 100.0%, change +100.0 points", compared);
+        Assert.Contains("- 'printer-only' against 'with': 100.0% / 33.3%, change -66.7 points", compared);
+        compared = CompareTools.CompareRuns(id, baseline: "without", cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Contains("- 'printer-only' against 'without': 0.0% / 33.3%, change +33.3 points", compared);
+
+        var reference = TestFiles.Sdlxliff(_folder, "reference.sdlxliff", "en-GB", "de-DE", ("The printer is ready.", "DE The Drucker is ready."),
+            ("Connect the power cable.", "DE Connect the Netzkabel."), ("Close the lid.", "DE Close the lid."), ("Open the paper tray.", "DE Open the Papierfach."), ("Press the button.", "DE Press the button."));
+        var scored = ScoreTools.ScoreTranslations(reference, run: id, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Contains("- 'with' against 'without', chrF, 5 segments: mean +", scored);
+        Assert.Contains("better 3, worse 0, the same 2; sign test p = 0.25, corrected for the 2 comparisons = 0.5", scored);
+        Assert.Contains("better 0, worse 2, the same 3; sign test p = 0.5, corrected for the 2 comparisons = 0.5", scored);
+    }
+
+    [Fact]
+    public async Task A_condition_that_fails_leaves_the_others_to_compare()
+    {
+        Condition.Added = [PrinterOnly];
+        // The third fails in every run.
+        var service = new StandIn { Fail = (_, seen) => seen.Body["system"]!.GetValue<string>().Contains(PrinterOnly.Paragraph!, StringComparison.Ordinal) ? HttpStatusCode.InternalServerError : null };
+        var (_, id) = await Started(service, 2, "without", "with", "printer-only");
+        Assert.Contains("- run1-printer-only.tmx: 0 translated, 5 failed", TranslateTools.TranslationStatus(id));
+
+        var r = RunsCheck.Run(TranslateTools.FolderOf(id), cancel: TestContext.Current.CancellationToken);
+        Assert.Equal(("without", "with", 2, 1), r.Comparisons.Select(c => (c.Baseline, c.Condition, c.Runs.Count, c.ByEntry.Comparisons)).Single());
+        Assert.Contains("'printer-only' against 'with': run 1 is left out: no segment was translated in run1-printer-only.tmx.", r.Warnings);
+        Assert.Contains("'printer-only' against 'with': not compared, as no run has both files translated.", r.Warnings);
+    }
+
+    [Fact]
+    public async Task The_condition_without_the_termbase_alone_is_for_the_planner()
+    {
+        var service = new StandIn();
+        var (answer, id) = await Started(service, 2, "without");
+        Assert.Contains("Runs: 2, each in one condition (without): 10 segment translations in about 6 requests.", answer);
+        Assert.Contains("Then give its files to plan_experiment", answer);
+        Assert.DoesNotContain(service.Requests, r => r.Body["system"]!.GetValue<string>().Contains("termbase", StringComparison.Ordinal));
+
+        var folder = TranslateTools.FolderOf(id);
+        Assert.Equal(["run1-without.tmx", "run2-without.tmx"], Directory.GetFiles(folder, "*.tmx").Select(Path.GetFileName).Order());
+        foreach (var call in new Action[]
+        {
+            () => CompareTools.CompareRuns(id, cancellationToken: TestContext.Current.CancellationToken),
+            () => ScoreTools.ScoreTranslations(_source, run: id, cancellationToken: TestContext.Current.CancellationToken),
+        })
+            Assert.Contains("has one condition only (without), so there is nothing to compare.  Its files are for plan_experiment.", Assert.Throws<McpException>(call).Message);
+        // Two translations of three entries, none of which has the preferred term.
+        var plan = PlanTools.PlanExperiment(_source, _termbase, Directory.GetFiles(folder, "*.tmx"), cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Contains("- Entries right everywhere: 0; with room to improve: 3.", plan);
+    }
+
+    [Fact]
+    public void Conditions_that_cannot_be_run_are_refused_before_anything_is_sent()
+    {
+        var service = new StandIn();
+        DocumentTools.ReportFolder = _folder;
+        TranslateTools.Handler = service;
+        TranslateTools.KeySource = _ => Key;
+        string Refused(params string[] conditions) => Assert.Throws<McpException>(() =>
+            TranslateTools.RunTranslations(_source, _termbase, "anthropic", "test-model", conditions: conditions)).Message;
+
+        Assert.Contains("There is no condition 'other'.  The conditions are: without, with.", Refused("without", "other"));
+        Assert.Contains("The condition 'with' is named twice", Refused("with", "without", "WITH"));
+        Assert.Empty(service.Requests);
+        Assert.False(Directory.Exists(TranslateTools.RunsFolder));
+        // None named are the two there have always been.
+        foreach (var none in new IReadOnlyList<string>?[] { null, [], [" "] })
+            Assert.Equal(["without", "with"], Condition.Named(none).Select(c => c.Name));
     }
 
     [Fact]
@@ -279,8 +403,9 @@ public sealed class TranslationTests : IDisposable
         Assert.Equal(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(_source))).ToLowerInvariant(),
             json["sourceSha256"]!.GetValue<string>());
         Assert.Equal(64, json["termbaseSha256"]!.GetValue<string>().Length);
-        Assert.Contains("termbase", json["systemPromptWith"]!.GetValue<string>());
-        Assert.DoesNotContain("termbase", json["systemPromptWithout"]!.GetValue<string>());
+        Assert.Equal(["without", "with"], json["conditions"]!.AsArray().Select(c => c!["name"]!.GetValue<string>()));
+        Assert.DoesNotContain("termbase", json["conditions"]![0]!["systemPrompt"]!.GetValue<string>());
+        Assert.Contains("termbase", json["conditions"]![1]!["systemPrompt"]!.GetValue<string>());
         Assert.Equal("ANTHROPIC_API_KEY", json["keyVariable"]!.GetValue<string>());
         foreach (var file in Directory.GetFiles(folder))
             Assert.DoesNotContain(Key, File.ReadAllText(file));
@@ -295,6 +420,7 @@ public sealed class TranslationTests : IDisposable
         TranslateTools.KeySource = _ => Key;
 
         var started = TranslateTools.RunTranslations(_source, _termbase, "anthropic", "test-model");
+        Assert.Contains("Runs: 1, each without and with the termbase: 10 segment translations in about 2 requests.", started);
         var id = started.Split(' ')[2].TrimEnd(':');
         var job = TranslationJobs.Find(id)!;
         await TranslationJobs.Wait(job);

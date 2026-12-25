@@ -118,7 +118,12 @@ Then find out whether the experiment can show anything:
 
 The test by entry (step 4) needs at least six entries that change.  The text and the termbase show whether there are six
 that can be checked: the example has 46.  They don't show how many the model already gets right.  For that, translate the
-text once with the model you want to test (step 3, with one run), which costs about a fifth of five runs, and ask again:
+text once with the model you want to test, only without the termbase, which costs about a tenth of five runs with both:
+
+> Translate C:\\Examples\\vocabulaLab\\MDR vigilance\\mdr-vigilance-en.txt from English into German with Anthropic's
+> claude-opus-5-6, one run, only the condition "without".  The termbase is C:\\Examples\\vocabulaLab\\MDR vigilance\\MDR.ttb.
+
+When it is done, ask again:
 
 > Plan the experiment again with run1-without.tmx in that run's folder as the translation made without the termbase.
 
