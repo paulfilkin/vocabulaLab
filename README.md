@@ -43,6 +43,8 @@ what it finds.
   an Excel workbook for a person to review.
 - **Compares two translations.**  Without and with the termbase, or human and machine, with the change in percentage
   points and a blind review workbook: the reviewer can't see which translation is which.
+- **Puts several blind reviews together.**  More than one reviewer, run or text in one result, with how far the
+  reviewers agree.
 - **Translates with an LLM.**  Anthropic, OpenAI or an OpenAI-compatible service, without and with the termbase, as many
   times as you ask.
 - **Separates the effect from chance.**  Confidence intervals over the runs, sign tests, and how much the model varies by
@@ -74,13 +76,26 @@ without a termbase and five times with one:
 | Text | Preferred term used, without → with | Blind review of the quality |
 |---|---|---|
 | Medical devices | 94.7% → 99.1% | No difference shown |
-| MiCA (crypto-assets) | 96.5% → 100.0% (from 90.3%, counted strictly) | No difference shown in the run that decides; better in a second run |
+| MiCA (crypto-assets) | 90.3% → 100.0% | No difference shown in the run that decides; better in a second run |
 | Machinery | 81.7% → 98.9% | Better in both runs reviewed |
 
+The report also gives 96.5% for MiCA without the termbase.  The Lab then counted "Kryptowert-Whitepaper" as a form of the
+preferred term "Kryptowerte-Whitepaper"; since v0.5.0 it doesn't.
+
 The terminology improved the translation where the model would otherwise get a term wrong or mix two forms of it, and
-made no measurable difference where the model's own wording was already acceptable.  Over the three texts together
-there were fewer errors with the termbase, but that result comes from the Machinery text, and mostly from one
-distinction in it.  The reviewers were AI: no person has reviewed the translations yet.
+made no measurable difference where the model's own wording was already acceptable.
+
+`combine_reviews` puts the reviews of the three texts together:
+
+| Run | Reviewers | Penalty points per segment, with the termbase minus without (95% interval) | Without the terminology errors |
+|---|---|---|---|
+| First, which decides | Two | -0.245 (-0.413 to -0.081) | -0.032 (-0.155 to +0.089) |
+| Second | One | -0.187 (-0.323 to -0.060) | +0.064 (-0.004 to +0.140) |
+
+Below 0, the translation with the termbase has fewer or lighter errors.  The overall result comes from the Machinery text,
+and mostly from one distinction in it.  With the terminology errors left out, no difference is shown.  The two reviewers of
+the first run gave the same verdict on 92% to 96% of each text's segments (Cohen's kappa 0.78 to 0.91).  The reviewers were
+AI: no person has reviewed the translations yet.
 
 [Does terminology improve an LLM's translation?](Docs/Reports/Does%20terminology%20improve%20an%20LLM%20translation.md)
 has the method, all the figures and the limits.
