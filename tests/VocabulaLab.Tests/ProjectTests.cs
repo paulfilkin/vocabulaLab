@@ -93,6 +93,21 @@ public sealed class ProjectTests : IDisposable
     private CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     [Fact]
+    public void A_plan_takes_a_project_and_names_the_file_of_each_segment()
+    {
+        // The project's own translation: "Printer" in b.docx and "Stromkabel" in a.docx have room, the paper tray is untranslated.
+        var r = PlanCheck.Run(_project, _termbase, [_project], null, "de", Cancel);
+
+        Assert.Equal((4, 3, 5), (r.Segments, r.Entries.Count, r.Places));
+        Assert.Equal("Proj", r.Project!.Name);
+        var t = Assert.Single(r.Baseline!.Translations);
+        Assert.Equal((0, 1, 4, 2), (t.Absent, t.Untranslated, t.Places, t.Room));
+        Assert.Equal([_printer, _cable], r.Baseline.WithRoom.Select(e => e.Entry.Entry));
+        Assert.Equal(["b.docx 1", "a.docx 2"], r.Baseline.WithRoom.Select(e => Assert.Single(e.Segments)));
+        Assert.Contains("Files the project lists that aren't on this computer (left out): c.docx.", Report.Summary(r, null));
+    }
+
+    [Fact]
     public void Before_reads_the_projects_files_in_the_target_language()
     {
         var r = DocumentCheck.Run(_project, _termbase, "en", "de", cancel: Cancel);

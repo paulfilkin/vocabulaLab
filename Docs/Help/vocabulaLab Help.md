@@ -40,6 +40,7 @@ name, which costs money, and writes the translations to its own folder.
 | `sample_term_check` | How often the term check itself is wrong: a random sample of its results in an Excel workbook, for a person to judge.  `summarise_review` then works out the error rates. |
 | `combine_reviews` | Several filled-in blind comparison workbooks together: more than one reviewer, run or text, and how far the reviewers agree. |
 | `compare_runs` | All the runs of a translation run together: the termbase's effect over the runs, how much the model varies by itself and, if you have one, a person's translation beside them. |
+| `plan_experiment` | Before an experiment: whether the text has enough termbase entries that can change, and how many the model already gets right. |
 | `run_translations` | Translating a document with an LLM, without and with the termbase, once or several times, for an experiment.  The translations come back as files to compare. |
 | `score_translations` | Two translations, or every run, scored automatically against a reference translation: chrF, and COMET from a file made outside the Lab. |
 | `translation_status` | How far a translation run has got, and its files. |
@@ -471,6 +472,41 @@ The services:
 
 Always name the model, as the service names it.  There is no default, so every run records the model it asked for.
 
+### Can the experiment show anything?
+
+A model that already uses the preferred terms leaves the termbase nothing to improve, and then no number of runs shows an
+effect.  Ask before you pay for them:
+
+> Plan an experiment with C:\\Examples\\vocabulaLab\\printer-guide.txt and C:\\Examples\\vocabulaLab\\Office.ttb, English to
+> German.
+
+`plan_experiment` sends nothing to a service.  From the text and the termbase it gives the segments, those without a term,
+the entries that can be checked, and the places: a segment and an entry in it.  The test by entry (section 7) needs at least
+six entries that change, so a text with fewer than six is ruled out here.
+
+Only a translation shows what the model gets right by itself.  Name one or more translations of the same text, made
+**without** the termbase by the model you want to test, such as `run1-without.tmx` of an earlier run:
+
+> Plan the experiment again with run1-without.tmx in that run's folder as the translation made without the termbase.
+
+An entry has room to improve when at least one place lacks the preferred term:
+
+| Entries with room | Result |
+|---|---|
+| None | Nothing to improve. |
+| 1 to 5 | Too few: the test by entry can't show a change. |
+| 6 to 8 | Only just enough: at least six have to improve and none get worse. |
+| 9 or more | Enough, if the model follows the termbase. |
+
+- **Give several translations if you have them.**  The model's wording varies, so several runs usually have more entries
+  with room than one.  They are added together by entry, as `compare_runs` does.
+- **The most the share can rise** is how many points the preferred term's share gains if every place without it gets it.
+- **The smallest change that can be shown** is six entries better in one place each and none worse, in points.
+- **Look at what is there instead.**  A place without the preferred term can have a pronoun or a shorter form that is right,
+  or the entry can be wrong for this text.  So the room is the most there can be, not a forecast.
+
+The plan covers the use of terms.  Whether the translation gets better takes the blind review.
+
 ### Running an experiment
 
 > Translate C:\\Examples\\vocabulaLab\\printer-guide.txt into German with Anthropic's claude-opus-5-6, without and
@@ -607,6 +643,7 @@ time, the third `-3`, and so on:
 | `sample_` | A sample of the term check's results: an Excel workbook, without a report. |
 | `review_` | The summary of a review workbook or of a filled-in sample. |
 | `combined_reviews_` | Several blind reviews together. |
+| `plan_` | The plan of an experiment. |
 | `runs_` | The figures over all the runs of a translation run. |
 | `scores_` | Scores against a reference.  The folder with the same name and `_comet` holds the files for COMET. |
 

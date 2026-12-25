@@ -646,6 +646,40 @@ the conditions; the change by entry over the runs; Student's t against published
 missing file, a failed condition, a changed model, termbase and state; one run; a run made by `run_translations`; the
 tool by ID and by folder.
 
+### Planning an experiment (`lab/Checks/PlanCheck.cs`, `PlanReport.cs`; tool `plan_experiment`) (#90)
+
+An experiment on a text where the model already gets nearly every term right can't show an effect, and that used to come
+out only after the translations were paid for.  `plan_experiment(source, termbase, translations, sourceLanguage,
+targetLanguage)` counts beforehand what could change.  It calls no service.
+
+- **The text**: the before check (`DocumentCheck`) without term candidates: the segments and those without a term, the
+  entries that can be checked (those with a preferred target term), how many are in two or more segments, and the places,
+  a place being a segment and an entry in it.  `DocumentCheckResult.Text` keeps the segments for the matching.
+- **The translations**, optional: the after check (`AfterCheck`) on each, its segments found by source text
+  (`ReferenceSegments`, section 8).  Segments not in a translation, or untranslated in it, are left out of its figures and
+  counted.  An entry with no translated segment is counted apart: nothing is known about it.
+- **Room to improve**: a place without the preferred term, so Admitted or Not used, the outcomes the test by entry
+  (section 4) counts as a gain when they change.  An entry has room when any translation has such a place.
+- **Several translations** are added together by entry, as `compare_runs` adds up the runs.  One gives too low a figure for
+  an experiment of several runs: in the December 2026 experiment, four of the five MiCA runs had 4 or 5 entries with room
+  by themselves, all five together had 8, and the change was shown.
+- **The result** (`PlanResult`): the text is too small (fewer than `EntryEffect.FewestToTell`, 6, entries that can be
+  checked); not known, without a translation; nothing to improve; too few entries with room (fewer than 6); only just
+  enough (6 to 8, as one that gets worse then takes eight that improve); or enough (`ExperimentPlan.FewestWithOneWorse`, 9,
+  or more).  These hold for changes of the same size: an entry with many places weighs more in the test.
+- **The smallest change** that can be shown: six entries better in one place each and none worse, in points over the
+  places checked in all the translations.  No chance of success is given, as that needs a guess at how many entries the
+  model will correct.
+- **Refused**: no source or target language where the source doesn't give it, a source without text, a translation given
+  twice, one that is no translation of this text, and one whose translated segments have no term that can be checked.
+- **Report**: `plan_<source file>_<yyyyMMdd-HHmmss>.md`, with every entry with room and what the translations have there
+  instead.
+
+**Tests** (`PlanCheckTests`): the text alone; 0, 5, 6, 8 and 9 entries with room; the bands against the exact test; two
+translations together; fewer than six entries, and none, that can be checked; segments missing, untranslated and repeated;
+an admitted term; an `.sdlxliff` source; each refusal; the tool; and in `ProjectTests` a Studio project as the source.
+Checked by hand on the December translations.
+
 ## 8. Automatic scores (`lab/Checks/ScoreCheck.cs`, `ChrF.cs`, `CometScores.cs`, `ScoreReport.cs`; tool `score_translations`) (#53)
 
 `score_translations(reference, run | first and second, sourceLanguage, targetLanguage, firstLabel, secondLabel,

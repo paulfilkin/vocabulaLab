@@ -28,7 +28,7 @@ around it.  Never draw a conclusion about quality from the first alone.
 ## 2. What you need
 
 - vocabula with vocabulaLab connected (`Installing vocabulaLab.pdf`).  The server's status should read "Connected,
-  10 tools".  With fewer, your copy is older than this guide, and some of the tools it uses are missing.
+  11 tools".  With fewer, your copy is older than this guide, and some of the tools it uses are missing.
 - A key for an LLM service: Anthropic, OpenAI, or a service that takes OpenAI's requests.  Put it in the server's
   Environment in vocabula, never in the chat (the help, section 8).
 - Three files, described in section 3: a source text, a termbase and a reference translation.
@@ -111,6 +111,28 @@ Each step gives what to ask the Assistant.  Use your own paths.
 Look at **the segments with a term** and the entries used.  In the example, 72 of the 75 segments have a term, and all 46 entries are used.  If few segments have a term,
 choose another text or add entries.  Correct the termbase now: a change after step 3 spoils the comparison, and the
 Lab warns you of it.
+
+Then find out whether the experiment can show anything:
+
+> Plan an experiment with that text and termbase, from English to German.
+
+The test by entry (step 4) needs at least six entries that change.  The text and the termbase show whether there are six
+that can be checked: the example has 46.  They don't show how many the model already gets right.  For that, translate the
+text once with the model you want to test (step 3, with one run), which costs about a fifth of five runs, and ask again:
+
+> Plan the experiment again with run1-without.tmx in that run's folder as the translation made without the termbase.
+
+| Entries with room to improve | What to do |
+|---|---|
+| 9 or more | Go on. |
+| 6 to 8 | Go on if you accept that the result may not be shown.  At least six have to improve and none get worse. |
+| 1 to 5 | One translation usually shows fewer entries than five runs have.  Make one or two more and give them together, or choose a text the model finds harder. |
+| None | Choose another text or other terms. |
+
+With a large model, `gpt-5.5-2026-04-23`, the example has 5 to 8 entries with room in a single run and 10 over five runs.
+
+Don't count a translation used for planning as one of the experiment's runs: make all five new.  A text chosen because the
+model did badly on it once looks a little better the next time, whatever you give the model.
 
 ### Step 2: check the reference
 
@@ -348,7 +370,7 @@ terminology to improve.
 
 | What you see | What to do |
 |---|---|
-| The server shows fewer than 10 tools | Install the newest release of the Lab. |
+| The server shows fewer than 11 tools | Install the newest release of the Lab. |
 | Many segments fail, or replies are cut off | Ask for smaller batches.  With Ollama, the default context is small: set the environment variable `OLLAMA_CONTEXT_LENGTH` to 8192 or more and start Ollama again. |
 | A model on your own computer takes minutes for each batch | It may be a model that reasons before it answers.  Use one that doesn't, or turn reasoning off in the model. |
 | "More than one model name" | The service changed the model during the run.  Name a dated version of the model if the service has one, and start again. |
