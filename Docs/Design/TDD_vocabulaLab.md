@@ -62,6 +62,9 @@ input in another script is left out, as one the termbase lacks is.
   term is tried only in segments holding all its words (every segment for an unspaced script).  A segment counts once
   per term: as it is when it has the term's words in order, whatever separates them (a space or a hyphen: `Contains`
   with a stemmer that leaves words as they are), otherwise inflected.  An unspaced script is searched as it is.
+  In a hyphenated German compound only the last part inflects (`Stemmer.OnlyLastPartInflects`): a part followed by a
+  hyphen has to be the same word, so Kryptowert-Whitepaper isn't a form of Kryptowerte-Whitepaper, and
+  Kryptowerte-Whitepapers is.  In other languages every part can inflect.
 - **Spellings**: an entry's source terms with the same words after folding (MistJet and Mistjet, photo printer and
   photo-printer) are one term, searched once and reported with all its spellings (`TermHit.Spellings`).
 - **Per entry** used: each source term found with its segments (exact, inflected), the segments any of its terms is in,
@@ -139,12 +142,13 @@ code; preferred targets and the no-target note; readiness on the entries used on
 them; languages by name, locale and code, and an unknown one; refusals; TMX; the report file; the tool's summary and
 its errors; missing terms (covered as they are and inflected, the ranking, the first segment, the cap and 0, the
 report).  (`AfterCheckTests`, on a termbase with a status field and SDLXLIFF and TMX files made there): each
-outcome, inflected forms and a compound split in two words, a forbidden term beside the outcome, an inconsistent
-entry, an entry that can't be checked, untranslated segments, TMX, the refusals, the report and the tool's summary.
+outcome, inflected forms and a compound split in two words, a hyphenated compound whose first part differs, a forbidden
+term beside the outcome, an inconsistent entry, an entry that can't be checked, untranslated segments, TMX, the
+refusals, the report and the tool's summary.
 (`TargetOnlyCheckTests`): each status and inflected forms, a term without a status, an entry without a source term, a
-termbase without a status field, forbidden terms and mixed terms, SDLXLIFF targets and TMX, the refusals, the report,
-and the tool without a source language.  The classes share one collection, as `DocumentTools.ReportFolder` is static,
-and `TestFiles` makes their SDLXLIFF files.
+termbase without a status field, forbidden terms and mixed terms, a forbidden compound whose first part differs,
+SDLXLIFF targets and TMX, the refusals, the report, and the tool without a source language.  The classes share one
+collection, as `DocumentTools.ReportFolder` is static, and `TestFiles` makes their SDLXLIFF files.
 
 ## 4. Comparing two translations (`lab/Checks/CompareCheck.cs`, `Report.cs`; tool `compare_translations`)
 
