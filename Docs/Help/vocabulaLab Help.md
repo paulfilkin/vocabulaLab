@@ -435,7 +435,8 @@ Every check, comparison, summary and score writes a Markdown report to:
 
 `%LOCALAPPDATA%\vocabulaLab\reports\`
 
-Each name ends with the time it was written:
+Each name ends with the time it was written.  When two reports would have the same name, the second has `-2` after the
+time, the third `-3`, and so on:
 
 | Name starts with | What it is |
 |---|---|
