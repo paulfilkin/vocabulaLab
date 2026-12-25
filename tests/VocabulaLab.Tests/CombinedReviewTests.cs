@@ -5,6 +5,7 @@ using Vocabula.Terminology.Model;
 using Vocabula.Terminology.Storage;
 using VocabulaLab.Checks;
 using VocabulaLab.Tools;
+using VocabulaLab.Translation;
 using Xunit;
 
 namespace VocabulaLab.Tests;
@@ -248,6 +249,37 @@ public sealed class CombinedReviewTests : IDisposable
 
         var reversed = Fill(Book("run1", Printer, "reversed.xlsx", reversed: true), (Clean, [.. Clean]));
         Assert.Contains("the other way round", Refusal(anna, reversed));
+    }
+
+    /// <summary>A filled-in workbook of two files of a translation run, with the text and the run's own file names.</summary>
+    private string RunBook(string folder, int run, string first, string second, string file)
+    {
+        string Tmx(string condition, IEnumerable<string?> targets)
+        {
+            var path = Path.Combine(_folder, folder, TranslationRun.FileName(run, condition));
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            TmxWriter.Write(path, "en-GB", "de-DE", Printer.Select((s, i) => new SourceUnit(i + 1, $"{i + 1}", s.Source, [])).ToList(),
+                targets.Select((t, i) => (t, i)).ToDictionary(x => x.i + 1, x => x.t!), "test", "1");
+            return path;
+        }
+        var compared = CompareCheck.Run(Tmx(first, Printer.Select(s => (string?)s.First)), Tmx(second, Printer.Select(s => s.Second)), _termbase, "en", "de", null, null, TestContext.Current.CancellationToken);
+        return Fill(CompareWorkbook.Write(compared, Path.Combine(_folder, file), 7), (Clean, One(Awkward, "Minor")), (Clean, Clean), (Clean, One(Grammar, "Minor")), (Clean, [.. Clean]));
+    }
+
+    [Fact]
+    public void Refuses_reviews_of_different_conditions_of_a_run()
+    {
+        var one = RunBook("a", 1, "without", "with", "one.xlsx");
+        string Refusal(params string[] paths) => Assert.Throws<CheckException>(() => CombinedReview.Run(paths)).Message;
+
+        // Two runs of the same two conditions are what this is for, and a file with another name isn't known to differ.
+        Assert.Equal(2, CombinedReview.Run([one, RunBook("a", 2, "without", "with", "two.xlsx")]).Texts.Sum(t => t.Runs.Count));
+        Assert.Equal(2, CombinedReview.Run([one, Other()]).Texts.Count);
+
+        Assert.Contains("one.xlsx compares 'with' with 'without' and third.xlsx compares 'noforbidden' with 'with': combine reviews of the same two conditions, the same one first.",
+            Refusal(one, Other(), RunBook("a", 2, "with", "noforbidden", "third.xlsx")));
+        // Another run's files the other way round would be counted with the wrong sign.
+        Assert.Contains("combine reviews of the same two conditions", Refusal(one, RunBook("a", 2, "with", "without", "turned.xlsx")));
     }
 
     [Fact]

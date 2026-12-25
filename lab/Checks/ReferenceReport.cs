@@ -21,10 +21,10 @@ public static partial class Report
                 .Append('.').Append(NoneFound(r)).Append('\n');
     }
 
-    private static void ReferenceMarkdown(StringBuilder sb, BesideReference? r, string first, string second)
+    private static void ReferenceMarkdown(StringBuilder sb, BesideReference? r, string first, string second, string level = "##")
     {
         if (r is null) return;
-        sb.Append(Invariant, $"## Beside the reference\n\nThe shares of the two translations and of the reference, over {ReferencePairs(r)}.");
+        sb.Append(Invariant, $"{level} Beside the reference\n\nThe shares of the two translations and of the reference, over {ReferencePairs(r)}.");
         if (r.Runs > 1) sb.Append("  Each figure is the mean, the lowest and highest run, and the mean's 95% confidence interval.  The reference's is the mean only: it doesn't vary with the model.");
         sb.Append(Invariant, $"\n\n| | {Cell(Upper(first))} | {Cell(Upper(second))} | Reference |\n|---|---|---|---|\n");
         foreach (var f in r.Figures) sb.Append(Invariant, $"| {f.Name} | {ShareText(f.First)} | {ShareText(f.Second)} | {Rate(f.Reference)} |\n");
@@ -32,7 +32,7 @@ public static partial class Report
         foreach (var line in ReferenceLines(r, first, second, all => string.Join(", ", all))) sb.Append("- ").Append(Cell(line)).Append('\n');
         sb.Append('\n');
         if (r.Without.Count == 0) return;
-        sb.Append("### Where the reference has no preferred term\n\n");
+        sb.Append(Invariant, $"{level}# Where the reference has no preferred term\n\n");
         if (NoneFound(r).Length > 0) sb.Append(NoneFoundNote).Append("\n\n");
         sb.Append(Invariant, $"| Entry | Source terms | Preferred target | The reference has instead | Segments | {Cell(Upper(first))} | {Cell(Upper(second))} |\n|---|---|---|---|---|---|---|\n");
         foreach (var e in r.Without)

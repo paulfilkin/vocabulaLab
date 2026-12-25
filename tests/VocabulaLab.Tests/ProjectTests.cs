@@ -96,7 +96,7 @@ public sealed class ProjectTests : IDisposable
     public void A_plan_takes_a_project_and_names_the_file_of_each_segment()
     {
         // The project's own translation: "Printer" in b.docx and "Stromkabel" in a.docx have room, the paper tray is untranslated.
-        var r = PlanCheck.Run(_project, _termbase, [_project], null, "de", Cancel);
+        var r = PlanCheck.Run(_project, _termbase, [_project], null, "de", cancel: Cancel);
 
         Assert.Equal((4, 3, 5), (r.Segments, r.Entries.Count, r.Places));
         Assert.Equal("Proj", r.Project!.Name);

@@ -120,6 +120,21 @@ public static class Statistics
     }
 
     /// <summary>
+    /// The p values of several tests corrected for being several, by Holm's method: the smallest is multiplied by how
+    /// many tests there are, the next by one fewer, and so on, and none is corrected to less than the one before it or
+    /// more than 1.  A test in which nothing changed has no p: it stays null, and counts as one of the tests.
+    /// </summary>
+    public static IReadOnlyList<double?> Holm(IReadOnlyList<double?> values)
+    {
+        var corrected = new double?[values.Count];
+        double before = 0;
+        var left = values.Count;
+        foreach (var i in Enumerable.Range(0, values.Count).Where(i => values[i] is not null).OrderBy(i => values[i]))
+            corrected[i] = before = Math.Max(before, Math.Min(1, values[i]!.Value * left--));
+        return corrected;
+    }
+
+    /// <summary>
     /// A share over groups sampled apart, each weighted by its size (stratified sampling), with its 95% interval.  Each
     /// group has the places found, those looked at and its size; empty groups are left out.  Null while a group has no
     /// place looked at, or when all are empty.  A group's interval is Wilson's, with the number looked at raised for a

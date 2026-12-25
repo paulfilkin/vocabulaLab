@@ -111,6 +111,58 @@ public sealed class EntryEffectTests
     }
 
     [Fact]
+    public void Holm_multiplies_the_smallest_by_the_tests_and_the_next_by_one_fewer()
+    {
+        static double?[] Holm(params double?[] values) => [.. Statistics.Holm(values).Select(p => p is { } x ? Math.Round(x, 12) : (double?)null)];
+
+        // 0.005 x 4, 0.01 x 3, 0.03 x 2 and 0.04 x 1, which can't be below the one before it.
+        Assert.Equal([0.03, 0.06, 0.06, 0.02], Holm(0.01, 0.04, 0.03, 0.005));
+        // The same p twice has the same corrected p, and none is above 1.
+        Assert.Equal([0.06, 0.06, 1], Holm(0.02, 0.02, 1));
+        Assert.Equal([1, 1], Holm(0.6, 0.9));
+        // One test isn't corrected; one in which nothing changed has no p, and counts.
+        Assert.Equal([0.03], Holm(0.03));
+        Assert.Equal([0.06, null], Holm(0.03, null));
+        Assert.Empty(Holm());
+    }
+
+    [Theory] // The smallest p of n comparisons is multiplied by n: 2 x 2^-k for k better, 2 (k + 2) x 2^-(k + 1) for k better and one worse.
+    [InlineData(1, 6, 9)]
+    [InlineData(2, 7, 10)]
+    [InlineData(3, 7, 11)]
+    [InlineData(4, 8, 11)]
+    [InlineData(5, 8, 12)]
+    [InlineData(6, 8, 12)]
+    [InlineData(7, 9, 12)]
+    [InlineData(8, 9, 13)]
+    public void Several_comparisons_need_more_entries(int comparisons, int noneWorse, int oneWorse)
+    {
+        Assert.Equal((noneWorse, oneWorse), (EntryEffect.Fewest(comparisons), EntryEffect.Fewest(comparisons, worse: 1)));
+        // Worked out from the formulas, beside the test itself.
+        static double None(int k) => 2 * Math.Pow(2, -k);
+        static double One(int k) => 2 * (k + 2) * Math.Pow(2, -(k + 1));
+        Assert.True(comparisons * None(noneWorse) < 0.05 && comparisons * None(noneWorse - 1) >= 0.05);
+        Assert.True(comparisons * One(oneWorse - 1) < 0.05 && comparisons * One(oneWorse - 2) >= 0.05);
+    }
+
+    [Fact]
+    public void The_corrected_p_decides_when_there_are_several_comparisons()
+    {
+        // Six entries up: p = 0.03125, which two comparisons can make 0.0625.
+        var six = Effect((4, 4), (3, 3), (2, 2), (2, 1), (1, 1), (6, 1));
+        Assert.Equal((1, six.P), (six.Comparisons, six.CorrectedP));
+
+        var corrected = six with { Comparisons = 2, CorrectedP = 0.0625 };
+        Assert.False(corrected.Shown);
+        Assert.False(corrected.TooFew);
+        Assert.Contains("exact sign-flip test p = 0.0313, corrected for the 2 comparisons = 0.0625.", Lines(corrected));
+        Assert.Contains("The change isn't shown by entry: p is below 0.05 by itself, but not once corrected for the 2 comparisons.", Lines(corrected));
+
+        // The last of the comparisons to be tested keeps its own p.
+        Assert.Contains("The change is shown by entry: the corrected p is below 0.05.", Lines(six with { Comparisons = 2, CorrectedP = six.P }));
+    }
+
+    [Fact]
     public void Gains_and_losses_together_can_leave_the_change_not_shown()
     {
         // 3, 2, 1, 1, -1 and -2 add up to 4, and 34 of the 64 patterns are at least as far from 0.

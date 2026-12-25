@@ -32,8 +32,26 @@ public sealed record EntryEffect(IReadOnlyList<EntryChange> Entries, int Runs, (
     /// <summary>Entries changed, but too few for the test to reach p = 0.05.</summary>
     public bool TooFew => Changed.Count is > 0 and < FewestToTell;
 
-    /// <summary>The test gives p below 0.05.  The test decides, not the interval, which can leave out 0 when few entries changed.</summary>
-    public bool Shown => P < 0.05;
+    /// <summary>How many comparisons <see cref="CorrectedP"/> is corrected for, this one with them; 1 for a comparison by itself.</summary>
+    public int Comparisons { get; init; } = 1;
+
+    /// <summary>p corrected for the comparisons made together (<see cref="Statistics.Holm"/>); p itself for one.</summary>
+    public double? CorrectedP { get; init; } = P;
+
+    /// <summary>The test gives p below 0.05, corrected where there are several comparisons.  The test decides, not the interval, which can leave out 0 when few entries changed.</summary>
+    public bool Shown => CorrectedP < 0.05;
+
+    /// <summary>
+    /// The fewest entries that have to change for the comparison with the smallest p of these many to be shown, with
+    /// this many of the entries worse and each changed in one place.  <see cref="FewestToTell"/> is that of one
+    /// comparison with none worse; the last of several to be shown needs no more than that.
+    /// </summary>
+    public static int Fewest(int comparisons, int worse = 0)
+    {
+        var better = worse + 1;
+        while (Statistics.SignFlip([.. Enumerable.Repeat(1, better), .. Enumerable.Repeat(-1, worse)]) * comparisons >= 0.05) better++;
+        return better + worse;
+    }
 
     internal static EntryEffect Of(IReadOnlyList<EntryChange> entries, int runs) => new(entries, runs,
         Statistics.BootstrapEntries(entries.Select(e => (e.Pairs, e.Net)).ToList()), Statistics.SignFlip(entries.Select(e => e.Net)));

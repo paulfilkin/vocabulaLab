@@ -37,7 +37,7 @@ public static class TranslateTools
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
 
     [McpServerTool(Name = "run_translations", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = true)]
-    [Description("Translates a source document with an LLM, with and without the termbase, for an experiment on what the termbase does to the translation.  It calls the service over the internet, which costs money: say so, and give the number of segments and requests, before running a large job.  Providers: 'anthropic' (the Messages API), 'openai' (Chat Completions) and 'openai_compatible' (a service that takes OpenAI's requests at its own address, such as Mistral, Ollama or LM Studio).  The model must be named; there is no default.  Each run translates every segment twice: without the termbase, and with it, where each segment is sent with the termbase entries whose source term is in it (preferred, admitted and do-not-use target terms).  The prompt is otherwise the same.  Runs alternate which condition goes first.  Segments go in batches of numbered segments; a reply without one translation per segment is retried, then segment by segment, and a segment that still fails is left untranslated and listed.  The key is read from an environment variable set in the Lab's MCP server entry in vocabula (ANTHROPIC_API_KEY, OPENAI_API_KEY, or the one named); never ask for a key or put one in a parameter.  The work runs in the background: this returns a run ID at once, and translation_status reports progress.  Each run and condition is written as a TMX file (run1-without.tmx, run1-with.tmx) in the run's folder, with run.json recording the settings, the exact prompts, the model name each response gave, the source's and termbase's SHA-256, tokens and failures.  Compare all the runs with compare_runs, and one run's two files with compare_translations, the 'without' file first.  Ask the person for the source's and termbase's full paths, the provider and the model when they haven't given them.")]
+    [Description("Translates a source document with an LLM, with and without the termbase, for an experiment on what the termbase does to the translation.  It calls the service over the internet, which costs money: say so, and give the number of segments and requests, before running a large job.  Providers: 'anthropic' (the Messages API), 'openai' (Chat Completions) and 'openai_compatible' (a service that takes OpenAI's requests at its own address, such as Mistral, Ollama or LM Studio).  The model must be named; there is no default.  Each run translates every segment once in each condition.  Unless conditions names others, that is twice: without the termbase, and with it, where each segment is sent with the termbase entries whose source term is in it (preferred, admitted and do-not-use target terms).  The prompt is otherwise the same.  The conditions take turns at going first.  Segments go in batches of numbered segments; a reply without one translation per segment is retried, then segment by segment, and a segment that still fails is left untranslated and listed.  The key is read from an environment variable set in the Lab's MCP server entry in vocabula (ANTHROPIC_API_KEY, OPENAI_API_KEY, or the one named); never ask for a key or put one in a parameter.  The work runs in the background: this returns a run ID at once, and translation_status reports progress.  Each run and condition is written as a TMX file (run1-without.tmx, run1-with.tmx) in the run's folder, with run.json recording the settings, each condition's exact system prompt, the model name each response gave, the source's and termbase's SHA-256, tokens and failures.  Compare all the runs with compare_runs, and one run's two files with compare_translations, the 'without' file first.  Ask the person for the source's and termbase's full paths, the provider and the model when they haven't given them.")]
     public static string RunTranslations(
         [Description("Full path of the source: a document (.docx, .xlsx, .pptx, .txt, HTML, XML), an .sdlxliff or .tmx file (its source text is used), or a Studio project or package.")] string source,
         [Description("Full path of the .ttb termbase.")] string termbase,
@@ -45,13 +45,14 @@ public static class TranslateTools
         [Description("The model, as the service names it, such as claude-opus-5-5 or gpt-5.")] string model,
         [Description("The source language: the termbase's language name (English), its locale (EN-GB) or a language code (en).  A Studio project, package or .sdlxliff gives its own when this is left out.")] string? sourceLanguage = null,
         [Description("The target language, named the same ways.  A Studio project, package or .sdlxliff with one target language gives it when this is left out.")] string? targetLanguage = null,
-        [Description("How many runs, each in both conditions (default 1, at most 50).  Several runs show how much the model's translations vary.")] int runs = 1,
+        [Description("How many runs, each in every condition (default 1, at most 50).  Several runs show how much the model's translations vary.")] int runs = 1,
         [Description("Segments per request (default 10, at most 50).")] int batchSize = 10,
         [Description("Optional temperature, from 0 to 2, sent only when given; the Anthropic API takes none, and some OpenAI models refuse one.")] double? temperature = null,
         [Description("Optional seed, sent only when given; not for Anthropic.")] int? seed = null,
-        [Description("Optional instructions added to the prompt in both conditions, such as the audience or a style.")] string? instructions = null,
+        [Description("Optional instructions added to the prompt in every condition, such as the audience or a style.")] string? instructions = null,
         [Description("The service's address: required for 'openai_compatible' (such as http://localhost:11434/v1/ for Ollama); the provider's own otherwise.")] string? address = null,
-        [Description("Optional name of the environment variable holding the key, when it isn't ANTHROPIC_API_KEY or OPENAI_API_KEY.  An 'openai_compatible' service without one is sent no key.")] string? keyVariable = null)
+        [Description("Optional name of the environment variable holding the key, when it isn't ANTHROPIC_API_KEY or OPENAI_API_KEY.  An 'openai_compatible' service without one is sent no key.")] string? keyVariable = null,
+        [Description("Optional names of the conditions, in the order the first run makes them: 'without' (the source only) and 'with' (each segment with its terms).  Both when left out.  'without' alone makes the translations plan_experiment needs, at half the cost.")] string[]? conditions = null)
     {
         if (Providers.Parse(provider) is not { } p)
             throw new McpException($"Unknown provider '{provider}': use anthropic, openai or openai_compatible.");
@@ -59,7 +60,7 @@ public static class TranslateTools
         {
             var settings = new RunSettings(p, model?.Trim() ?? "", TranslationRun.Address(p, address),
                 string.IsNullOrWhiteSpace(keyVariable) ? Providers.DefaultKeyVariable(p) : keyVariable.Trim(),
-                temperature, seed, batchSize, runs, instructions);
+                temperature, seed, batchSize, runs, instructions) { Conditions = Condition.Named(conditions) };
             var run = TranslationRun.Prepare(source, termbase, sourceLanguage, targetLanguage, settings, KeySource);
             var id = $"{DateTime.Now.ToString("yyyyMMdd-HHmmss", Invariant)}_{Safe(settings.Model)}";
             for (var n = 2; TranslationJobs.Find(id) is not null || Directory.Exists(Path.Combine(RunsFolder, id)); n++)
@@ -68,12 +69,22 @@ public static class TranslateTools
             var client = ModelClient.For(p, settings.Model, settings.Address, run.Key, temperature, seed, Handler, Delay);
             var job = TranslationJobs.Start(id, folder, run, client);
 
-            var requests = (run.Units.Count + settings.BatchSize - 1) / settings.BatchSize * 2 * settings.Runs;
+            var names = settings.Conditions.Select(c => c.Name).ToList();
+            var (each, next) = names switch
+            {
+                ["without", "with"] => ("each without and with the termbase",
+                    "Then use compare_runs for the figures over the runs, and compare_translations on one run's files, the 'without' file first, for its blind review workbook."),
+                ["without"] => ("each in one condition (without)",
+                    "Then give its files to plan_experiment, to show how many entries have room to improve."),
+                [var one] => ($"each in one condition ({one})", "compare_runs needs a second condition, so it can't compare this run."),
+                _ => ($"each in {names.Count} conditions ({string.Join(", ", names)})",
+                    "Then use compare_runs for the figures over the runs, and compare_translations on two files of one run, the baseline first, for a blind review workbook."),
+            };
             var sb = new StringBuilder();
             sb.AppendLine($"Started run {job.Id}: {Providers.Name(p)} {settings.Model}, {run.SourceLanguage} to {run.TargetLanguage}.");
-            sb.AppendLine($"Segments: {run.Units.Count}, {run.WithTerms} with a termbase term.  Runs: {settings.Runs}, each without and with the termbase: {run.Total} segment translations in about {requests} requests.");
+            sb.AppendLine($"Segments: {run.Units.Count}, {run.WithTerms} with a termbase term.  Runs: {settings.Runs}, {each}: {run.Total} segment translations in about {run.Requests} requests.");
             sb.AppendLine($"Folder: {folder}");
-            sb.AppendLine("It works in the background: call translation_status with the run ID for progress.  Then use compare_runs for the figures over the runs, and compare_translations on one run's files, the 'without' file first, for its blind review workbook.");
+            sb.AppendLine($"It works in the background: call translation_status with the run ID for progress.  {next}");
             return sb.ToString();
         }
         catch (CheckException ex) { throw new McpException(ex.Message, ex); }

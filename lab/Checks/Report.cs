@@ -579,11 +579,17 @@ public static partial class Report
             yield break;
         }
         var interval = e.Interval is { } i ? string.Create(Invariant, $"95% interval {i.Low:+0.0;-0.0;0.0} to {i.High:+0.0;-0.0;0.0} points") : "no interval, as there is only one entry";
-        yield return string.Create(Invariant, $"Change: {e.Change:+0.0;-0.0;0.0} points; {interval}; exact sign-flip test p {(p < 0.0001 ? "" : "= ")}{PValue(p)}.");
+        yield return string.Create(Invariant, $"Change: {e.Change:+0.0;-0.0;0.0} points; {interval}; exact sign-flip test p {(p < 0.0001 ? "" : "= ")}{PValue(p)}{CorrectedText(e.Comparisons, e.CorrectedP)}.");
+        var which = e.Comparisons > 1 ? "the corrected p" : "p";
         yield return e.TooFew ? string.Create(Invariant, $"Too few entries to tell: {e.Changed.Count} changed, and with fewer than {EntryEffect.FewestToTell} the test can't reach p = 0.05.")
-            : e.Shown ? "The change is shown by entry: p is below 0.05."
-            : "The change isn't shown by entry: p isn't below 0.05.  That doesn't show that there is none.";
+            : e.Shown ? $"The change is shown by entry: {which} is below 0.05."
+            : e.P < 0.05 ? string.Create(Invariant, $"The change isn't shown by entry: p is below 0.05 by itself, but not once corrected for the {e.Comparisons} comparisons.")
+            : $"The change isn't shown by entry: {which} isn't below 0.05.  That doesn't show that there is none.";
     }
+
+    /// <summary>The corrected p, to follow the test's own, where there are several comparisons.</summary>
+    private static string CorrectedText(int comparisons, double? p) => comparisons > 1 && p is { } x
+        ? string.Create(Invariant, $", corrected for the {comparisons} comparisons {(x < 0.0001 ? "" : "= ")}{PValue(x)}") : "";
 
     /// <summary>What the figures by entry are of, for one comparison or for several runs.</summary>
     private static string ByEntryHeading(EntryEffect e) => "The change in the preferred term's share by entry, each entry one piece of evidence however many segments it is in"

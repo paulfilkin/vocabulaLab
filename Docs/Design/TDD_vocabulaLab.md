@@ -213,6 +213,8 @@ Two translations of one source (with and without the termbase or a reference, hu
     The interval shows the size and doesn't decide: in 8 of the 15 pairs of runs of the December 2026 experiment it left
     out 0 with p above 0.05.  The descriptions of both tools ask the model to give this result whenever it gives the
     change: without that, gpt-5.5 gave the change alone when it was tried.
+  - **Several comparisons** (`Comparisons`, `CorrectedP`, #91): a run with more than two conditions has several
+    comparisons, and its test decides on p corrected for all of them (section 7).  The sentence then gives both.
   - **Parts** (`EntryEffect.Part`): an entry's net change over all the pairs, in points, so the parts add up to the
     change.  Per cent of the change could pass 100 when other entries lose.
   - A segment can hold several entries, so entries aren't fully separate from each other either; the figures don't allow
@@ -242,7 +244,8 @@ pairs translated on both sides, an entry only the second side uses, the improved
 no terms (no rates), and the effect, the change by entry and the mixed entries in the report and summary.
 (`EntryEffectTests`, on plain values): the test and the interval against values worked out by hand, the test against
 trying every pattern and against the sign test, one entry, no entry changed, five and six entries changed, gains and
-losses together, the parts, and the same figures from the same entries.
+losses together, the parts, and the same figures from the same entries; Holm's correction against values worked out by
+hand, the fewest entries for 1 to 8 comparisons against the formulas, and a change shown only without the correction.
 
 ### Beside a reference (`ReferenceCheck`) (#79)
 
@@ -392,8 +395,11 @@ More than one reviewer, run or text of the blind comparison review, in one figur
   beside it: they have one row, so their verdict is always the same, and they are in the agreement and in kappa.
 - **Refused**, naming the workbooks: none given, a path given twice, an after check's workbook or a term check sample,
   nothing classified, no source texts, other languages (the region aside), other severity weights, the same two
-  translations the other way round, the same two with other texts or segments, and a comparison with no segment
-  classified by all its reviewers.  Different names for the translations are a warning.
+  translations the other way round, the same two with other texts or segments, a comparison with no segment
+  classified by all its reviewers, and reviews of different conditions of a translation run (#91), or of the same two the
+  other way round.  The conditions are read from the names of the run's files (`run<n>-<condition>.tmx`,
+  `TranslationRun.ConditionOf`); a file with another name isn't known to differ.  Different names for the translations
+  are a warning.
 - **Report**: `combined_reviews_<yyyyMMdd-HHmmss>.md`: the grouping, the two tables of figures, the difference without
   each entry, the agreement, the severity weights and what is still to classify.
 
@@ -578,33 +584,41 @@ and a record.
   the entries whose source term the before check's matching finds in it, as it is or inflected, and that have a
   preferred target term (`TranslationCheck.Item`): the source term found, and the preferred, admitted and deprecated or
   superseded target terms.  Errors here are refused at once, before anything runs.
-- **The prompt** (`Prompt.cs`): the system prompt is the same in both conditions (translate from and into the
+- **The conditions** (`Condition.cs`, #91): a condition is one way of translating the source.  It has a name, the
+  condition it is compared with (none for a baseline), its paragraph of the system prompt and the terms it sends with a
+  segment.  There are two: `without`, the baseline, with neither paragraph nor terms, and `with`, compared with
+  `without`, with each segment's terms.  A run makes those named in `conditions`, or both when none is.  A name that
+  isn't known or is given twice is refused.  A new condition is one more entry in that list: the run, its record, the
+  comparisons and the scores take any number.
+- **The prompt** (`Prompt.cs`): the system prompt is the same in every condition (translate from and into the
   termbase's language names, the whole segment and only it, numbers, product names and placeholders kept, the
-  segments in order as context, the reply a JSON object from id to translation), plus one paragraph on the termbase's
-  terms in the condition with it, plus the person's instructions in both.  The user message is the batch as JSON:
-  each segment's id and text and, with the termbase only, its terms (`preferred`, `admitted`, `doNotUse`).  A reply is
-  read from its first `{` to its last `}` and must have exactly the batch's ids, each with text.
-- **Running** (`TranslationRun.Execute`): the runs in order, both conditions in each, run 1 without the termbase first,
-  run 2 with it first, and so on.  Batches of consecutive segments (10 by default).  A reply that isn't right is asked
-  again once; a batch wrong twice goes one segment at a time, each asked twice.  A batch that still gets a retried
-  status or a timeout after 5 tries is left untranslated.  Each condition is written when it finishes as
-  `run<n>-without.tmx` or `run<n>-with.tmx` (`TmxWriter.cs`: TMX 1.4, the TMX locales from the languages asked, one unit
-  per segment in order with its location as an `x-location` property, a failed segment with its source variant only),
-  which `compare_translations` reads as it is.
+  segments in order as context, the reply a JSON object from id to translation), plus the condition's paragraph, plus
+  the person's instructions in all of them.  The user message is the batch as JSON: each segment's id and text and, where
+  the condition sends terms, its terms (`preferred`, `admitted`, `doNotUse`).  A reply is read from its first `{` to its
+  last `}` and must have exactly the batch's ids, each with text.
+- **Running** (`TranslationRun.Execute`): the runs in order, every condition in each.  The conditions keep their order and
+  take turns at going first: run 1 starts with the first, run 2 with the second, and so on.  Batches of consecutive
+  segments (10 by default).  A reply that isn't right is asked again once; a batch wrong twice goes one segment at a
+  time, each asked twice.  A batch that still gets a retried status or a timeout after 5 tries is left untranslated.
+  Each condition is written when it finishes as `run<n>-<condition>.tmx`, so `run1-without.tmx` and `run1-with.tmx`
+  (`TmxWriter.cs`: TMX 1.4, the TMX locales from the languages asked, one unit per segment in order with its location as
+  an `x-location` property, a failed segment with its source variant only), which `compare_translations` reads as it is.
 - **The record** (`run.json`, rewritten after each file and at the end): the Lab's version, start and finish, state
   (running, done, failed, stopped) and any error, the provider, model, address, key variable (not the key),
   temperature, seed, batch size, runs and instructions, the source and termbase with their SHA-256, the languages,
-  segments and segments with terms, both system prompts, and per file the run, condition, translated and failed
-  segments, requests, tokens, seconds, the model names returned with how many responses each, fingerprints, stop
-  reasons and the failures (segment, location, source, why).
+  segments and segments with terms, `conditions` (each one's name, the condition it is compared with and its whole
+  system prompt), and per file the run, condition, translated and failed segments, requests, tokens, seconds, the model
+  names returned with how many responses each, fingerprints, stop reasons and the failures (segment, location, source,
+  why).  A record from before #91 has the two prompts as `systemPromptWithout` and `systemPromptWith` and no
+  `conditions`: it is read as a run of `without` and `with`.
 - **Tools** (`lab/Tools/TranslateTools.cs`): `run_translations(source, termbase, provider, model, sourceLanguage,
-  targetLanguage, runs, batchSize, temperature, seed, instructions, address, keyVariable)` prepares the run, starts it
-  on a task of its own (`TranslationJobs`) and returns at once with the run ID (date, time and model), the segments,
-  those with terms, the translations and requests to come, and the folder (`reports\runs\<run ID>`).  It is marked as
-  writing and reaching outside services, so vocabula asks before each call.  `translation_status(runId)` gives the
-  state, the segments done and each file's figures and returned models from `run.json`; without an ID it lists the
-  runs this server started.  A run whose server stopped keeps its finished files, and its record still says running,
-  which the status reports as stopped with the server.
+  targetLanguage, runs, batchSize, temperature, seed, instructions, address, keyVariable, conditions)` prepares the run,
+  starts it on a task of its own (`TranslationJobs`) and returns at once with the run ID (date, time and model), the
+  segments, those with terms, the translations and requests to come over all the conditions, and the folder
+  (`reports\runs\<run ID>`).  It is marked as writing and reaching outside services, so vocabula asks before each call.
+  `translation_status(runId)` gives the state, the segments done and each file's figures and returned models from
+  `run.json`; without an ID it lists the runs this server started.  A run whose server stopped keeps its finished files,
+  and its record still says running, which the status reports as stopped with the server.
 
 **Tests** (`TranslationTests`, a stand-in `HttpMessageHandler` for both services, which answers in their shapes and
 records the requests): four files from two runs in the alternating order that `compare_translations` reads; each
@@ -612,21 +626,35 @@ service's request shape, headers and sampling settings; a compatible service wit
 condition with the termbase and only those found in each segment; a reply missing a segment retried and then sent
 segment by segment; a segment that keeps failing left untranslated and listed; a 429 retried, 500s leaving a batch
 untranslated, a 401 stopping the run; the refusals; the record's returned models, prompts and hashes, and no file
-holding the key; both tools.
+holding the key; both tools.  Three conditions, the third made by the test (`Condition.Added`), through
+`run_translations`, `translation_status`, `compare_runs` and `score_translations`: the order, the prompts and terms sent,
+the record; one of them failing in every run; `without` alone, refused by the comparisons and taken by the planner;
+unknown and repeated names.
 
 ### Figures across the runs (`lab/Checks/RunsCheck.cs`, `RunsReport.cs`, `Statistics.cs`; tool `compare_runs`) (#52)
 
 One run of each condition can't tell the termbase's effect from the model's own variation.  `compare_runs(run,
-termbase, reference)` takes a run's ID or folder and reads the source, termbase and languages from its `run.json`.
+termbase, reference, baseline)` takes a run's ID or folder and reads the source, termbase, languages and conditions from
+its `run.json`.
 
-- **Each run**: `CompareCheck` on its pair, the file without the termbase first: the terminology effect (section 4),
+- **The comparisons** (`RunsComparison`, #91): each condition with the one its record names, so `with` with `without`.
+  With a `baseline`, every other condition is compared with that one instead.  A comparison uses every run that has both
+  its files.  A condition whose partner isn't in the run is left out with a warning, and refused when no comparison is
+  left; so is one without a run that has both files.  A run with one condition is refused, and an unknown baseline.
+- **Corrected for one another** (`Statistics.Holm`, #91): with several comparisons, one can come out below p = 0.05 by
+  chance.  The tests by entry of the comparisons made are corrected together by Holm's method: the smallest p is
+  multiplied by how many there are, the next by one fewer, and so on, and none ends below the one before it.  A
+  comparison in which no entry changed has no p, but counts.  The corrected p decides, and both are given.  Not corrected,
+  as the report explains: the intervals, the sign tests of single runs, and another call with another baseline.  With one
+  comparison nothing changes.
+- **Each run**: `CompareCheck` on its pair, the baseline's file first: the terminology effect (section 4),
   the pairs that gained and lost the preferred term, and the exact sign test on those two counts (McNemar's test in
   its exact form).  It counts every pair as separate evidence, and the summary and report point that out.
 - **Over the runs** (`Spread`): for each share (preferred, preferred or admitted, forbidden, consistent and mixed
-  entries), without, with and the change: the mean, lowest, highest and the mean's 95% confidence interval by Student's
-  t over the runs, as there are too few runs to resample.  One run has no interval.  The interval covers this text and
-  model only.
-- **By entry** (`RunsResult.ByEntry`, #77): section 4's figures with the runs added together: each entry's pairs and net
+  entries), the baseline's, the condition's and the change: the mean, lowest, highest and the mean's 95% confidence
+  interval by Student's t over the runs, as there are too few runs to resample.  One run has no interval.  The interval
+  covers this text and model only.
+- **By entry** (`RunsComparison.ByEntry`, #77): section 4's figures with the runs added together: each entry's pairs and net
   changes are summed over the runs first, so more runs don't count as more entries.  The interval over the runs covers
   whether this model would do it again on this text, the one by entry whether other terms would show it too.  Where
   segments are untranslated, the change can differ slightly from the mean over the runs, which gives every run the same
@@ -636,21 +664,25 @@ termbase, reference)` takes a run's ID or folder and reads the source, termbase 
   conditions of each run.  Segments untranslated in either are left out.
 - **Warnings**: a run without both files or with nothing translated in one (left out), untranslated segments, a run
   not finished, a termbase whose SHA-256 isn't the record's, and more than one model name returned.
-- **Beside a reference** (`RunsResult.Reference`): section 4's table for all the runs, when one is given.
-- **Report**: `runs_<run ID>_<yyyyMMdd-HHmmss>.md`.
+- **Beside a reference** (`RunsComparison.Reference`): section 4's table for all the runs, when one is given.
+- **Report**: `runs_<run ID>_<yyyyMMdd-HHmmss>.md`.  With several comparisons, a table with all of them comes first
+  (shares, change, entries changed, p, corrected p, result), and then each one's figures.  `with` against `without` is
+  worded as the termbase's effect; other conditions have their names.
 
 It measures terminology only.  The blind review (section 5) is of one run's pair, chosen before the figures are read.
 
 **Tests** (`RunsCheckTests`, `TranslationTests`): three runs against figures worked out by hand, run to run and between
 the conditions; the change by entry over the runs; Student's t against published tables; untranslated segments, a
 missing file, a failed condition, a changed model, termbase and state; one run; a run made by `run_translations`; the
-tool by ID and by folder.
+tool by ID and by folder; three conditions against figures worked out by hand, the report with two comparisons, another
+baseline, a partner or a file that is missing, and one condition only.  The December 2026 runs give the answers and
+reports they gave before #91, and a new run sends the requests it sent.
 
 ### Planning an experiment (`lab/Checks/PlanCheck.cs`, `PlanReport.cs`; tool `plan_experiment`) (#90)
 
 An experiment on a text where the model already gets nearly every term right can't show an effect, and that used to come
 out only after the translations were paid for.  `plan_experiment(source, termbase, translations, sourceLanguage,
-targetLanguage)` counts beforehand what could change.  It calls no service.
+targetLanguage, comparisons)` counts beforehand what could change.  It calls no service.
 
 - **The text**: the before check (`DocumentCheck`) without term candidates: the segments and those without a term, the
   entries that can be checked (those with a preferred target term), how many are in two or more segments, and the places,
@@ -663,11 +695,21 @@ targetLanguage)` counts beforehand what could change.  It calls no service.
 - **Several translations** are added together by entry, as `compare_runs` adds up the runs.  One gives too low a figure for
   an experiment of several runs: in the December 2026 experiment, four of the five MiCA runs had 4 or 5 entries with room
   by themselves, all five together had 8, and the change was shown.
-- **The result** (`PlanResult`): the text is too small (fewer than `EntryEffect.FewestToTell`, 6, entries that can be
+- **The result** (`PlanResult`): the text is too small (fewer than `ExperimentPlan.Fewest`, 6, entries that can be
   checked); not known, without a translation; nothing to improve; too few entries with room (fewer than 6); only just
   enough (6 to 8, as one that gets worse then takes eight that improve); or enough (`ExperimentPlan.FewestWithOneWorse`, 9,
   or more).  These hold for changes of the same size: an entry with many places weighs more in the test.
-- **The smallest change** that can be shown: six entries better in one place each and none worse, in points over the
+- **Several comparisons** (`comparisons`, 1 to 20, #91): the figures 6 and 9 are for one.  As their tests are corrected
+  for one another (above), the one with the smallest p needs more entries (`EntryEffect.Fewest`, worked out from the
+  test), and the result uses those:
+
+  | Comparisons | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+  |---|---|---|---|---|---|---|---|---|
+  | Fewest entries, none worse | 6 | 7 | 7 | 8 | 8 | 8 | 9 | 9 |
+  | With one worse | 9 | 10 | 11 | 11 | 12 | 12 | 12 | 13 |
+
+  Translations made without the termbase show the room for the comparison with `without` only.
+- **The smallest change** that can be shown: the fewest entries better in one place each and none worse, in points over the
   places checked in all the translations.  No chance of success is given, as that needs a guess at how many entries the
   model will correct.
 - **Refused**: no source or target language where the source doesn't give it, a source without text, a translation given
@@ -676,15 +718,15 @@ targetLanguage)` counts beforehand what could change.  It calls no service.
   instead.
 
 **Tests** (`PlanCheckTests`): the text alone; 0, 5, 6, 8 and 9 entries with room; the bands against the exact test; two
-translations together; fewer than six entries, and none, that can be checked; segments missing, untranslated and repeated;
+translations together; 2, 4 and 20 comparisons; fewer than six entries, and none, that can be checked; segments missing, untranslated and repeated;
 an admitted term; an `.sdlxliff` source; each refusal; the tool; and in `ProjectTests` a Studio project as the source.
 Checked by hand on the December translations.
 
 ## 8. Automatic scores (`lab/Checks/ScoreCheck.cs`, `ChrF.cs`, `CometScores.cs`, `ScoreReport.cs`; tool `score_translations`) (#53)
 
 `score_translations(reference, run | first and second, sourceLanguage, targetLanguage, firstLabel, secondLabel,
-cometFile)` scores two translations, or every run of a translation run, against a person's translation of the same
-source.  No termbase is read.
+cometFile, baseline)` scores two translations, or every run of a translation run, against a person's translation of the
+same source.  No termbase is read.
 
 - **Matching** (`ReferenceSegments`, shared with section 4): by source text with its white space evened out, repeats in
   order; a text repeated more often than in the reference takes the reference's last translation of it.  Segments
@@ -698,17 +740,21 @@ source.  No termbase is read.
   segments, not the mean of theirs.  BLEU and TER aren't given: they score whole words, so a German compound or
   inflection close to the reference counts as wrong.
 - **COMET** (`CometScores`): the Lab runs no model.  Without a `cometFile` it writes `source.txt`, `reference.txt` and a
-  file per translation (`first.txt` and `second.txt`, or `run<n>-without.txt` and `run<n>-with.txt`), a segment a line,
+  file per translation (`first.txt` and `second.txt`, or `run<n>-<condition>.txt`, each once), a segment a line,
   in a folder with the report's name and `_comet`, and gives the `comet-score … --to_json comet.json` command.  That
   JSON (per translation file, a list of `src`, `mt`, `ref`, `COMET`) is the format read back.  A score is found by its
   texts, not its place; one without a score for both translations is left out and counted.
 - **Figures**: each file's scores; by segment, the second's score minus the first's, with the bootstrap interval and
   sign test of the blind review (section 5).  With several runs a segment's scores are averaged over its runs first,
   as the runs of one segment aren't independent, and the files' scores are given over the runs as in section 7.
+- **Several conditions** (`RunScores`, #91): the comparisons are those of `compare_runs` (`RunsCheck.Files`), with the same
+  `baseline`.  The sign tests of one score, chrF or COMET, are corrected for one another as in section 7, and all the
+  comparisons come first, side by side.
 - **Report**: `scores_<run ID>_<yyyyMMdd-HHmmss>.md`, or `scores_<first>_<second>_<yyyyMMdd-HHmmss>.md` for two files.
 
 **Tests** (`ScoreTests`): chrF against sacreBLEU's values by segment and file; paired figures worked out by hand; what
-is left out; repeats; the refusals; COMET's files written and read back through the tool, for two files and for a run.
+is left out; repeats; the refusals; COMET's files written and read back through the tool, for two files, for a run and for
+three conditions, with their corrected tests and another baseline.
 The COMET file in the tests is made by them, in the format in COMET's own source.  By hand, `comet-score` was run on the
 December 2026 translations and its file read back.
 

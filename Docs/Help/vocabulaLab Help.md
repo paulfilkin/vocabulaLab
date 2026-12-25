@@ -417,6 +417,8 @@ in a workbook, and use the same severity weights in all of them.
 - comparisons that share most of their source segments are **runs** of one text;
 - the others are different **texts**.
 
+Reviews of different conditions of a translation run (section 8) can't be combined, as one figure would be of neither.
+
 The answer lists this grouping, so check it first.  Then it gives, overall and for each text, run and reviewer:
 
 - the mean difference in penalty per segment with its 95% confidence interval, the segments better, worse and the same,
@@ -485,9 +487,15 @@ the entries that can be checked, and the places: a segment and an entry in it.  
 six entries that change, so a text with fewer than six is ruled out here.
 
 Only a translation shows what the model gets right by itself.  Name one or more translations of the same text, made
-**without** the termbase by the model you want to test, such as `run1-without.tmx` of an earlier run:
+**without** the termbase by the model you want to test, such as `run1-without.tmx` of an earlier run.  If you have none,
+ask for the condition without the termbase alone, which costs about half:
 
-> Plan the experiment again with run1-without.tmx in that run's folder as the translation made without the termbase.
+> Translate C:\\Examples\\vocabulaLab\\printer-guide.txt into German with Anthropic's claude-opus-5-6, two runs, only the
+> condition "without".  The termbase is C:\\Examples\\vocabulaLab\\Office.ttb.
+
+When it is done:
+
+> Plan the experiment again with the files of that run as the translations made without the termbase.
 
 An entry has room to improve when at least one place lacks the preferred term:
 
@@ -502,6 +510,9 @@ An entry has room to improve when at least one place lacks the preferred term:
   with room than one.  They are added together by entry, as `compare_runs` does.
 - **The most the share can rise** is how many points the preferred term's share gains if every place without it gets it.
 - **The smallest change that can be shown** is six entries better in one place each and none worse, in points.
+- **Several comparisons need more entries.**  The figures above are for one comparison, without against with the termbase.
+  An experiment that compares more conditions corrects their tests for one another, so give the number of comparisons:
+  two or three need seven entries and not six, and four need eight.
 - **Look at what is there instead.**  A place without the preferred term can have a pronoun or a shorter form that is right,
   or the entry can be wrong for this text.  So the room is the most there can be, not a forecast.
 
@@ -512,13 +523,13 @@ The plan covers the use of terms.  Whether the translation gets better takes the
 > Translate C:\\Examples\\vocabulaLab\\printer-guide.txt into German with Anthropic's claude-opus-5-6, without and
 > with C:\\Examples\\vocabulaLab\\Office.ttb, three runs.
 
-Each run translates every segment twice:
+Each run translates every segment twice, once in each **condition**:
 
 - **without** the termbase: the instructions only;
 - **with** it: the same instructions, plus, for each segment, the termbase entries whose source term is in it, with
   the preferred target terms to use, any admitted ones, and those not to use.
 
-Runs take turns at which goes first: run 1 without the termbase first, run 2 with it first, and so on.  The segments
+The conditions take turns at going first: run 1 without the termbase first, run 2 with it first, and so on.  The segments
 go in batches of 10 (`batchSize`), so the model sees the ones around each segment.  A reply that misses a segment is
 asked again, then one segment at a time; a segment that still fails is left untranslated and listed.
 
@@ -526,9 +537,10 @@ You can also ask for:
 
 | Setting | What it does |
 |---|---|
-| Runs | How many times the text is translated in both conditions: 1 unless you ask for more, at most 50. |
+| Runs | How many times the text is translated in each condition: 1 unless you ask for more, at most 50. |
+| Conditions | `without` and `with` unless you name one of them alone.  `without` alone is for planning (above).  A run with one condition can't be compared. |
 | Batch size | Segments in a request: 10 unless you ask for another number, at most 50.  Use fewer when replies are cut off. |
-| Instructions | Text added to the instructions of both conditions, such as the audience or the style. |
+| Instructions | Text added to the instructions of every condition, such as the audience or the style. |
 | Temperature | From 0 to 2, not for Anthropic.  Left to the service when you don't give one. |
 | Seed | Not for Anthropic.  Leave it out of an experiment: with the same seed, a service may repeat the same translation. |
 
@@ -566,6 +578,14 @@ Then have the blind review workbook reviewed and summarised (section 7).
   same condition do, the difference is the model's own variation.
 - **Warnings**: a model name that changed between runs, a termbase changed since the translations were made, runs left
   out and segments left untranslated.
+
+A run with more than two conditions has several comparisons: each condition with the one it is meant to be compared with,
+so with the termbase against without it.  They come first, side by side.  The more comparisons you make, the easier it is
+for one to have a small p by chance, so the test by entry of each is corrected for all of them (Holm's method): go by the
+**corrected p**.  To compare all the conditions with one of them instead, name it as the baseline.  Decide that before you
+look at the figures: the comparisons of a second report aren't counted in the first one's correction.
+`score_translations` (below) makes the same comparisons, and corrects its sign tests in the same way.  Today the Lab has
+the two conditions above, so there is one comparison and nothing to correct.
 
 The two intervals of the change answer different questions.  The one over the runs covers whether this model would do it
 again on this text; the one by entry, whether other terms would show it too.  When the first leaves out 0 and the change
@@ -606,7 +626,7 @@ To score two files of your own, name them in place of the run and give the langu
 
 `run.json`, in the run's folder, records what was sent and what came back, so the experiment can be described and
 repeated: the provider, the model asked for and **the model name each response gave**, the address, the settings, the
-exact instructions of both conditions, the source's and termbase's SHA-256 (which show whether a file changed between
+exact instructions of each condition, the source's and termbase's SHA-256 (which show whether a file changed between
 runs), the tokens used, the time taken and the segments that failed.  If the model name returned changes between runs,
 the service changed models during the experiment.
 

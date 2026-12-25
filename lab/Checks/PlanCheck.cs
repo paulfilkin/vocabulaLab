@@ -67,11 +67,20 @@ public sealed record ExperimentPlan(
     ProjectInput? Project,
     PlanBaseline? Baseline)
 {
+    /// <summary>How many comparisons the experiment makes: each condition with the one it is compared with.  Their tests are corrected for one another.</summary>
+    public int Comparisons { get; init; } = 1;
+
     /// <summary>
-    /// The fewest entries that can change with one of them getting worse: eight better and one worse, in one place each,
-    /// give p = 0.0391, and seven better and one worse 0.0703.  <see cref="EntryEffect.FewestToTell"/> is the fewest with none.
+    /// The fewest entries that have to change, each better in one place: six for one comparison, and for several what the
+    /// one with the smallest p needs (<see cref="EntryEffect.Fewest"/>).
     /// </summary>
-    public const int FewestWithOneWorse = 9;
+    public int Fewest => EntryEffect.Fewest(Comparisons);
+
+    /// <summary>
+    /// The fewest entries that can change with one of them getting worse: for one comparison, eight better and one worse,
+    /// in one place each, give p = 0.0391, and seven better and one worse 0.0703.
+    /// </summary>
+    public int FewestWithOneWorse => EntryEffect.Fewest(Comparisons, worse: 1);
 
     /// <summary>Where the text's locales differ by region from the termbase's, the line on it (<see cref="Inputs.Regions"/>).</summary>
     public string? Regions { get; init; }
@@ -88,17 +97,14 @@ public sealed record ExperimentPlan(
     /// The smallest change the test can show, in points: the fewest entries it needs, each better in one place.  Over
     /// the places of all the translations when there are several, as a run's places are added up; null without places.
     /// </summary>
-    public double? SmallestChange => (Baseline?.Places ?? Places) is var places and > 0 ? 100.0 * EntryEffect.FewestToTell / places : null;
+    public double? SmallestChange => (Baseline?.Places ?? Places) is var places and > 0 ? 100.0 * Fewest / places : null;
 
-    public PlanResult Result => Entries.Count < EntryEffect.FewestToTell ? PlanResult.TextTooSmall
+    public PlanResult Result => Entries.Count < Fewest ? PlanResult.TextTooSmall
         : Baseline is null ? PlanResult.NotKnown
-        : Baseline.WithRoom.Count switch
-        {
-            0 => PlanResult.NothingToImprove,
-            < EntryEffect.FewestToTell => PlanResult.TooFew,
-            < FewestWithOneWorse => PlanResult.OnlyJust,
-            _ => PlanResult.Enough,
-        };
+        : Baseline.WithRoom.Count == 0 ? PlanResult.NothingToImprove
+        : Baseline.WithRoom.Count < Fewest ? PlanResult.TooFew
+        : Baseline.WithRoom.Count < FewestWithOneWorse ? PlanResult.OnlyJust
+        : PlanResult.Enough;
 }
 
 /// <summary>
@@ -108,9 +114,14 @@ public sealed record ExperimentPlan(
 /// </summary>
 public static class PlanCheck
 {
+    /// <summary>The most comparisons to plan for: far more than a run has conditions.</summary>
+    public const int MostComparisons = 20;
+
     public static ExperimentPlan Run(string source, string termbasePath, IReadOnlyList<string>? translations, string? sourceLanguage,
-        string? targetLanguage, CancellationToken cancel = default)
+        string? targetLanguage, int comparisons = 1, CancellationToken cancel = default)
     {
+        if (comparisons is < 1 or > MostComparisons)
+            throw new CheckException($"The comparisons can be from 1 to {MostComparisons}: one for each condition that is compared with another.");
         DocumentCheck.MustExist(source, termbasePath);
         var sourceAsked = Inputs.SourceOf(source, sourceLanguage,
             "Planning needs the source language: its name in the termbase (English), its locale (EN-GB) or a language code (en).");
@@ -127,7 +138,7 @@ public static class PlanCheck
 
         return new ExperimentPlan(source, termbasePath, before.SourceLanguage, before.TargetLanguage!, before.SegmentsRead, before.SegmentsWithTerms,
             entries, before.Entries.Where(e => e.TargetNote is not null).ToList(), before.Project,
-            paths.Count == 0 ? null : Baseline(before, entries, paths, termbasePath, sourceAsked, targetAsked, cancel)) { Regions = before.Regions };
+            paths.Count == 0 ? null : Baseline(before, entries, paths, termbasePath, sourceAsked, targetAsked, cancel)) { Regions = before.Regions, Comparisons = comparisons };
     }
 
     private static PlanBaseline Baseline(DocumentCheckResult before, List<PlanEntry> entries, List<string> paths, string termbase, string source,
