@@ -204,7 +204,9 @@ Two translations of one source (with and without the termbase or a reference, hu
     so it is exact for any number of entries, without sampling.
   - **The result in one sentence** (`Report.EntryLines`), from the test: shown (p below 0.05), not shown, or too few
     entries to tell when fewer than six changed, as five can't give less than 2 in 32.  The interval shows the size and
-    doesn't decide: in 8 of the 15 pairs of runs of the December 2026 experiment it left out 0 with p above 0.05.
+    doesn't decide: in 8 of the 15 pairs of runs of the December 2026 experiment it left out 0 with p above 0.05.  The
+    descriptions of both tools ask the model to give this result whenever it gives the change: without that, gpt-5.5
+    gave the change alone when it was tried.
   - **Parts** (`EntryEffect.Part`): an entry's net change over all the pairs, in points, so the parts add up to the
     change.  Per cent of the change could pass 100 when other entries lose.
   - A segment can hold several entries, so entries aren't fully separate from each other either; the figures don't allow
