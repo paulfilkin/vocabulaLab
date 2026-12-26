@@ -13,8 +13,8 @@ namespace VocabulaLab.Tools;
 public static class CompareTools
 {
     [McpServerTool(Name = "compare_translations", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Compares two translations of one source (.sdlxliff or .tmx, in any mix) against a vocabula .ttb termbase: for example with and without the termbase or a reference, or a human and a machine translation.  Runs the after check on both, pairs the segments by source text (segments without a partner are listed, not compared), and for each paired segment and entry whose source term is in it, sets the two outcomes side by side: preferred term used (as it is or inflected), admitted term, none (not used), untranslated, and any deprecated or superseded term.  The first translation is the baseline: to measure what the termbase did, give the translation made without it first and the one made with it second.  Returns the terminology effect (over the pairs translated on both sides, each side's share with the preferred term, with the preferred or an admitted term, with a forbidden term, and of the entries in two or more segments, those with the same one preferred or admitted term in every segment (consistent) and those with two or more, or with one in some segments and none in others (mixed), with the change from the first to the second in percentage points, how many pairs the second improved, made worse or left the same, and how many gained and lost the preferred term), the change in the preferred term's share by entry (a repeated entry is one piece of evidence, not one for each segment: a 95% interval, an exact test, whether the change is shown, not shown or has too few entries to tell, and the entries with the largest parts of it; go by the test, not the interval), the segments where each side has a preferred term that the source doesn't have (added) or has it more often than the source does (extra), which can show a termbase pushing its terms in where they don't belong (they are places to look at, not errors, so give the change from the first to the second, not the number by itself), the totals side by side, the entries that differ most, the mixed entries (something to look at, not errors) and the path of a Markdown report with every differing segment.  Whenever you give the change in the preferred term's share, give two things with it, also in a short answer: its result by entry, also when there are too few entries to tell, and the added and extra terms of both sides and, with a reference, of the reference, also when they are 0.  With a reference, a person's translation, it also gives the reference's shares and its added and extra terms beside the two translations', over the segments it has, and the entries it has no preferred term for: then give the reference's share with theirs and, where theirs is higher, tell the person that this isn't necessarily better.  It also writes a blind review workbook (.xlsx) of every segment translated in both files, for judging the whole translation, not only its terms: each segment's versions are called A and B at random, a person sets the MQM category and severity of each error in Excel without knowing which translation is which, and summarise_review then unblinds and scores it.  Tell the person not to open the Markdown report before the review, as it names the translations.  'Closer to the termbase' and the effect are counted from the term statuses, not a judgement of the translation.  Ask the person for the files' and the termbase's full paths when they haven't given them.")]
-    public static string CompareTranslations(
+    [Description("Compares two translations of one source (.sdlxliff or .tmx, in any mix) against a vocabula .ttb termbase: for example with and without the termbase or a reference, or a human and a machine translation.  Runs the after check on both, pairs the segments by source text (segments without a partner are listed, not compared), and for each paired segment and entry whose source term is in it, sets the two outcomes side by side: preferred term used (as it is or inflected), admitted term, none (not used), untranslated, and any deprecated or superseded term.  The first translation is the baseline: to measure what the termbase did, give the translation made without it first and the one made with it second.  Returns the terminology effect (over the pairs translated on both sides, each side's share with the preferred term, with the preferred or an admitted term, with a forbidden term, and of the entries in two or more segments, those with the same one preferred or admitted term in every segment (consistent) and those with two or more, or with one in some segments and none in others (mixed), with the change from the first to the second in percentage points, how many pairs the second improved, made worse or left the same, and how many gained and lost the preferred term), the change in the preferred term's share by entry (a repeated entry is one piece of evidence, not one for each segment: a 95% interval, an exact test, whether the change is shown, not shown or has too few entries to tell, and the entries with the largest parts of it; go by the test, not the interval), the segments where each side has a preferred term that the source doesn't have (added) or has it more often than the source does (extra), which can show a termbase pushing its terms in where they don't belong (they are places to look at, not errors, so give the change from the first to the second, not the number by itself), the totals side by side, the entries that differ most, the mixed entries (something to look at, not errors) and the path of a Markdown report with every differing segment.  With a reference, a person's translation, it also gives the reference's shares and its added and extra terms beside the two translations', over the segments it has, and the entries it has no preferred term for.  It also writes a blind review workbook (.xlsx) of every segment translated in both files, for judging the whole translation, not only its terms: each segment's versions are called A and B at random, a person sets the MQM category and severity of each error in Excel without knowing which translation is which, and summarise_review then unblinds and scores it.  Tell the person not to open the Markdown report before the review, as it names the translations.  'Closer to the termbase' and the effect are counted from the term statuses, not a judgement of the translation.  The answer's first part is a short answer for the person: these figures in a few lines, the warnings and the paths.  Give it to them word for word, unless you are told that they have already seen it; then don't repeat it.  Answer their questions from the full text after it.  Ask the person for the files' and the termbase's full paths when they haven't given them.")]
+    public static CallToolResult CompareTranslationsForPerson(
         [Description("Full path of the first translation, the baseline: the one made without the termbase when measuring its effect.")] string first,
         [Description("Full path of the second translation of the same source.")] string second,
         [Description("Full path of the .ttb termbase.")] string termbase,
@@ -23,7 +23,16 @@ public static class CompareTools
         [Description("Optional name for the first translation in the report, such as 'without termbase' or 'human'.  The file name otherwise.")] string? firstLabel = null,
         [Description("Optional name for the second translation, such as 'with termbase' or 'machine'.")] string? secondLabel = null,
         [Description("Optional full path of a person's translation of the same source (.tmx, .sdlxliff or a Studio project), to set its shares beside the two translations'.  Pass it when the person gives one.  Never a machine's translation or one of the two compared, and never make one.")] string? reference = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        ForPerson(Compared(first, second, termbase, sourceLanguage, targetLanguage, firstLabel, secondLabel, reference, cancellationToken));
+
+    /// <summary>The full text of compare_translations by itself.</summary>
+    public static string CompareTranslations(string first, string second, string termbase, string sourceLanguage, string targetLanguage,
+        string? firstLabel = null, string? secondLabel = null, string? reference = null, CancellationToken cancellationToken = default) =>
+        Compared(first, second, termbase, sourceLanguage, targetLanguage, firstLabel, secondLabel, reference, cancellationToken).Full;
+
+    private static (string ForPerson, string Full) Compared(string first, string second, string termbase, string sourceLanguage, string targetLanguage,
+        string? firstLabel, string? secondLabel, string? reference, CancellationToken cancellationToken)
     {
         try
         {
@@ -31,7 +40,7 @@ public static class CompareTools
                 ReferenceTranslation.At(reference, termbase, sourceLanguage, targetLanguage), cancellationToken);
             var report = Report.Write(result, DocumentTools.ReportFolder);
             var workbook = CompareWorkbook.Write(result, Path.ChangeExtension(report, ".xlsx"));
-            return Report.Summary(result, report, workbookPath: workbook);
+            return (Report.ShortAnswer(result, report, workbook), Report.Summary(result, report, workbookPath: workbook));
         }
         catch (CheckException ex) { throw new McpException(ex.Message, ex); }
         catch (SourceException ex) { throw new McpException($"A translation can't be read ({ex.Error}: {string.Join(", ", ex.Values)}).", ex); }
@@ -45,18 +54,8 @@ public static class CompareTools
         [Description("Optional full path of the .ttb termbase, when it has moved since the run.")] string? termbase = null,
         [Description("Optional full path of a person's translation of the same source (.tmx, .sdlxliff or a Studio project), to set its shares beside the two translations'.  Pass it when the person gives one.  Never a machine's translation or one of the two compared, and never make one.")] string? reference = null,
         [Description("Optional name of the condition to compare all the others with, such as 'without'.  Leave it out unless the person asks: the comparisons of a second report aren't in the first one's correction.")] string? baseline = null,
-        CancellationToken cancellationToken = default)
-    {
-        var (forPerson, full) = Compared(run, termbase, reference, baseline, cancellationToken);
-        return new CallToolResult
-        {
-            Content =
-            [
-                new TextContentBlock { Text = forPerson, Annotations = new Annotations { Audience = [Role.User, Role.Assistant] } },
-                new TextContentBlock { Text = full },
-            ],
-        };
-    }
+        CancellationToken cancellationToken = default) =>
+        ForPerson(Compared(run, termbase, reference, baseline, cancellationToken));
 
     /// <summary>The full text of compare_runs by itself.</summary>
     public static string CompareRuns(string run, string? termbase = null, string? reference = null, string? baseline = null, CancellationToken cancellationToken = default) =>
@@ -74,4 +73,14 @@ public static class CompareTools
         catch (SourceException ex) { throw new McpException($"A translation can't be read ({ex.Error}: {string.Join(", ", ex.Values)}).", ex); }
         catch (TermbaseException ex) { throw new McpException($"The termbase can't be opened ({ex.Error}: {string.Join(", ", ex.Values)}).", ex); }
     }
+
+    /// <summary>A tool's result in two parts: the short answer, marked as meant for the person, and the full text for the model.</summary>
+    private static CallToolResult ForPerson((string ForPerson, string Full) answer) => new()
+    {
+        Content =
+        [
+            new TextContentBlock { Text = answer.ForPerson, Annotations = new Annotations { Audience = [Role.User, Role.Assistant] } },
+            new TextContentBlock { Text = answer.Full },
+        ],
+    };
 }

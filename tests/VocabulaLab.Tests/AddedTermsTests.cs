@@ -174,6 +174,11 @@ public sealed class AddedTermsTests : IDisposable
         Assert.Contains("- Pairs with the preferred term only in with (gained): 1; only in without (lost): 1.", answer);
         Assert.Contains("- Added terms 0 / 3 / 2; Extra terms 0 / 1 / 0, in the 9 segments translated in all three.", answer);
 
+        var brief = Report.ShortAnswer(Run(Reference()), null);
+        Assert.Contains("** (10 segments)\n", brief);
+        Assert.Contains("\n- Terms the source doesn't have: added 'without' 1, 'with' 4; extra 'without' 0, 'with' 1.\n", brief);
+        Assert.Contains("\n- Terms the source doesn't have, in the reference: added 2; extra 0, in 9 of the 10 segments.\n", brief);
+
         var report = System.IO.File.ReadAllText(Assert.Single(Directory.GetFiles(_folder, "*.md")));
         Assert.Contains("| Added | 1 | 4 | +3 |\n| Extra | 0 | 1 | +1 |\n", report);
         Assert.Contains("### Only in with\n", report);

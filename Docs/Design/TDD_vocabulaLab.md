@@ -212,8 +212,8 @@ Two translations of one source (with and without the termbase or a reference, hu
   - **The result in one sentence** (`Report.EntryLines`), from the test: shown (p below 0.05), not shown, too few
     entries to tell when one to five changed, as five can't give less than 2 in 32, or nothing to test when none did.
     The interval shows the size and doesn't decide: in 8 of the 15 pairs of runs of the December 2026 experiment it left
-    out 0 with p above 0.05.  The descriptions of both tools ask the model to give this result whenever it gives the
-    change: without that, gpt-5.5 gave the change alone when it was tried.
+    out 0 with p above 0.05.  The short answers of both tools have this result with the change (below, and section 7), as
+    gpt-5.5 gave the change alone when it was tried.
   - **Several comparisons** (`Comparisons`, `CorrectedP`, #91): a run with more than two conditions has several
     comparisons, and its test decides on p corrected for all of them (section 7).  The sentence then gives both.
   - **Parts** (`EntryEffect.Part`): an entry's net change over all the pairs, in points, so the parts add up to the
@@ -237,16 +237,25 @@ Two translations of one source (with and without the termbase or a reference, hu
   reference)`
   (`lab/Tools/CompareTools.cs`), writing to the same folder as `check_document` (`DocumentTools.ReportFolder`), and the
   blind review workbook beside the report (section 5).
+- **The short answer** (`Report.ShortAnswer`, `ShortAnswer.cs`, #111): the result has two parts, as for `compare_runs`,
+  and for the same reason (section 7).  The first is marked for the person and has the preferred term's share, change and
+  result by entry, the share with a forbidden term, the terms the source doesn't have and the reference's figures.  Then
+  come the segments that are untranslated or in one file only, as warnings, and the paths of the workbook and the report.
+  - It has the figures although the tool also writes the blind review workbook, and a reviewer who has seen them can be
+    influenced: the Assistant gave them in its reply before, and the person who asks isn't the reviewer in the guide's
+    steps.  A sentence in bold beside the workbook's path asks to give the reviewer the workbook only.
+  - In the code, `CompareTools.CompareTranslationsForPerson` is the tool, and `CompareTranslations` gives the full text.
 
-**Tests** (`CompareCheckTests`, an SDLXLIFF that applies the termbase against a TMX that doesn't): totals and pairing,
-the ranks on each side, Used and Inflected as one rank, a repeated sentence, an untranslated segment, per-entry counts
-and an entry that can't be checked, the labels and the report, the tool and an error; the effect's rates over the
-pairs translated on both sides, an entry only the second side uses, the improved, worse and same pairs both ways round,
-no terms (no rates), and the effect, the change by entry and the mixed entries in the report and summary.
-(`EntryEffectTests`, on plain values): the test and the interval against values worked out by hand, the test against
-trying every pattern and against the sign test, one entry, no entry changed, five and six entries changed, gains and
-losses together, the parts, and the same figures from the same entries; Holm's correction against values worked out by
-hand, the fewest entries for 1 to 8 comparisons against the formulas, and a change shown only without the correction.
+**Tests** (`CompareCheckTests`, an SDLXLIFF that applies the termbase against a TMX that doesn't): the short answer word
+for word with a reference and warnings, without either, and with nothing translated on both sides, its mark and an
+error; totals and pairing, the ranks on each side, Used and Inflected as one rank, a repeated sentence, an untranslated
+segment, per-entry counts and an entry that can't be checked, the labels and the report, the tool and an error; the
+effect's rates over the pairs translated on both sides, an entry only the second side uses, the improved, worse and same
+pairs both ways round, no terms (no rates), and the effect, the change by entry and the mixed entries in the report and
+summary. (`EntryEffectTests`, on plain values): the test and the interval against values worked out by hand, the test
+against trying every pattern and against the sign test, one entry, no entry changed, five and six entries changed, gains
+and losses together, the parts, and the same figures from the same entries; Holm's correction against values worked out
+by hand, the fewest entries for 1 to 8 comparisons against the formulas, and a change shown only without the correction.
 
 ### Beside a reference (`ReferenceCheck`) (#79)
 
@@ -273,7 +282,7 @@ references in the same way, and in Chinese to English six systems scored higher 
   mean only.  It differs between runs only where a run left a segment untranslated.
 - **Higher than the reference**: a translation whose share with the preferred term, with the preferred or an admitted
   term, or of consistent entries is above the reference's is named with both figures, and a sentence explains that this
-  isn't necessarily better.  The descriptions of both tools ask the model to pass it on.  The figures are in this line as
+  isn't necessarily better.  The short answers have the shares and that sentence.  The figures are in this line as
   well as in the table: when `compare_translations` was tried in vocabula's Assistant, the answer passed the line on and
   left the reference's shares out.
 - **Where the reference has no preferred term**: how many pairs, in how many of them each translation has it, and by
@@ -312,14 +321,13 @@ translated segment, as a termbase can also make a model use its terms where they
 - **Inflected** forms count and are marked when no form in the segment is the term as it is.  The stemmer can match
   another word: "Anwendung" (use) is found for "Anwender" (user).
 - **Places to look at, not errors**: another word of the source can have the same translation, a term can stand for a
-  pronoun, and a person's translation has such places too (4, 12 and 15 in the three December texts).  The summary, the report
-  and the descriptions of both tools ask the reader to go by the change.  There is no p and no interval: the places are few.
-  The description of `compare_translations` asks the model to give the counts, with the reference's, whenever it gives the
-  change in the preferred term's share, as for the result by entry.  The short answer of `compare_runs` has them
-  (section 7).  When `compare_runs` was tried in vocabula's Assistant without that, gpt-5.5
-  left out the reference's counts in one conversation and all of them in another.  With it, the reference's were still
-  left out, so the lines with the two counts in the answer end with the reference's (`Report.ReferenceHas`), and with
-  the number of segments it covers when that is fewer.
+  pronoun, and a person's translation has such places too (4, 12 and 15 in the three December texts).  The summary, the
+  report and the descriptions of both tools ask the reader to go by the change.  There is no p and no interval: the
+  places are few. The short answers of both tools have the counts, and the reference's.  When `compare_runs` was tried
+  in vocabula's Assistant before there was one, gpt-5.5 left out the reference's counts in one conversation and all of
+  them in another. With a rule about them in the description, the reference's were still left out, so the lines with the
+  two counts in the answer end with the reference's (`Report.ReferenceHas`), and with the number of segments it covers
+  when that is fewer.
 - **Two translations** (`CompareResult.Added`, `AddedIn`, `ComparedPlace`): the places in the segments translated on both
   sides.  The answer has the counts, the change and the first five places only the second has.  The report lists all of
   those by term, the terms in the most segments first.
@@ -830,7 +838,6 @@ its `run.json`.
   condition's name.  A title such as "'unrelated' against 'with'" names the condition first and the figures give the
   baseline first, and gpt-5.5 passed on "unrelated vs with: 1.5 / 1.0" without the heading that gives their order.  With
   one comparison the answer is as it was, and the report's tables have the names in their columns.
-
 - **The short answer** (`Report.ShortAnswer`, `ShortAnswer.cs`, #109): the tool's result has two parts.  The first is
   written for the person and marked for them (`annotations.audience`: user and assistant); vocabula 0.1.9 and later
   shows it word for word under the tool's step.  The second is the full text, not marked, for the model.
@@ -845,7 +852,7 @@ its `run.json`.
     So the description has one rule in place of those: give the short answer word for word, unless the person has
     already seen it.  A program that doesn't show marked parts depends on that rule.
   - The report on disk doesn't have it, as it has every figure.  An error is one part without a mark, as for the other
-    tools.  `compare_translations` has no short answer.
+    tools.  `compare_translations` has a short answer too (section 4).
   - In the code, `CompareTools.CompareRunsForPerson` is the tool, and `CompareRuns` gives the full text by itself.
 
 It measures terminology only.  The blind review (section 5) is of one run's pair, chosen before the figures are read.

@@ -282,8 +282,8 @@ review, as it shows them one of the translations.
 > them "without termbase" and "with termbase".
 
 Use the run you chose in section 4.  The answer gives the path of an Excel workbook, in which each segment's two
-translations are called A and B at random.  Send the reviewer **the workbook only**.  The Markdown report beside it
-names the translations.
+translations are called A and B at random.  Send the reviewer **the workbook only**.  The answer has the figures of the
+terms, which can influence a review, and the Markdown report beside the workbook names the translations.
 
 ### Step 6: the blind review
 

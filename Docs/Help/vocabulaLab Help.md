@@ -21,8 +21,9 @@ parts take part in every check:
 The Lab measures; the model doesn't judge.  Every figure comes from the same rules each time: the same document and
 termbase always give the same result.  Only the sample of the term check (section 5) is drawn at random; its seed is
 recorded, so it can be drawn again.  The model only chooses the tool, passes your paths and languages, and puts the
-answer into words.  When the model's summary and the report differ, the report is right.  Comparing the runs of an
-experiment (section 8) also gives a short answer that the Lab has written itself.
+answer into words.  When the model's summary and the report differ, the report is right.  Comparing two
+translations (section 7) or the runs of an experiment (section 8) also gives a short answer that the Lab has written
+itself.
 
 The Lab only reads.  It opens termbases read-only, changes no document, project or termbase, and writes its reports to
 a folder of its own.  The one exception is translating (section 8): it sends the source text to the LLM service you
@@ -265,6 +266,15 @@ translation made with and without it, give the one made without the termbase fir
 > against C:\\Examples\\vocabulaLab\\Office.ttb, English to German.  Call them "without termbase" and "with termbase".
 
 ![The Assistant compares the printer guide translated without and with the termbase](images/compare.jpg)
+
+**The short answer.**  With vocabula 0.1.9 or later, a frame headed "From" and the server's name appears under the tool's
+step, before the Assistant's reply.  The Lab writes what is in it, so no figure depends on what the model chooses to pass on.
+It has the preferred term's share in both translations, the change and the result by entry, the forbidden terms and the
+terms the source doesn't have.  The segments that couldn't be compared, the review workbook and the report come last.  In
+an earlier version, and in another program that doesn't show such a frame, the Assistant is asked to give you the short
+answer word for word.
+
+For more, ask the Assistant: it has all the figures below, and so has the report.
 
 The result opens with the terminology effect, over the segment and entry pairs translated in both files:
 
@@ -686,14 +696,10 @@ in this text.  That doesn't show that it never does.
 
 > Compare all the runs of that translation run.
 
-**The short answer.**  With vocabula 0.1.9 or later, a frame headed "From" and the server's name appears under the tool's
-step, before the Assistant's reply.  The Lab writes what is in it, so no figure depends on what the model chooses to pass on.
-For each comparison it has the preferred term's shares, the change and the result by entry, the forbidden terms, the terms
-the source doesn't have and the figures of that condition.  A sentence in bold under them is something the run can't show.  The
-warnings and the path of the report come last.  In an earlier version, and in another program that doesn't show such a frame, the
-Assistant is asked to give you the short answer word for word.
-
-For more, ask the Assistant: it has all the figures below, and so has the report.
+**The short answer** is in a frame of its own, as for two translations (section 7).  For each comparison it has the preferred
+term's shares, the change and the result by entry, the forbidden terms, the terms the source doesn't have and the figures of
+that condition.  A sentence in bold under them is something the run can't show.  The warnings and the path of the report
+come last.  For more, ask the Assistant.
 
 `compare_runs` compares each run's two files and takes the runs together:
 

@@ -1,7 +1,10 @@
 using System.IO.Compression;
+using System.Reflection;
 using System.Security;
 using Microsoft.Data.Sqlite;
 using ModelContextProtocol;
+using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
 using Vocabula.Terminology.Definition;
 using Vocabula.Terminology.Model;
 using Vocabula.Terminology.Storage;
@@ -450,6 +453,77 @@ public sealed class CompareCheckTests : IDisposable
 
         // A missing termbase isn't the reference's fault.
         Assert.StartsWith("There is no termbase at", Refused(Reference(), Path.Combine(_folder, "none.ttb")), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Of the five pairs translated on both sides, 3 without the termbase have the preferred term and 1 a forbidden one; with
+    /// it all have the preferred.  The printer and the cable each gain one.  The reference has 1 of its 3 pairs.
+    /// </summary>
+    [Fact]
+    public void The_short_answer_has_the_figures_the_warnings_and_the_paths()
+    {
+        Assert.Equal("""
+            **'with termbase' against 'without termbase'** (6 segments)
+            - Preferred term: 'without termbase' 60.0%, 'with termbase' 100.0%; change +40.0 points.  By entry: 2 changed, too few to tell.
+            - Forbidden term: 'without termbase' 20.0%, 'with termbase' 0.0%.
+            - Terms the source doesn't have: added 'without termbase' 0, 'with termbase' 0; extra 'without termbase' 0, 'with termbase' 0.
+            - Beside the reference, preferred term: 'without termbase' 33.3%, 'with termbase' 100.0%, the reference 33.3%.  Higher than the reference isn't necessarily better.
+            - Terms the source doesn't have, in the reference: added 0; extra 0, in 4 of the 6 segments.
+
+            **Warnings**
+            - Not compared, as they are in one of the files only: 1 segment in 'without termbase', 1 segment in 'with termbase'.
+            - Left out, as they are untranslated: 1 segment in 'with termbase'.
+
+            The review workbook: C:\reports\compare.xlsx.  **Give the reviewer the workbook only, not this answer or the report.**
+
+            The full report: C:\reports\compare.md
+
+            """.ReplaceLineEndings("\n"),
+            Report.ShortAnswer(RunBeside(Reference()), @"C:\reports\compare.md", @"C:\reports\compare.xlsx"));
+    }
+
+    [Fact]
+    public void The_short_answer_has_only_the_parts_there_is_something_for()
+    {
+        string File(string name, params (string, string?)[] segments) => TestFiles.Sdlxliff(_folder, name, "en-GB", "de-DE", segments);
+        CompareResult Compare(string first, string second) => CompareCheck.Run(first, second, _termbase, "en", "de", "a", "b", TestContext.Current.CancellationToken);
+
+        // The same translation twice, without a reference, a workbook or a report.
+        (string, string?)[] ready = [("The printer is ready.", "Der Drucker ist bereit.")];
+        Assert.Equal("**'b' against 'a'** (1 segment)\n- Preferred term: 'a' 100.0%, 'b' 100.0%; no change.  By entry: none changed.\n"
+            + "- Forbidden term: 'a' 0.0%, 'b' 0.0%.\n- Terms the source doesn't have: added 'a' 0, 'b' 0; extra 'a' 0, 'b' 0.\n",
+            Report.ShortAnswer(Compare(File("a.sdlxliff", ready), File("b.sdlxliff", ready)), null));
+
+        // Each translated a different segment, so there is nothing to compare or to review.
+        var text = Report.ShortAnswer(Compare(File("c.sdlxliff", ("The printer is ready.", "Der Drucker ist bereit."), ("Open the paper tray.", null)),
+            File("d.sdlxliff", ("The printer is ready.", null), ("Open the paper tray.", "Öffnen Sie das Papierfach."))), null, "review.xlsx");
+        Assert.StartsWith("**'b' against 'a'** (0 segments)\n- No entry of the termbase is in the segments translated on both sides, so there are no shares to compare.\n- Terms", text);
+        Assert.EndsWith("\n\n**Warnings**\n- Left out, as they are untranslated: 1 segment in 'a', 1 segment in 'b'.\n", text);
+        Assert.DoesNotContain("n/a", text);
+    }
+
+    [Fact]
+    public void The_tool_marks_the_short_answer_for_the_person_and_nothing_else()
+    {
+        DocumentTools.ReportFolder = Path.Combine(_folder, "marked");
+        var cancel = TestContext.Current.CancellationToken;
+        var result = CompareTools.CompareTranslationsForPerson(WithoutTermbase(), WithTermbase(), _termbase, "en", "de", "without termbase", "with termbase", Reference(), cancel);
+        var (report, workbook) = (Assert.Single(Directory.GetFiles(DocumentTools.ReportFolder, "*.md")), Assert.Single(Directory.GetFiles(DocumentTools.ReportFolder, "*.xlsx")));
+        var parts = result.Content.Cast<TextContentBlock>().ToList();
+        Assert.Equal(2, parts.Count);
+        Assert.Equal([Role.User, Role.Assistant], parts[0].Annotations!.Audience!);
+        Assert.Null(parts[1].Annotations);
+        Assert.NotEqual(true, result.IsError);
+
+        var compared = RunBeside(Reference());
+        Assert.Equal(Report.ShortAnswer(compared, report, workbook), parts[0].Text);
+        Assert.Equal(Report.Summary(compared, report, workbookPath: workbook), parts[1].Text);
+        Assert.DoesNotContain("too few to tell", File.ReadAllText(report));
+
+        // It is the tool that clients call, and an error is thrown as before, so it has no mark.
+        Assert.Equal("compare_translations", typeof(CompareTools).GetMethod(nameof(CompareTools.CompareTranslationsForPerson))!.GetCustomAttribute<McpServerToolAttribute>()!.Name);
+        Assert.Null(typeof(CompareTools).GetMethod(nameof(CompareTools.CompareTranslations))!.GetCustomAttribute<McpServerToolAttribute>());
+        Assert.Throws<McpException>(() => CompareTools.CompareTranslationsForPerson(WithTermbase(), WithoutTermbase(), _termbase, "en", "fr", cancellationToken: cancel));
     }
 
     [Fact]
