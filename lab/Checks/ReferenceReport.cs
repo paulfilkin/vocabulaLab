@@ -59,6 +59,7 @@ public static partial class Report
             yield return without == 0 ? "The reference has a preferred term in every one of these pairs." : string.Create(Invariant,
                 $"The reference has no preferred term in {without} of the {r.Pairs} pairs.  In those pairs{(r.Runs > 1 ? string.Create(Invariant, $", the {r.Runs} runs added together") : "")}, the translations have it: {first} {r.Without.Sum(e => e.First)} of {pairs}; {second} {r.Without.Sum(e => e.Second)} of {pairs}.");
         }
+        yield return $"{string.Join("; ", r.Added.Select(f => string.Create(Invariant, $"{f.Name} {f.First!.Mean:0.#} / {f.Second!.Mean:0.#} / {f.Reference:0.#}")))}, in the {Segments(r.Segments)} translated in all three.{(r.Added.Any(f => f.Reference > 0) ? "  A person's translation has such places too." : "")}";
         if (r.Absent.Count + r.Untranslated.Count > 0)
             yield return "Left out of the figures beside the reference, not of the others: " + string.Join("; ", new[]
             {

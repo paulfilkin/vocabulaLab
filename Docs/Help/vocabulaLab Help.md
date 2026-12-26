@@ -281,8 +281,9 @@ preferred or admitted term was found.  Don't compare that figure with one from a
 again.
 
 Each figure is given for both translations, with the change from the first to the second in percentage points.  Below
-them, the pairs the second translation improved, made worse or left the same, and the net.  Pairs untranslated in
-either file are left out and counted.  The figures come from the term statuses in the termbase.  They measure
+them, the pairs the second translation improved, made worse or left the same, and the net, and how many pairs have the
+preferred term only in the second (gained) or only in the first (lost).  Pairs untranslated in either file are left out
+and counted.  The figures come from the term statuses in the termbase.  They measure
 terminology only, not the quality of the translation.
 
 Next comes the change in the preferred term's share **by entry**.  A term in forty segments is one term, not forty
@@ -307,6 +308,30 @@ The report has the same figures, before the totals, the entries, the mixed entri
 
 This short example has only three entries, so there are too few to tell.
 
+### Terms the source doesn't have
+
+A termbase can also make a model use its terms where they don't belong.  The shares above don't show that, as they only
+look at segments whose source has the term.  So the answer and the report also count, in every segment translated in both
+files:
+
+- **Added**: the translation has a preferred term, and the source segment has none of its source terms.
+- **Extra**: the translation has the term more often than the source has its source terms.
+
+Each term counts once in a segment.  Where several entries have the same target term, the source terms of all of them
+count, and a term that is part of a longer term of another entry in the segment isn't counted.  The answer has the first
+places that only the second translation has.  The report lists all of them, with the source and the translation.
+
+They are places to look at, not errors:
+
+- Another word of the source can have the same translation, such as "cause" and "root cause" for "Ursache".
+- A translator can write the term where the source has a pronoun.
+- An inflected form can be another word: the check takes "Anwendung" (use) for a form of "Anwender" (user).  Both
+  translations of the printer guide have one extra term, as it takes "drucken" (print) for a form of "Drucker".  The
+  report marks a place where only inflected forms were found.
+
+A person's translation has such places too.  So go by the change from the first translation to the second, not by the
+number, and read the places that only the second has.
+
 ### Beside a person's translation
 
 Is 95% a good share?  A person's translation doesn't reach 100% either, because a translator sometimes writes a pronoun
@@ -323,6 +348,8 @@ as the two translations.  The answer and the report then have a part of their ow
   segments left out are listed.
 - **Higher than the reference**: a translation whose share is above the reference's.  That isn't necessarily better: a
   machine can repeat the full term where a person writes a shorter form.  Read some of those segments to decide.
+- **Added and extra terms**: how many the two translations and the reference have, in the segments that all three have
+  translated.
 - **Where the reference has no preferred term**: in how many places, how often each translation has it there, and by
   entry what the reference has instead.  **None found** means that the check found none of the entry's terms.  The
   reference can have a pronoun, another wording, a compound or the term with other words in between, or leave it out.
@@ -571,6 +598,11 @@ Then have the blind review workbook reviewed and summarised (section 7).
 - **Each run**: its own figures, the pairs that gained and lost the preferred term with the termbase, and a sign test
   on them (McNemar's test).  A small p means the split is unlikely to be chance.  This test counts every pair as separate
   evidence, also the pairs of one entry, so its p is often much smaller than the one by entry.
+- **Added and extra terms**: the terms the source doesn't have (section 7), in a run: the mean, and the lowest and highest
+  run.  Then the places that only one of the two conditions has, beside those that only one of two runs of the same
+  condition has: when the first figure isn't above the second, the difference can be the model's own variation.  The report
+  lists every place with the number of runs of each condition that have it.  One in most of the runs with the termbase
+  and none without it is the first to read.
 - **Beside the reference**, when you name a person's translation in the question: its shares beside the means over the
   runs, as in section 7.
 - **Run to run**: how many segments two runs of the same condition translate differently, and how many term outcomes
@@ -711,6 +743,7 @@ the findings to review with their source and target text, the mixed entries, and
   chance is an unlikely explanation.
 - **By entry** (sections 7 and 8), go by the test and not by the interval: the test decides whether a change is shown,
   and the interval shows its size.
+- **Added and extra terms** (sections 7 and 8) are places to look at, not errors.  Go by the change, and read the places.
 - **A share above the reference's** (section 7) isn't necessarily better.  The reference shows what one person's
   translation has, not the most that is possible.
 - **A blind review without each entry** (section 7) shows whether the result depends on one entry.  It doesn't show that

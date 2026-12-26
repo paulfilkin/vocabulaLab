@@ -1,4 +1,3 @@
-using Vocabula.Terminology.Exchange;
 using Vocabula.Terminology.Search.Stemming;
 
 namespace VocabulaLab.Checks;
@@ -71,16 +70,6 @@ public sealed record CheckSample(AfterCheckResult Check, int Seed, IReadOnlyList
     {
         var culture = check.SourceCulture;
         var stemmer = Stemmers.For(culture) ?? DocumentCheck.AsItIs(f.SourceTerm, culture);
-        var times = 0;
-        var rest = f.Source;
-        while (TranslationCheck.Contains(rest, f.SourceTerm, culture, stemmer) is { Length: > 0 } found)
-        {
-            times++;
-            // Where a word starts, as the same letters can come earlier inside another word (guard in safeguard).
-            var at = rest.IndexOf(found, StringComparison.Ordinal);
-            while (stemmer is not null && at > 0 && char.IsLetterOrDigit(rest[at - 1]) && rest.IndexOf(found, at + 1, StringComparison.Ordinal) is var next and > 0) at = next;
-            rest = rest[(at + found.Length)..];
-        }
-        return Math.Max(1, times);
+        return Math.Max(1, DocumentCheck.Occurrences(f.Source, f.SourceTerm, culture, stemmer).Count);
     }
 }

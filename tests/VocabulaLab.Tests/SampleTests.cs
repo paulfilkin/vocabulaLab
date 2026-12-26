@@ -144,10 +144,11 @@ public sealed class SampleTests : IDisposable
     public void Counts_how_often_the_source_has_the_term()
     {
         var file = TestFiles.Sdlxliff(_folder, "twice.sdlxliff", "en-GB", "de-DE",
-            ("The microprinter is no printer.", "Der Mikrodrucker ist kein Drucker."), ("Two printers, one printer.", "Zwei Drucker, ein Drucker."));
+            ("The microprinter is no printer.", "Der Mikrodrucker ist kein Drucker."), ("Two printers, one printer.", "Zwei Drucker, ein Drucker."),
+            ("The printerless office has no printer.", "Das druckerlose Büro hat keinen Drucker."));
         var s = CheckSample.Draw(AfterCheck.Run(file, _termbase, "en", "de", TestContext.Current.CancellationToken));
 
-        Assert.Equal([1, 2], s.Places.OrderBy(p => p.Finding.Segment).Select(p => p.Times));
+        Assert.Equal([1, 2, 1], s.Places.OrderBy(p => p.Finding.Segment).Select(p => p.Times));
     }
 
     [Fact]

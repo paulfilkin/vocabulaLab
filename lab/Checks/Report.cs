@@ -425,8 +425,10 @@ public static partial class Report
         sb.Append(Invariant, $"\n{EffectHeading(r, effect)}:\n");
         foreach (var (name, x, y) in EffectRows(effect)) sb.Append(Invariant, $"- {name}: {Rate(x)} / {Rate(y)} ({Change(x, y)})\n");
         sb.Append(Invariant, $"- {EffectPairs(effect)}\n");
+        sb.Append(Invariant, $"- {EffectGained(r, effect)}\n");
         sb.Append(Invariant, $"- {EffectEntries(effect)}\n");
         ByEntrySummary(sb, r.ByEntry());
+        AddedSummary(sb, r);
         ReferenceSummary(sb, r.Beside(), r.FirstLabel, r.SecondLabel);
         var (a, b, mixed) = (r.FirstTotals, r.SecondTotals, r.Mixed());
         sb.Append(Invariant, $"\nTotals over the paired segments ({r.FirstLabel} / {r.SecondLabel}):\n");
@@ -468,8 +470,9 @@ public static partial class Report
         sb.Append("## Terminology effect\n\n").Append(EffectHeading(r, effect)).Append(".\n\n");
         sb.Append(Invariant, $"| | {Cell(r.FirstLabel)} | {Cell(r.SecondLabel)} | Change |\n|---|---|---|---|\n");
         foreach (var (name, x, y) in EffectRows(effect)) sb.Append(Invariant, $"| {name} | {Rate(x)} | {Rate(y)} | {Change(x, y)} |\n");
-        sb.Append('\n').Append(EffectPairs(effect)).Append("\n\n").Append(EffectEntries(effect)).Append("\n\n");
+        sb.Append('\n').Append(EffectPairs(effect)).Append("\n\n").Append(EffectGained(r, effect)).Append("\n\n").Append(EffectEntries(effect)).Append("\n\n");
         ByEntryMarkdown(sb, r.ByEntry(), "###");
+        AddedMarkdown(sb, r);
         ReferenceMarkdown(sb, r.Beside(), r.FirstLabel, r.SecondLabel);
 
         var (a, b, mixed) = (r.FirstTotals, r.SecondTotals, r.Mixed());
@@ -623,6 +626,9 @@ public static partial class Report
 
     private static string EffectPairs(TermEffect e) => string.Create(Invariant,
         $"Pairs improved: {e.Improved}; worse: {e.Worse}; the same: {e.Same}; net {e.Net:+0;-0;0}.");
+
+    private static string EffectGained(CompareResult r, TermEffect e) => string.Create(Invariant,
+        $"Pairs with the preferred term only in {r.SecondLabel} (gained): {e.Gained}; only in {r.FirstLabel} (lost): {e.Lost}.");
 
     private static string Rate(double? rate) => rate is { } x ? string.Create(Invariant, $"{x * 100:0.0}%") : "n/a";
 

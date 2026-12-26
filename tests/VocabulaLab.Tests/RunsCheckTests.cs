@@ -55,10 +55,10 @@ public sealed class RunsCheckTests : IDisposable
     /// <summary>A run's file from the three terms used in its three segments with one; a null leaves the segment untranslated.</summary>
     private static void Tmx(string folder, int run, bool with, params string?[] terms) => Tmx(folder, run, with ? "with" : "without", terms);
 
-    private static void Tmx(string folder, int run, string condition, string?[] terms)
+    private static void Tmx(string folder, int run, string condition, string?[] terms, string last = "Schließen Sie den Deckel.")
     {
         string?[] texts = [terms[0] is { } a ? $"Der {a} ist bereit." : null, terms[1] is { } b ? $"Schließen Sie das {b} an." : null,
-            terms[2] is { } c ? $"Schalten Sie den {c} aus." : null, "Schließen Sie den Deckel."];
+            terms[2] is { } c ? $"Schalten Sie den {c} aus." : null, last];
         TmxWriter.Write(Path.Combine(folder, TranslationRun.FileName(run, condition)), "en-GB", "de-DE",
             Sources.Select((s, i) => new SourceUnit(i + 1, $"{i + 1}", s, [])).ToList(),
             texts.Select((t, i) => (t, i)).Where(x => x.t is not null).ToDictionary(x => x.i + 1, x => x.t!), "test", "1");
@@ -303,9 +303,9 @@ public sealed class RunsCheckTests : IDisposable
         // One heading of the report, one for each comparison and those under them, each once a comparison.
         var headings = text.Split('\n').Where(l => l.StartsWith('#')).ToList();
         Assert.Equal(["## The comparisons", "## 'with' against 'without'", "## 'noforbidden' against 'with'", "## Models returned"], headings.Where(h => h.StartsWith("## ", StringComparison.Ordinal)));
-        Assert.Equal(["### Over the runs", "### By entry", "### Beside the reference", "### Each run", "### Run to run"],
-            headings.Where(h => h.StartsWith("### ", StringComparison.Ordinal)).Take(5));
-        Assert.Equal(10, headings.Count(h => h.StartsWith("### ", StringComparison.Ordinal)));
+        Assert.Equal(["### Over the runs", "### By entry", "### Added and extra terms", "### Beside the reference", "### Each run", "### Run to run"],
+            headings.Where(h => h.StartsWith("### ", StringComparison.Ordinal)).Take(6));
+        Assert.Equal(12, headings.Count(h => h.StartsWith("### ", StringComparison.Ordinal)));
         foreach (var output in new[] { text, summary }) Assert.Contains("Holm's method", output);
         // With one comparison there is nothing to correct for.
         foreach (var output in new[] { Report.Markdown(One()), Report.Summary(One(), null) }) Assert.DoesNotContain("orrected", output);
@@ -444,6 +444,83 @@ public sealed class RunsCheckTests : IDisposable
         Assert.Contains("over the 3 segment and entry pairs translated in all three, the mean of the 3 runs:\n- Preferred term: 33.3% / 88.9% / 66.7%", Report.Summary(result, null));
         Assert.Contains("| | Without the termbase | With the termbase | Reference |", Report.Markdown(result));
         Assert.DoesNotContain("reference", Report.Markdown(plainResult), StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Three runs with the preferred terms in every segment, so that only the added and extra ones differ.  The last
+    /// segment, "Close the lid.", has Drucker added in run 3 without and in runs 1 and 2 with; the first has it twice in run 3 with.
+    /// </summary>
+    private string ThreeWithAddedTerms()
+    {
+        var folder = Path.Combine(_folder, "runs", "added");
+        Directory.CreateDirectory(folder);
+        const string Added = "Schließen Sie den Deckel am Drucker.", Plain = "Schließen Sie den Deckel.";
+        string?[] terms = ["Drucker", "Netzkabel", "Drucker"], twice = ["Drucker neben dem Drucker", "Netzkabel", "Drucker"];
+        Tmx(folder, 1, "without", terms, Plain);
+        Tmx(folder, 1, "with", terms, Added);
+        Tmx(folder, 2, "without", terms, Plain);
+        Tmx(folder, 2, "with", terms, Added);
+        Tmx(folder, 3, "without", terms, Added);
+        Tmx(folder, 3, "with", twice, Plain);
+        Record(folder, 3);
+        return folder;
+    }
+
+    [Fact]
+    public void Added_and_extra_terms_over_the_runs_match_values_worked_out_by_hand()
+    {
+        var r = Only(ThreeWithAddedTerms(), out var result, Reference("Drucker", "Netzkabel", "Drucker neben dem Drucker"));
+        var a = r.Added;
+
+        // Added: 0, 0, 1 without; 1, 1, 0 with; so changes of 1, 1 and -1.  Extra: none without; 0, 0, 1 with.
+        Assert.Equal(["Added", "Extra"], a.Figures.Select(f => f.Name));
+        Assert.Equal((1.0 / 3, 2.0 / 3, 1.0 / 3), (a.Figures[0].First.Mean, a.Figures[0].Second.Mean, a.Figures[0].Change.Mean), Close);
+        Assert.Equal((0, 1.0 / 3, 1.0 / 3), (a.Figures[1].First.Mean, a.Figures[1].Second.Mean, a.Figures[1].Change.Mean), Close);
+        Assert.Equal((0, 1), (a.Figures[0].First.Low, a.Figures[0].First.High));
+
+        // In the same run, each run with has one place that the one without hasn't, and run 3 without has one.
+        Assert.Equal(1, a.Only.Second, 9);
+        Assert.Equal(1.0 / 3, a.Only.First, 9);
+        // Without: runs 1 and 2 are the same, and 3 has one more than each: 0, 1/2 and 1/2.  With: 1 and 2 are the same, and 3 differs from each both ways: 0, 1 and 1.
+        Assert.Equal(1.0 / 3, a.Only.WithinFirst!.Value, 9);
+        Assert.Equal(2.0 / 3, a.Only.WithinSecond!.Value, 9);
+
+        Assert.Equal([("4", false, 1, 2), ("1", true, 0, 1)], a.Places.Select(p => (Number(p), p.Place.Extra, p.First, p.Second)));
+        string Number(PlaceOverRuns p) => $"{Array.IndexOf(Sources, p.Place.Pair.Source) + 1}";
+
+        // The reference has one extra and none added, the same in every run.
+        var beside = r.Reference!;
+        Assert.Equal(4, beside.Segments);
+        Assert.Equal([0, 1], beside.Added.Select(f => f.Reference!.Value));
+        Assert.Equal(a.Figures.Select(f => (f.First, f.Second)), beside.Added.Select(f => (f.First!, f.Second!)));
+
+        var (summary, report) = (Report.Summary(result, null), Report.Markdown(result));
+        Assert.Contains("- Added: 0.3 (0 to 1) / 0.7 (0 to 1); change +0.3\n- Extra: 0.0 (0 to 0) / 0.3 (0 to 1); change +0.3\n", summary);
+        const string only = "Places that only one of the two has, in the same run: with the termbase 1.0, without the termbase 0.3.  That only one of two runs of the same condition has: with the termbase 0.7, without the termbase 0.3.";
+        foreach (var output in new[] { summary, report }) Assert.Contains(only, output);
+        Assert.Contains("- In more runs with the termbase than without the termbase (2): Drucker (printer), segment ", summary);
+        Assert.Contains(", added, 2 runs against 1; ", summary);
+        Assert.Contains(", extra, 1 run against 0.", summary);
+        Assert.Contains("- Added terms 0.3 / 0.7 / 0; Extra terms 0 / 0.3 / 1, in the 4 segments translated in all three.", summary);
+        Assert.Contains("| Added | 0.3 (0 to 1) | 0.7 (0 to 1) | +0.3 |", report);
+        Assert.Contains("| Added | 1 | 2 | Drucker | Close the lid. | Schließen Sie den Deckel am Drucker. |", report);
+        Assert.Contains("| Extra: 2 for 1 | 0 | 1 | Drucker | The printer is ready. | Der Drucker neben dem Drucker ist bereit. |", report);
+    }
+
+    private static readonly EqualityComparer<(double, double, double)> Close = EqualityComparer<(double, double, double)>.Create(
+        (x, y) => Math.Abs(x.Item1 - y.Item1) < 1e-9 && Math.Abs(x.Item2 - y.Item2) < 1e-9 && Math.Abs(x.Item3 - y.Item3) < 1e-9);
+
+    [Fact]
+    public void One_run_has_no_second_run_to_set_the_added_terms_beside()
+    {
+        var folder = ThreeWithAddedTerms();
+        Record(folder, 1);
+        var a = Only(folder, out var result).Added;
+        Assert.Equal((null, null), (a.Only.WithinFirst, a.Only.WithinSecond));
+        var summary = Report.Summary(result, null);
+        Assert.Contains("- Added: 0.0 / 1.0; change +1.0", summary);
+        Assert.Contains("with the termbase 1.0, without the termbase 0.0.\n", summary);
+        Assert.DoesNotContain("two runs of the same condition has", summary);
     }
 
     [Fact]
