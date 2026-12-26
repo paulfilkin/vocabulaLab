@@ -369,12 +369,15 @@ public sealed class CompareCheckTests : IDisposable
         Assert.Null(without.Beside());
         Assert.Equal((without.Effect, without.FirstTotals, without.SecondTotals), (with.Effect, with.FirstTotals, with.SecondTotals));
 
-        // Without one, no line of the summary or the report is about a reference; with one, every other line is the same.
+        // Without one, no line of the summary or the report is about a reference; with one, every other line is the same,
+        // but for the summary's added and extra terms, which end with the reference's count.
         foreach (var (plain, beside) in new[] { (Report.Summary(without, null), Report.Summary(with, null)), (Report.Markdown(without), Report.Markdown(with)) })
         {
             Assert.DoesNotContain("reference", plain, StringComparison.OrdinalIgnoreCase);
             var lines = beside.Split('\n').ToList();
-            Assert.All(plain.Split('\n'), l => Assert.True(lines.Remove(l), l));
+            var ended = 0;
+            Assert.All(plain.Split('\n'), l => Assert.True(lines.Remove(l) || lines.RemoveAll(x => x.StartsWith(l + "; the reference has ", StringComparison.Ordinal)) == 1 && ++ended > 0, l));
+            Assert.Equal(plain.StartsWith('#') ? 0 : 2, ended);
             Assert.Contains(lines, l => l.Contains("Beside the reference", StringComparison.Ordinal));
         }
     }

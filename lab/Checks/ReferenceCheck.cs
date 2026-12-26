@@ -122,7 +122,7 @@ public sealed class ReferenceTranslation
         var here = added.Where(p => inAll.ContainsKey(p.Segment)).ToList();
         return new ReferenceComparison(_path, absent, untranslated, pairs)
         {
-            Added = new AddedBeside(inAll.Count, AddedCounts.Of(here.Select(p => p.First)), AddedCounts.Of(here.Select(p => p.Second)), AddedCounts.Of(inAll.Values.SelectMany(s => s.Added))),
+            Added = new AddedBeside(inAll.Count, paired.Count(p => p.Translated), AddedCounts.Of(here.Select(p => p.First)), AddedCounts.Of(here.Select(p => p.Second)), AddedCounts.Of(inAll.Values.SelectMany(s => s.Added))),
         };
     }
 
@@ -170,8 +170,9 @@ public sealed record BesideReference(string Path, int Runs, int Pairs, IReadOnly
     /// <summary>The added and extra terms, how many a run: those of the two translations and the reference's (<see cref="AddedTerms"/>).</summary>
     public required IReadOnlyList<ReferenceFigure> Added { get; init; }
 
-    /// <summary>The segments they are counted in, translated in all three in any run.</summary>
+    /// <summary>The segments they are counted in, translated in all three in any run, and those translated in the two.</summary>
     public required int Segments { get; init; }
+    public required int Compared { get; init; }
 
     /// <summary>One comparison, or a run's comparisons together; null when they have no reference.</summary>
     internal static BesideReference? Of(IReadOnlyList<CompareResult> results)
@@ -194,7 +195,7 @@ public sealed record BesideReference(string Path, int Runs, int Pairs, IReadOnly
         return new BesideReference(runs[0].Path, runs.Count, pairs.DistinctBy(p => (p.Segment, p.Finding.Entry)).Count(), runs[0].Absent, runs[0].Untranslated, figures, without)
         {
             Added = [Added("Added terms", c => c.Added), Added("Extra terms", c => c.Extra)],
-            Segments = runs.Max(r => r.Added.Segments),
+            Segments = runs.Max(r => r.Added.Segments), Compared = runs.Max(r => r.Added.Compared),
         };
     }
 }

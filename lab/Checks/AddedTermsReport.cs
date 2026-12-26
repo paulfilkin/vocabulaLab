@@ -13,7 +13,8 @@ public static partial class Report
     {
         var (first, second) = (r.AddedIn(first: true), r.AddedIn(first: false));
         sb.Append(Invariant, $"\nAdded and extra terms ({r.FirstLabel} / {r.SecondLabel}), over the {Segments(r.Pairs.Count(p => p.Translated))} translated on both sides:\n");
-        foreach (var (name, x, y) in AddedRows(first, second)) sb.Append(Invariant, $"- {name}: {x} / {y} ({y - x:+0;-0;0})\n");
+        var beside = r.Beside();
+        foreach (var (i, (name, x, y)) in AddedRows(first, second).Index()) sb.Append(Invariant, $"- {name}: {x} / {y} ({y - x:+0;-0;0}){ReferenceHas(beside, i)}\n");
         var only = OnlyInSecond(r);
         if (only.Count > 0)
             sb.Append(Invariant, $"- Only in {r.SecondLabel} ({only.Count}{(only.Count > top ? $", the first {top}" : "")}): ")
@@ -44,7 +45,7 @@ public static partial class Report
     {
         var added = r.Added;
         sb.Append(Invariant, $"\nAdded and extra terms, {sides.Both}, the places in a run (mean; lowest to highest), and the change:\n");
-        foreach (var f in added.Figures) sb.Append(Invariant, $"- {f.Name}: {PlacesText(f.First)} / {PlacesText(f.Second)}; change {f.Change.Mean:+0.0;-0.0;0.0}\n");
+        foreach (var (i, f) in added.Figures.Index()) sb.Append(Invariant, $"- {f.Name}: {PlacesText(f.First)} / {PlacesText(f.Second)}; change {f.Change.Mean:+0.0;-0.0;0.0}{ReferenceHas(r.Reference, i)}\n");
         sb.Append("- ").Append(OnlyText(added.Only, sides)).Append('\n');
         var more = added.Places.Where(p => p.Second > p.First).ToList();
         if (more.Count > 0)
@@ -78,6 +79,13 @@ public static partial class Report
         .OrderByDescending(g => g.Count()).ThenBy(g => g.First().Term.Entries[0]).SelectMany(g => g).ToList();
 
     private static IEnumerable<(string, int, int)> AddedRows(AddedCounts first, AddedCounts second) => [("Added", first.Added, second.Added), ("Extra", first.Extra, second.Extra)];
+
+    /// <summary>
+    /// The reference's count to end the line of the added (0) or the extra terms (1) with; empty without a reference.  It
+    /// is there as well as beside the reference, as the model left it out when it was only there.
+    /// </summary>
+    private static string ReferenceHas(BesideReference? r, int figure) => r is null ? ""
+        : string.Create(Invariant, $"; the reference has {r.Added[figure].Reference:0.#}") + (r.Segments < r.Compared ? string.Create(Invariant, $", in {r.Segments} of the {r.Compared} segments") : "");
 
     private static string OnlyText(AddedOnly o, Sides sides)
     {

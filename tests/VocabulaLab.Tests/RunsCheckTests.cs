@@ -495,7 +495,10 @@ public sealed class RunsCheckTests : IDisposable
         Assert.Equal(a.Figures.Select(f => (f.First, f.Second)), beside.Added.Select(f => (f.First!, f.Second!)));
 
         var (summary, report) = (Report.Summary(result, null), Report.Markdown(result));
-        Assert.Contains("- Added: 0.3 (0 to 1) / 0.7 (0 to 1); change +0.3\n- Extra: 0.0 (0 to 0) / 0.3 (0 to 1); change +0.3\n", summary);
+        Assert.Contains("- Added: 0.3 (0 to 1) / 0.7 (0 to 1); change +0.3; the reference has 0\n- Extra: 0.0 (0 to 0) / 0.3 (0 to 1); change +0.3; the reference has 1\n", summary);
+        // Without the first segment in the reference.
+        Only(ThreeWithAddedTerms(), out var partly, Reference(null, "Netzkabel", "Drucker neben dem Drucker"));
+        Assert.Contains("change +0.3; the reference has 1, in 3 of the 4 segments\n", Report.Summary(partly, null));
         const string only = "Places that only one of the two has, in the same run: with the termbase 1.0, without the termbase 0.3.  That only one of two runs of the same condition has: with the termbase 0.7, without the termbase 0.3.";
         foreach (var output in new[] { summary, report }) Assert.Contains(only, output);
         Assert.Contains("- In more runs with the termbase than without the termbase (2): Drucker (printer), segment ", summary);

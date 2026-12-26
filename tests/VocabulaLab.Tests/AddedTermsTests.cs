@@ -152,6 +152,12 @@ public sealed class AddedTermsTests : IDisposable
         // Without segment 3, which the reference doesn't have, and 7, which the first doesn't.
         Assert.Equal(9, added.Segments);
         Assert.Equal((new AddedCounts(0, 0), new AddedCounts(3, 1), new AddedCounts(2, 0)), (added.First, added.Second, added.Reference));
+        Assert.Equal(10, added.Compared);
+
+        // A reference with every segment has nothing to add to its count, and there is no count without one.
+        var whole = Report.Summary(Run(File("whole", t => t.Reference ?? "Prüfen Sie ihn.")), null);
+        Assert.Contains("- Added: 1 / 4 (+3); the reference has 2\n- Extra: 0 / 1 (+1); the reference has 0\n", whole);
+        Assert.Contains("- Added: 1 / 4 (+3)\n- Extra: 0 / 1 (+1)\n", Report.Summary(Run(), null));
     }
 
     [Fact]
@@ -159,7 +165,7 @@ public sealed class AddedTermsTests : IDisposable
     {
         DocumentTools.ReportFolder = _folder;
         var answer = CompareTools.CompareTranslations(First(), Second(), _termbase, "en", "de", "without", "with", Reference(), TestContext.Current.CancellationToken);
-        Assert.Contains("Added and extra terms (without / with), over the 10 segments translated on both sides:\n- Added: 1 / 4 (+3)\n- Extra: 0 / 1 (+1)\n- Only in with (4): ", answer);
+        Assert.Contains("Added and extra terms (without / with), over the 10 segments translated on both sides:\n- Added: 1 / 4 (+3); the reference has 2, in 9 of the 10 segments\n- Extra: 0 / 1 (+1); the reference has 0, in 9 of the 10 segments\n- Only in with (4): ", answer);
         Assert.Contains("Drucker (printer), segment 1, added", answer);
         Assert.Contains("Drucker (printer), segment 2, extra", answer);
         Assert.Contains("Anwender (user), segment 4, added, found as Anwendung", answer);

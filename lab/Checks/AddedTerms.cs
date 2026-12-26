@@ -44,8 +44,11 @@ public sealed record ComparedPlace(int Segment, ComparePair Pair, AddedPlace? Fi
     public int InSource => Either.InSource;
 }
 
-/// <summary>The places of two translations and of the reference, over the segments translated in all three.</summary>
-public sealed record AddedBeside(int Segments, AddedCounts First, AddedCounts Second, AddedCounts Reference);
+/// <summary>
+/// The places of two translations and of the reference, over the segments translated in all three, and how many are
+/// translated in the two, <paramref name="Compared"/>.
+/// </summary>
+public sealed record AddedBeside(int Segments, int Compared, AddedCounts First, AddedCounts Second, AddedCounts Reference);
 
 /// <summary>
 /// The preferred terms a translation has where its source doesn't have them (#92).  The term check asks whether a term is

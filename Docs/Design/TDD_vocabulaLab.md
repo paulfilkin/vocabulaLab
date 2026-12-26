@@ -287,8 +287,9 @@ references in the same way, and in Chinese to English six systems scored higher 
 
 **Tests** (`CompareCheckTests`, `RunsCheckTests`, `ProjectTests`): the shares of all three against values worked out by
 hand, with a segment missing from the reference and one untranslated in it; a repeated sentence; the entries listed;
-the same results as before without a reference, and every other line the same with one; several runs, one of them with an
-untranslated segment; a Studio project as the reference; the reports, the tools, the workbook and each refusal.
+the same results as before without a reference, and every other line the same with one, except the two that end with its
+added and extra terms; several runs, one of them with an untranslated segment; a Studio project as the reference; the
+reports, the tools, the workbook and each refusal.
 Checked by hand on the December runs: 98.5%, 100% and 86.1%, and the shares over half of a reference, agree with a
 separate calculation.
 
@@ -313,6 +314,11 @@ translated segment, as a termbase can also make a model use its terms where they
 - **Places to look at, not errors**: another word of the source can have the same translation, a term can stand for a
   pronoun, and a person's translation has such places too (4, 12 and 15 in the three December texts).  The summary, the report
   and the descriptions of both tools ask the reader to go by the change.  There is no p and no interval: the places are few.
+  The descriptions ask the model to give the counts, with the reference's, whenever it gives the change in the preferred
+  term's share, as for the result by entry.  When `compare_runs` was tried in vocabula's Assistant without that, gpt-5.5
+  left out the reference's counts in one conversation and all of them in another.  With it, the reference's were still
+  left out, so the lines with the two counts in the answer end with the reference's (`Report.ReferenceHas`), and with
+  the number of segments it covers when that is fewer.
 - **Two translations** (`CompareResult.Added`, `AddedIn`, `ComparedPlace`): the places in the segments translated on both
   sides.  The answer has the counts, the change and the first five places only the second has.  The report lists all of
   those by term, the terms in the most segments first.
