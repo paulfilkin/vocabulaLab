@@ -196,11 +196,17 @@ Read, in this order:
 5. **Run to run.**  Two runs of the same condition differ too.  The share of term outcomes that differ between the
    conditions should be well above the share that differs between two runs of the same condition.
 6. **With a forbidden term.**  This should fall.
-7. **Consistent and mixed entries.**  Of the entries in two or more segments, the share with the same preferred or
+7. **Added and extra terms.**  The approved terms in segments where the source doesn't have them, or has them less often.
+   A clear rise with the termbase means that the model also puts its terms where they don't belong.  They are places to
+   look at, not errors, and the person's translation has some too, so go by the change.  In the report, read the places
+   that most runs with the termbase have and none without it.  In a text about machinery, a large model wrote
+   "Befestigungsmittel", the term for "fixing system", for "fixed by systems" in three of five runs with the termbase and
+   in none without it.
+8. **Consistent and mixed entries.**  Of the entries in two or more segments, the share with the same preferred or
    admitted term throughout, and the share that changes: a text that uses "Produkt" in some segments and the deprecated
    "Gerät" or another wording in others is mixed.  A mixed entry isn't always an error, as the wording can be a pronoun.
    The reference's shares are beside them.
-8. **Each run's sign test.**  This is McNemar's test in its exact form.  A p below 0.05 means that the pairs gained and
+9. **Each run's sign test.**  This is McNemar's test in its exact form.  A p below 0.05 means that the pairs gained and
    lost in that run are unlikely to be chance.  It counts every pair as separate evidence, also the pairs of one entry,
    so rely on the result by entry when the two differ.
 

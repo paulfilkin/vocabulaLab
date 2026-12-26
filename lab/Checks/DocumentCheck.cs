@@ -393,6 +393,28 @@ public static class DocumentCheck
     }
 
     /// <summary>
+    /// Each place a term is in a text, from the start, none overlapping: by the stemmer, or as it is with
+    /// <see cref="AsItIs"/>'s (null for an exact search).
+    /// </summary>
+    internal static List<(int Start, int End)> Occurrences(string text, string term, CultureInfo culture, Stemmer? stemmer)
+    {
+        var places = new List<(int Start, int End)>();
+        var from = 0;
+        while (from < text.Length && TranslationCheck.Contains(text[from..], term, culture, stemmer) is { Length: > 0 } found)
+        {
+            var at = text.IndexOf(found, from, StringComparison.Ordinal);
+            // Where it is a whole word, as the same letters can come earlier inside another one (guard in safeguard or guardrail).
+            bool Whole(int i) => (i == from || !char.IsLetterOrDigit(text[i - 1])) && (i + found.Length == text.Length || !char.IsLetterOrDigit(text[i + found.Length]));
+            if (stemmer is not null)
+                for (var i = at; i >= 0; i = text.IndexOf(found, i + 1, StringComparison.Ordinal))
+                    if (Whole(i)) { at = i; break; }
+            places.Add((at, at + found.Length));
+            from = at + found.Length;
+        }
+        return places;
+    }
+
+    /// <summary>
     /// A "stemmer" that leaves each word as it is, so <see cref="TranslationCheck.Contains"/> matches a term's words in
     /// order whatever separates them (a space or a hyphen), without inflected forms.
     /// </summary>

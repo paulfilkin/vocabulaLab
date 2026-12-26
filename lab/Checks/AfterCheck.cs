@@ -97,6 +97,11 @@ public sealed record AfterCheckResult(
 
     /// <summary>The source language's culture.</summary>
     public CultureInfo SourceCulture { get; init; } = CultureInfo.InvariantCulture;
+
+    /// <summary>The preferred terms the targets have where the source doesn't (<see cref="AddedTerms"/>), worked out when a comparison asks for them.</summary>
+    public IReadOnlyList<AddedPlace> Added => AddedWhenAsked.Value;
+
+    internal Lazy<List<AddedPlace>> AddedWhenAsked { get; init; } = new([]);
 }
 
 /// <summary>
@@ -165,6 +170,7 @@ public static class AfterCheck
         var entries = new List<AfterEntry>();
         var findings = new List<(int Segment, AfterFinding Finding)>();
         var covered = new HashSet<int>();
+        var checkable = new List<AddedTerms.Checkable>();
         var ids = termbase.EntryIds();
         foreach (var id in ids)
         {
@@ -183,10 +189,13 @@ public static class AfterCheck
                 found.Add(spellings[0]);
                 foreach (var i in exact.Concat(inflected)) termIn.TryAdd(i, spellings[0]);
             }
+            var item = TranslationCheck.Item(entry, source.Name, target.Name, status, null);
+            // Also an entry whose source term is in no segment: a target can have its term all the same.
+            if (item is not null) checkable.Add(new AddedTerms.Checkable(item, terms, termIn.Keys.ToHashSet()));
             if (termIn.Count == 0) continue;
             covered.UnionWith(termIn.Keys);
 
-            if (TranslationCheck.Item(entry, source.Name, target.Name, status, null) is not { } item)
+            if (item is null)
             {
                 var (_, note) = DocumentCheck.Targets(entry, source.Name, target.Name, status);
                 entries.Add(new AfterEntry(id, found, [], termIn.Count, 0, 0, 0, 0, 0, null, note ?? "no preferred target term"));
@@ -216,7 +225,12 @@ public static class AfterCheck
             pairs.Count - translated.Count, covered.Count, ids.Count,
             entries.OrderByDescending(e => e.Segments).ThenBy(e => e.Entry).ToList(),
             findings.OrderBy(f => f.Segment).ThenBy(f => f.Finding.Entry).Select(f => f.Finding).ToList(), readiness,
-            pairs.Select(s => new SegmentPair(s.Location, s.Source, !string.IsNullOrWhiteSpace(s.Target), s.Document, s.Target)).ToList(), project) { Regions = regions, SourceCulture = sourceCulture };
+            pairs.Select(s => new SegmentPair(s.Location, s.Source, !string.IsNullOrWhiteSpace(s.Target), s.Document, s.Target)).ToList(), project)
+        {
+            Regions = regions, SourceCulture = sourceCulture,
+            AddedWhenAsked = new(() => AddedTerms.Find(checkable, translated.Select((s, i) => (pairOf[i], s.Source, s.Target!)).ToList(),
+                sourceCulture, sourceStemmer, targetCulture, targetStemmer, cancel)),
+        };
     }
 
     /// <summary>The outcome in one target text, and the target term found: preferred as it is, preferred inflected, admitted.</summary>

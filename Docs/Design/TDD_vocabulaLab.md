@@ -175,7 +175,7 @@ SDLXLIFF targets and TMX, the refusals, the report, and the tool without a sourc
 the same script in another region; a termbase with both scripts.  The classes share one collection, as
 `DocumentTools.ReportFolder` is static, and `TestFiles` makes their SDLXLIFF files.
 
-## 4. Comparing two translations (`lab/Checks/CompareCheck.cs`, `EntryEffect.cs`, `ReferenceCheck.cs`, `ReferenceReport.cs`, `Statistics.cs`, `Report.cs`; tool `compare_translations`)
+## 4. Comparing two translations (`lab/Checks/CompareCheck.cs`, `EntryEffect.cs`, `ReferenceCheck.cs`, `ReferenceReport.cs`, `AddedTerms.cs`, `AddedTermsReport.cs`, `Statistics.cs`, `Report.cs`; tool `compare_translations`)
 
 Two translations of one source (with and without the termbase or a reference, human and machine), `.sdlxliff` and
 `.tmx` in any mix, against one termbase and language pair.
@@ -197,8 +197,9 @@ Two translations of one source (with and without the termbase or a reference, hu
   earlier counted the entries found with only one approved term, segments without one left out, and can't be compared
   with later ones.  Each rate is null when there is nothing to divide by.  The
   change is the second rate minus the first in percentage points (`TermEffect.Points`).  The pairs the second
-  improved (closer: second), made worse (closer: first) or left the same, and the net.  Pairs untranslated on either
-  side are left out of all of it and counted for each side: an empty target isn't a terminology choice.
+  improved (closer: second), made worse (closer: first) or left the same, and the net.  The pairs that gained and lost
+  the preferred term (`Gained`, `Lost`), without a test, as two translations can't show the model's own variation.  Pairs
+  untranslated on either side are left out of all of it and counted for each side: an empty target isn't a terminology choice.
 - **By entry** (`CompareResult.ByEntry`, `EntryEffect`, #77): how sure the change in the preferred term's share is.  The
   segments one entry is in aren't separate evidence, so the figures are over entries: each one's pairs translated on
   both sides, and its net change (the pairs that gained the preferred term minus those that lost it).
@@ -227,10 +228,10 @@ Two translations of one source (with and without the termbase or a reference, hu
   they are the same.
 - **Mixed entries** (`CompareResult.Mixed`): the entries mixed on either side over the pairs translated on both, with
   each side's renderings, the most segments first.
-- **Report**: `Summary` (the terminology effect, the change by entry with its three largest parts, the totals side by
-  side, the 15 entries that differ most, the first 15 mixed entries, the report's path), `Markdown` (the terminology
-  effect table with the change in points, the change by entry with every entry that changed, the totals table, every
-  entry, the mixed entries with the index of each mixed side, the segments that differ with both targets, the unpaired
+- **Report**: `Summary` (the terminology effect, the change by entry with its three largest parts, the added and extra
+  terms, the totals side by side, the 15 entries that differ most, the first 15 mixed entries, the report's path), `Markdown` (the terminology
+  effect table with the change in points, the change by entry with every entry that changed, the added and extra terms,
+  the totals table, every entry, the mixed entries with the index of each mixed side, the segments that differ with both targets, the unpaired
   segments, the entries that can't be checked, readiness), written as `compare_<first file>_<yyyyMMdd-HHmmss>.md`.
 - **Tool**: `compare_translations(first, second, termbase, sourceLanguage, targetLanguage, firstLabel, secondLabel,
   reference)`
@@ -261,6 +262,8 @@ references in the same way, and in Chinese to English six systems scored higher 
   can't tell a person's translation from a machine's: the parameter's description asks for a person's.
 - **Matching** (`ReferenceSegments`): by source text with its white space evened out, repeats in order.
   `score_translations` uses the same code (section 8).
+- **Added and extra terms** (`ReferenceComparison.Added`, #92): how many the two translations and the reference have, over
+  the segments translated in all three.
 - **The same segments** (`ReferenceComparison`): every share beside the reference is over the segment and entry pairs
   translated in both translations and in the reference, as shares over different segments can't be compared.  In the
   Machinery text of the December 2026 experiment, run 1 without the termbase has 84.3% in the first half and 76.5% in
@@ -284,10 +287,50 @@ references in the same way, and in Chinese to English six systems scored higher 
 
 **Tests** (`CompareCheckTests`, `RunsCheckTests`, `ProjectTests`): the shares of all three against values worked out by
 hand, with a segment missing from the reference and one untranslated in it; a repeated sentence; the entries listed;
-the same results as before without a reference, and every other line the same with one; several runs, one of them with an
-untranslated segment; a Studio project as the reference; the reports, the tools, the workbook and each refusal.
+the same results as before without a reference, and every other line the same with one, except the two that end with its
+added and extra terms; several runs, one of them with an untranslated segment; a Studio project as the reference; the
+reports, the tools, the workbook and each refusal.
 Checked by hand on the December runs: 98.5%, 100% and 86.1%, and the shares over half of a reference, agree with a
 separate calculation.
+
+### Added and extra terms (`AddedTerms`) (#92)
+
+The after check asks whether a term is used where the source has it.  This counts the other direction, over every
+translated segment, as a termbase can also make a model use its terms where they don't belong.
+
+- **A place** (`AddedPlace`) is a translated segment and a preferred target term.  **Added**: none of the term's source
+  terms is in the segment.  **Extra**: the source has them, but less often than the target has the term.  A term counts
+  once in a segment, however often it is there.  Entries whose source term is nowhere in the document count too.
+- **Entries that share a target term** (`AddedTerm`) are taken together, with all their source terms: preferred in one
+  and admitted in the other is shared too.  The key is the term's words (`DocumentCheck.WordsKey`).
+- **Inside another term**: a term that is inside an approved term of another entry, whose source term is in the segment,
+  belongs to that entry and isn't counted.  Without this rule and the one above, counting entry by entry gave 30 false
+  places in the December 2026 runs.
+- **Occurrences** (`DocumentCheck.Occurrences`): each place a term is in a text, as it is or inflected, none overlapping.
+  It takes the place where the form found is a whole word, so "guard" isn't counted in "guardrail" or "safeguard".  The
+  sample of the term check (section 5) counts with it too.
+- **Inflected** forms count and are marked when no form in the segment is the term as it is.  The stemmer can match
+  another word: "Anwendung" (use) is found for "Anwender" (user).
+- **Places to look at, not errors**: another word of the source can have the same translation, a term can stand for a
+  pronoun, and a person's translation has such places too (4, 12 and 15 in the three December texts).  The summary, the report
+  and the descriptions of both tools ask the reader to go by the change.  There is no p and no interval: the places are few.
+  The descriptions ask the model to give the counts, with the reference's, whenever it gives the change in the preferred
+  term's share, as for the result by entry.  When `compare_runs` was tried in vocabula's Assistant without that, gpt-5.5
+  left out the reference's counts in one conversation and all of them in another.  With it, the reference's were still
+  left out, so the lines with the two counts in the answer end with the reference's (`Report.ReferenceHas`), and with
+  the number of segments it covers when that is fewer.
+- **Two translations** (`CompareResult.Added`, `AddedIn`, `ComparedPlace`): the places in the segments translated on both
+  sides.  The answer has the counts, the change and the first five places only the second has.  The report lists all of
+  those by term, the terms in the most segments first.
+- **Only when asked for** (`AfterCheckResult.Added`): worked out when a comparison reads it, so `check_document` doesn't
+  spend the time.
+
+**Tests** (`AddedTermsTests`, `RunsCheckTests`, `SampleTests`): counts against values worked out by hand for a term added,
+an extra one, one both sides have, an inflected form, a target term two entries share, a term inside a longer one, an
+admitted term and a segment untranslated on one side; the pairs gained and lost; the reference; several runs and one run;
+occurrences beside words that start or end with the term, and in a script without spaces; the answers, the reports and
+no place at all.  Checked by hand on the December 2026 runs: the counts of the three OpenAI experiments agree with a separate
+calculation, and every line the answers and reports had before is the same.
 
 ## 5. Review workbook and scoring (`lab/Checks/ReviewWorkbook.cs`, `ReviewSummary.cs`, `CompareWorkbook.cs`, `CompareReview.cs`, `CombinedReview.cs`, `CombinedReviewReport.cs`, `EntryDependence.cs`, `CheckSample.cs`, `SampleWorkbook.cs`, `SampleReview.cs`, `SampleReport.cs`, `Statistics.cs`, `Report.cs`; tools `summarise_review`, `combine_reviews`, `sample_term_check`)
 
@@ -648,7 +691,7 @@ its `run.json`.
   as the report explains: the intervals, the sign tests of single runs, and another call with another baseline.  With one
   comparison nothing changes.
 - **Each run**: `CompareCheck` on its pair, the baseline's file first: the terminology effect (section 4),
-  the pairs that gained and lost the preferred term, and the exact sign test on those two counts (McNemar's test in
+  the pairs that gained and lost the preferred term (`TermEffect`), and the exact sign test on those two counts (McNemar's test in
   its exact form).  It counts every pair as separate evidence, and the summary and report point that out.
 - **Over the runs** (`Spread`): for each share (preferred, preferred or admitted, forbidden, consistent and mixed
   entries), the baseline's, the condition's and the change: the mean, lowest, highest and the mean's 95% confidence
@@ -662,6 +705,11 @@ its `run.json`.
 - **Run to run** (`Variation`): for every two runs of one condition, the share of segments whose text differs and of
   segment and entry pairs whose term outcome (rank, forbidden) differs, averaged; and the same between the two
   conditions of each run.  Segments untranslated in either are left out.
+- **Added and extra terms** (`RunsComparison.Added`, `AddedOverRuns`, #92): the places of section 4 in a run, the mean,
+  lowest and highest, for the baseline, the condition and the change.  How many places only one of the two conditions has
+  in the same run, beside how many only one of two runs of the same condition has (each two runs, the mean of both ways
+  round, in the segments compared in both).  The report lists every place with the number of runs of each condition that
+  have it, those with the largest rise first; the answer has the first five with a rise.
 - **Warnings**: a run without both files or with nothing translated in one (left out), untranslated segments, a run
   not finished, a termbase whose SHA-256 isn't the record's, and more than one model name returned.
 - **Beside a reference** (`RunsComparison.Reference`): section 4's table for all the runs, when one is given.

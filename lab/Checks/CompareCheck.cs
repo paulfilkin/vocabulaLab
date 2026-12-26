@@ -87,6 +87,10 @@ public sealed record TermEffect(int Compared, int UntranslatedFirst, int Untrans
 {
     public int Net => Improved - Worse;
 
+    /// <summary>The pairs that have the preferred term in the second translation and not in the first, and the other way round.</summary>
+    public int Gained { get; init; }
+    public int Lost { get; init; }
+
     /// <summary>The second rate minus the first, in percentage points; null when either is.</summary>
     public static double? Points(double? first, double? second) => first is null || second is null ? null : (second - first) * 100;
 }
@@ -134,9 +138,22 @@ public sealed record CompareResult(
             var (first, second) = (Consistency(both, f => f.First), Consistency(both, f => f.Second));
             return new TermEffect(both.Count, Findings.Count(f => f.First.Outcome is null), Findings.Count(f => f.Second.Outcome is null),
                 SideRates.Of(both.Select(f => f.First).ToList(), first), SideRates.Of(both.Select(f => f.Second).ToList(), second),
-                both.Count(f => f.Closer == 2), both.Count(f => f.Closer == 1), both.Count(f => !f.Differs), first.Count(e => e.Repeated));
+                both.Count(f => f.Closer == 2), both.Count(f => f.Closer == 1), both.Count(f => !f.Differs), first.Count(e => e.Repeated))
+            {
+                Gained = both.Count(f => f.First.Rank < 3 && f.Second.Rank == 3),
+                Lost = both.Count(f => f.First.Rank == 3 && f.Second.Rank < 3),
+            };
         }
     }
+
+    /// <summary>
+    /// The places where a side has a preferred term that the source doesn't have, or has it more often than the source
+    /// does (<see cref="AddedTerms"/>), in the segments translated on both sides and in their order.
+    /// </summary>
+    public IReadOnlyList<ComparedPlace> Added { get; init; } = [];
+
+    /// <summary>How many of those places one side has.</summary>
+    public AddedCounts AddedIn(bool first) => AddedCounts.Of(Added.Select(p => first ? p.First : p.Second));
 
     /// <summary>The entries mixed on either side over the pairs translated on both, with how each side rendered them; the most segments first.</summary>
     public IReadOnlyList<(EntryConsistency First, EntryConsistency Second)> Mixed()
@@ -228,12 +245,20 @@ public static class CompareCheck
             using var termbase = TtbTermbase.Open(termbasePath, readOnly: true);
             readiness = termbase.CheckReadiness(used, cancel: cancel);
         }
-        var paired = pairs.OrderBy(p => p.A).Select(p => new ComparePair(a.Pairs[p.A].Location, b.Pairs[p.B].Location, a.Pairs[p.A].Source,
-            a.Pairs[p.A].Target, b.Pairs[p.B].Target)).ToList();
-        return new CompareResult(first, second, labelA, labelB, termbasePath, a.SourceLanguage, a.TargetLanguage, pairs.Count,
-            onlyInFirst, onlyInSecond, entries, findings, uncheckedEntries, readiness, paired)
+        var inOrder = pairs.OrderBy(p => p.A).Select(p => (p.A, p.B, Pair: new ComparePair(a.Pairs[p.A].Location, b.Pairs[p.B].Location, a.Pairs[p.A].Source,
+            a.Pairs[p.A].Target, b.Pairs[p.B].Target))).ToList();
+        var (addedA, addedB) = (a.Added.ToLookup(p => p.Segment), b.Added.ToLookup(p => p.Segment));
+        var added = inOrder.Where(p => p.Pair.Translated).SelectMany(p =>
         {
-            Reference = reference?.Beside(a.Pairs, pairs.Select(p => p.A).Order().ToList(), placed, cancel),
+            var (inA, inB) = (addedA[p.A].ToDictionary(x => x.Term.Key), addedB[p.B].ToDictionary(x => x.Term.Key));
+            return inA.Keys.Union(inB.Keys).Select(key => new ComparedPlace(p.A, p.Pair, inA.GetValueOrDefault(key), inB.GetValueOrDefault(key)))
+                .OrderBy(x => x.Term.Entries[0]);
+        }).ToList();
+        return new CompareResult(first, second, labelA, labelB, termbasePath, a.SourceLanguage, a.TargetLanguage, pairs.Count,
+            onlyInFirst, onlyInSecond, entries, findings, uncheckedEntries, readiness, inOrder.Select(p => p.Pair).ToList())
+        {
+            Added = added,
+            Reference = reference?.Beside(a.Pairs, inOrder.Select(p => (p.A, p.Pair.Translated)).ToList(), placed, added, cancel),
         };
     }
 

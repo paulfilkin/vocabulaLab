@@ -10,8 +10,11 @@ namespace VocabulaLab.Checks;
 /// untranslated in each file, the terminology effect, and the segment and entry pairs that gained or lost the preferred
 /// term against the baseline.
 /// </summary>
-public sealed record RunFigures(int Run, int Segments, int UntranslatedFirst, int UntranslatedSecond, TermEffect Effect, int Gained, int Lost)
+public sealed record RunFigures(int Run, int Segments, int UntranslatedFirst, int UntranslatedSecond, TermEffect Effect)
 {
+    public int Gained => Effect.Gained;
+    public int Lost => Effect.Lost;
+
     /// <summary>The exact sign test on the pairs that gained and lost the preferred term (McNemar's test, exact); null when none did.</summary>
     public double? P => CompareReview.SignTest(Gained, Lost);
 }
@@ -42,6 +45,9 @@ public sealed record RunsComparison(
 {
     /// <summary>The runs beside a person's translation; null when no reference was given.</summary>
     public BesideReference? Reference { get; init; }
+
+    /// <summary>The preferred terms used where the source doesn't have them (<see cref="AddedTerms"/>), over the runs.</summary>
+    public required AddedOverRuns Added { get; init; }
 
     /// <summary>The runs whose share with the preferred term was higher, lower and the same in the condition as in its baseline.</summary>
     public (int Higher, int Lower, int Same) Direction
@@ -160,13 +166,9 @@ public static class RunsCheck
     /// <summary>One comparison from its runs' results, with a warning for each run that has untranslated segments.</summary>
     private static RunsComparison Compared(Pair pair, List<(int Run, CompareResult Result)> compared, List<string> warnings)
     {
-        var runs = compared.Select(c =>
-        {
-            var both = c.Result.Findings.Where(f => f.First.Outcome is not null && f.Second.Outcome is not null).ToList();
-            return new RunFigures(c.Run, c.Result.Pairs.Count,
-                c.Result.Pairs.Count(p => string.IsNullOrWhiteSpace(p.FirstTarget)), c.Result.Pairs.Count(p => string.IsNullOrWhiteSpace(p.SecondTarget)),
-                c.Result.Effect, both.Count(f => f.First.Rank < 3 && f.Second.Rank == 3), both.Count(f => f.First.Rank == 3 && f.Second.Rank < 3));
-        }).ToList();
+        var runs = compared.Select(c => new RunFigures(c.Run, c.Result.Pairs.Count,
+            c.Result.Pairs.Count(p => string.IsNullOrWhiteSpace(p.FirstTarget)), c.Result.Pairs.Count(p => string.IsNullOrWhiteSpace(p.SecondTarget)),
+            c.Result.Effect)).ToList();
         var (one, other) = (pair.Baseline, pair.Condition) == (Condition.Without.Name, Condition.With.Name) ? ("without the termbase", "with it") : ($"'{pair.Baseline}'", $"'{pair.Condition}'");
         foreach (var r in runs.Where(r => r.UntranslatedFirst + r.UntranslatedSecond > 0))
             warnings.Add(pair.Warning($"Run {r.Run} has untranslated segments ({one} {r.UntranslatedFirst}, {other} {r.UntranslatedSecond}, of {r.Segments}): its figures leave out the terms in them."));
@@ -182,6 +184,7 @@ public static class RunsCheck
         return new RunsComparison(pair.Baseline, pair.Condition, runs, figures, EntryEffect.Of(results), Within(first), Within(second), Differences(first.Zip(second)))
         {
             Reference = BesideReference.Of(results),
+            Added = AddedOverRuns.Of(results),
         };
     }
 
