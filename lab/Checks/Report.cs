@@ -572,13 +572,13 @@ public static partial class Report
 
     private const string ByEntryNote = "The test decides, and the interval shows the size: when few entries changed, the interval can leave out 0 although the test shows nothing.  A segment can hold several entries, so the entries aren't fully separate from each other either.";
 
-    /// <summary>The change by entry in sentences: the entries, the change with its interval and test, and what the test shows.</summary>
-    internal static IEnumerable<string> EntryLines(EntryEffect e)
+    /// <summary>The change by entry in sentences: the entries, the change with its interval and test, and what the test shows.  <paramref name="term"/> is the kind of term whose share it is of.</summary>
+    internal static IEnumerable<string> EntryLines(EntryEffect e, string term = "preferred")
     {
         yield return string.Create(Invariant, $"Entries: {e.Entries.Count}; with a change in their share: {e.Changed.Count} (higher {e.Changed.Count(c => c.Net > 0)}, lower {e.Changed.Count(c => c.Net < 0)}).");
         if (e.P is not { } p)
         {
-            yield return "No entry's share of the preferred term changed, so there is nothing to test.";
+            yield return $"No entry's share of the {term} term changed, so there is nothing to test.";
             yield break;
         }
         var interval = e.Interval is { } i ? string.Create(Invariant, $"95% interval {i.Low:+0.0;-0.0;0.0} to {i.High:+0.0;-0.0;0.0} points") : "no interval, as there is only one entry";

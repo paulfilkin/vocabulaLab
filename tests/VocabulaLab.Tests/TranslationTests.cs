@@ -379,6 +379,60 @@ public sealed class TranslationTests : IDisposable
     }
 
     [Fact]
+    public async Task Leaving_out_the_forbidden_terms_goes_through_the_tools()
+    {
+        var service = new StandIn();
+        var (answer, id) = await Started(service, 2, "without", "with", "noforbidden");
+        Assert.Contains("Forbidden terms: 1 of the 3 entries in the text has one, in 1 of the 3 places (a segment with an entry).  'noforbidden' isn't sent them.  With fewer than 6 such entries, the test by entry can't show a difference in how often they are used.", answer);
+
+        var record = JsonNode.Parse(File.ReadAllText(Path.Combine(TranslateTools.RunsFolder, id, TranslationRun.RecordName)))!;
+        var conditions = record["conditions"]!.AsArray();
+        Assert.Equal([("without", null), ("with", "without"), ("noforbidden", "with")], conditions.Select(c => (c!["name"]!.GetValue<string>(), c["comparedWith"]?.GetValue<string>())));
+        Assert.Null(conditions[1]!["forbidden"]);
+        var forbidden = conditions[2]!["forbidden"]!;
+        Assert.Equal((3, 3, 1, 1), (forbidden["inText"]!.GetValue<int>(), forbidden["inTextPlaces"]!.GetValue<int>(), forbidden["entries"]!.AsArray().Count, forbidden["places"]!.GetValue<int>()));
+        // Its requests have the terms of 'with' and nothing on terms not to use.
+        var prompt = conditions[2]!["systemPrompt"]!.GetValue<string>();
+        Assert.DoesNotContain("doNotUse", prompt);
+        var sent = service.Requests.Where(r => r.Body["system"]!.GetValue<string>() == prompt).ToList();
+        Assert.Equal(6, sent.Count);
+        Assert.All(sent, r => Assert.DoesNotContain("doNotUse", r.User));
+        Assert.Contains(sent, r => r.User.Contains("Drucker", StringComparison.Ordinal));
+        Assert.Contains(service.Requests, r => r.User.Contains("doNotUse", StringComparison.Ordinal));
+
+        // The stand-in uses the preferred terms it is given, so neither has the forbidden one.
+        var compared = CompareTools.CompareRuns(id, cancellationToken: TestContext.Current.CancellationToken);
+        // 'with' has none, so the figure's own line ends with what the run can't show, whichever side 'with' is on.
+        const string OnlyWorse = "; 'with' has none, so leaving them out can only do the same or worse here\n";
+        Assert.Matches(@"\n- Entries that have a forbidden term, with that term: 'with' 0\.0%[^\n]+" + OnlyWorse, compared);
+        // It is in the list of the comparisons too, and only for 'noforbidden'.
+        Assert.Matches(@"\n- 'noforbidden' against 'with': [^\n]+: no entry changed; of the entries that have a forbidden term, with that term: 'with' 0\.0%, 'noforbidden' 0\.0%" + OnlyWorse, compared);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(compared, "; of the entries that have a forbidden term"));
+        Assert.Matches(@"\n- Entries that have a forbidden term, with that term: 'noforbidden' 0\.0%[^\n]+" + OnlyWorse, CompareTools.CompareRuns(id, baseline: "noforbidden", cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Contains("- The change in the share with the forbidden term, by entry: Entries: 1; with a change in their share: 0 (higher 0, lower 0).  No entry's share of the forbidden term changed, so there is nothing to test.", compared);
+        Assert.Contains("- Neither 'with' nor 'noforbidden' has a forbidden term of these entries in any run\n", compared);
+        Assert.DoesNotContain("Places with a forbidden term", compared);
+    }
+
+    [Fact]
+    public async Task Six_entries_with_a_forbidden_term_are_enough_for_the_test_by_entry()
+    {
+        DocumentTools.ReportFolder = _folder;
+        TranslateTools.Handler = new StandIn();
+        TranslateTools.KeySource = _ => Key;
+        var termbase = Path.Combine(_folder, "Six.ttb");
+        File.Copy(_termbase, termbase);
+        string[] parts = ["lid", "fuse", "button", "lever", "cover"];
+        using (var tb = TtbTermbase.Open(termbase))
+            foreach (var part in parts) Add(tb, part, ($"Teil {part}", "preferred"), ($"Ding {part}", "deprecated"));
+        // With the printer that is six, and the paper tray has none.
+        var source = TestFiles.Sdlxliff(_folder, "six.sdlxliff", "en-GB", "de-DE", ("The printer and the paper tray.", null), ("The lid, the fuse, the button, the lever and the cover of the printer.", null));
+        var answer = TranslateTools.RunTranslations(source, termbase, "anthropic", "test-model", conditions: ["with", "noforbidden"]);
+        await TranslationJobs.Wait(TranslationJobs.Find(answer.Split(' ')[2].TrimEnd(':'))!);
+        Assert.Matches(@"Forbidden terms: 6 of the 7 entries in the text have one, in 7 of the 8 places \(a segment with an entry\)\.  'noforbidden' isn't sent them\.\r?\n", answer);
+    }
+
+    [Fact]
     public async Task A_termbase_above_the_limit_is_sent_only_when_it_is_raised()
     {
         var service = new StandIn();
@@ -446,7 +500,7 @@ public sealed class TranslationTests : IDisposable
         string Refused(params string[] conditions) => Assert.Throws<McpException>(() =>
             TranslateTools.RunTranslations(_source, _termbase, "anthropic", "test-model", conditions: conditions)).Message;
 
-        Assert.Contains("There is no condition 'other'.  The conditions are: without, with, unrelated, whole, wrong10, wrong25, wrong50.", Refused("without", "other"));
+        Assert.Contains("There is no condition 'other'.  The conditions are: without, with, unrelated, whole, wrong10, wrong25, wrong50, noforbidden.", Refused("without", "other"));
         Assert.Contains("The condition 'with' is named twice", Refused("with", "without", "WITH"));
         Assert.Empty(service.Requests);
         Assert.False(Directory.Exists(TranslateTools.RunsFolder));

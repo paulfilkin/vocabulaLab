@@ -197,6 +197,11 @@ all three there are four, so the test by entry needs at least eight entries that
 entries that can improve; it doesn't show how many can get worse.  The help has more (section 8, "Mistakes in the
 termbase").
 
+**Optional: without the forbidden terms.**  To see whether the model has to be told which terms not to use, name the
+condition "noforbidden" too.  It is `with` without the deprecated and superseded terms and the sentence about them.  Of the
+example's 46 entries, 6 have such a term, in 98 of its 274 places, so the test by entry needs all six to change the same
+way.  The help has more (section 8, "Leaving out the forbidden terms").
+
 ### Step 4: does the model use the terms?
 
 If you will also review the translations, let someone else do this step, or do it after step 6.  Its figures can
@@ -250,6 +255,11 @@ the right term, how often the wrong one, and whether the other entries change to
 term, as a form found there can be another word: "drucken" (to print) counts as "Drucker".  A model that uses the wrong term nearly
 every time follows the termbase without question, so the termbase has to be right.  To see whether a termbase with
 that many mistakes is still better than none, ask for the comparison again with `without` as the baseline.
+
+"'noforbidden' against 'with'" shows what naming the forbidden terms does.  Go by the figures for the entries that have a
+forbidden term.  A higher share with that term in `noforbidden` means that naming it helps; a lower one, that naming it
+suggests it.  When neither has any, the terms made no difference here.  That is likely with a large model: in our tests gpt-5.5
+used none once it had the termbase.
 
 When the interval over the runs leaves out 0 and the change isn't shown by entry, the model follows the termbase on this
 text, but the change may come from a few terms.  More runs don't help then; a text with more different terms does.

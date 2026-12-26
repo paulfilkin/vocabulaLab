@@ -565,7 +565,7 @@ You can also ask for:
 | Setting | What it does |
 |---|---|
 | Runs | How many times the text is translated in each condition: 1 unless you ask for more, at most 50. |
-| Conditions | `without` and `with` unless you name others.  `without` alone is for planning (above).  `unrelated` is a control, `whole` sends the whole termbase, and `wrong10`, `wrong25` and `wrong50` send some wrong entries (all below).  A run with one condition can't be compared. |
+| Conditions | `without` and `with` unless you name others.  `without` alone is for planning (above).  `unrelated` is a control, `whole` sends the whole termbase, `wrong10`, `wrong25` and `wrong50` send some wrong entries, and `noforbidden` leaves out the forbidden terms (all below).  A run with one condition can't be compared. |
 | Batch size | Segments in a request: 10 unless you ask for another number, at most 50.  Use fewer when replies are cut off. |
 | Instructions | Text added to the instructions of every condition, such as the audience or the style. |
 | Temperature | From 0 to 2, not for Anthropic.  Left to the service when you don't give one. |
@@ -660,6 +660,27 @@ other's.
 `compare_runs` compares each of them with `with`.  To see whether a termbase with that many wrong entries is still better
 than none, ask for `without` as the baseline.
 
+### Leaving out the forbidden terms
+
+`with` tells the model which terms not to use: the deprecated and superseded ones.  Naming a term may keep the model from
+using it, or may suggest it.  The condition `noforbidden` shows which:
+
+> Translate C:\\Work\\guide.txt into German with Anthropic's claude-opus-5-6 and C:\\Work\\Company.ttb, five runs, with the
+> conditions "without", "with" and "noforbidden".
+
+It is `with` without the forbidden terms and without the sentence that tells the model not to use them.  The preferred
+and admitted terms are the same.
+
+- **Use a termbase with forbidden terms.**  The answer gives how many of the entries in the text have one, and in how many
+  places: a place is a segment and an entry found in it.  The run is refused when no entry in the text has one.  With
+  fewer than six, the test by entry can't show a difference in how often they are used.
+- **Expect little with a large model.**  In December 2026, gpt-5.5 used no forbidden term once it had the termbase, in
+  2,530 places over five runs of three texts.  With such a model the run can only show whether leaving the terms out does
+  harm.  A small local model still used one in 11 of 294 places, over three runs of one text.
+
+`compare_runs` compares `noforbidden` with `with`.  When neither has a forbidden term, the model didn't need to be told
+in this text.  That doesn't show that it never does.
+
 ### The figures over all the runs
 
 > Compare all the runs of that translation run.
@@ -687,6 +708,13 @@ than none, ask for `without` as the baseline.
   another entry's longer term can still get its right term from that one.  The places where a wrong entry still has its
   right term are listed, all of them in the report, with the form found: look at those first that have another form, as it
   can be another word.  In one run, "drucken" (to print) counted as "Drucker", and no wrong entry had its right term.
+- **Entries that have a forbidden term**, in a run with `noforbidden`: in how many of their places the translation has that
+  term and in how many the preferred one, in both conditions, and the change in the first by entry.  The figure over all
+  the places ("With a forbidden term") also counts entries that have none, so a difference looks smaller there.  The test
+  by entry is a test of its own, and isn't in the correction for several comparisons (below).  The places with a forbidden
+  term are listed with the form found, all of them in the report.  A form can be another word here too.  When `with` has
+  no forbidden term, the first figure ends with a note that leaving them out can only do the same or worse.  With several
+  comparisons, the answer's list of them has that figure and the note too.
 - **Beside the reference**, when you name a person's translation in the question: its shares beside the means over the
   runs, as in section 7.
 - **Run to run**: how many segments two runs of the same condition translate differently, and how many term outcomes

@@ -32,16 +32,16 @@ public static partial class Report
     }
 
     /// <summary>
-    /// The end of the right term's line: in how many of its places it was found only as another form, and the first of
+    /// The end of a share's line: in how many of its places the term was found only as another form, and the first of
     /// those; empty when there are none.  It is there as well as in the list of places, as the model left the list out and
     /// passed on a share that was another word.
     /// </summary>
-    private static string OtherForms(WrongUse w, int top = 5)
+    private static string OtherForms(IEnumerable<IReadOnlyList<string>> inflected, int places, string where = "", int top = 5)
     {
-        var other = w.StillRight.Where(p => p.Inflected).ToList();
+        var other = inflected.ToList();
         if (other.Count == 0) return "";
-        var forms = other.SelectMany(p => p.Found).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        return string.Create(Invariant, $"; in '{w.Condition}' found only as another form in {other.Count} of {w.StillRight.Count} place{(w.StillRight.Count == 1 ? "" : "s")}, which can be another word: ")
+        var forms = other.SelectMany(f => f).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return string.Create(Invariant, $"; {where}found only as another form in {other.Count} of {places} place{(places == 1 ? "" : "s")}, which can be another word: ")
             + string.Join(", ", forms.Take(top)) + (forms.Count > top ? ", …" : "");
     }
 
@@ -51,7 +51,7 @@ public static partial class Report
     private static IEnumerable<string> WrongLines(WrongUse w, RunsComparison r)
     {
         string Line(string what, FigureAcrossRuns f) => $"{what}: {SideBySide((r.Baseline, r.Condition), ShareText(f.First), ShareText(f.Second))}; change {PointsText(f.Change)}";
-        yield return Line("Wrong entries, with the right term", w.Right) + OtherForms(w);
+        yield return Line("Wrong entries, with the right term", w.Right) + OtherForms(w.StillRight.Where(p => p.Inflected).Select(p => p.Found), w.StillRight.Count, $"in '{w.Condition}' ");
         yield return Line("Wrong entries, with the wrong term", w.Wrong);
         yield return Line("Other entries, with the preferred term", w.Others) + string.Create(Invariant, $"; {w.OthersChanged} of {w.OtherEntries} entries changed");
         yield return string.Create(Invariant, $"'{w.Condition}' has {w.InRun} wrong entr{(w.InRun == 1 ? "y" : "ies")} in a run, in {w.Places.Mean:0.#} places")
