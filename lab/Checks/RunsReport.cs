@@ -28,18 +28,18 @@ public static partial class Report
     {
         var sb = new StringBuilder();
         RunsHeading(sb, r, "\n");
-        if (r.Comparisons is [var only]) ComparisonSummary(sb, only);
+        if (r.Comparisons is [var only]) ComparisonSummary(sb, only, null);
         else
         {
             sb.Append(Invariant, $"\nThe {r.Comparisons.Count} comparisons, by the preferred term's share (the mean of the runs) and the test by entry:\n");
             foreach (var c in r.Comparisons)
-                sb.Append(Invariant, $"- {Title(c)}: {Rate(c.Figures[0].First?.Mean)} / {Rate(c.Figures[0].Second?.Mean)}, change {Points(c.Figures[0].Change)}; entries changed {c.ByEntry.Changed.Count}; {TestText(c.ByEntry)}: {Verdict(c.ByEntry)}\n");
+                sb.Append(Invariant, $"- {Title(c)}: {SideBySide((c.Baseline, c.Condition), Rate(c.Figures[0].First?.Mean), Rate(c.Figures[0].Second?.Mean))}; change {Points(c.Figures[0].Change)}; entries changed {c.ByEntry.Changed.Count}; {TestText(c.ByEntry)}: {Verdict(c.ByEntry)}\n");
             sb.Append("- ").Append(SeveralNote).Append('\n');
             foreach (var c in r.Comparisons)
             {
                 sb.Append(Invariant, $"\n=== {Title(c)} ===\n");
                 RunsCompared(sb, r, c, "\n");
-                ComparisonSummary(sb, c);
+                ComparisonSummary(sb, c, (c.Baseline, c.Condition));
             }
         }
         if (r.Warnings.Count > 0) sb.Append("\nWarnings:\n");
@@ -49,19 +49,28 @@ public static partial class Report
         return sb.ToString();
     }
 
-    private static void ComparisonSummary(StringBuilder sb, RunsComparison r)
+    /// <summary>
+    /// Two translations' figures, and the reference's, side by side; each with whose it is when <paramref name="names"/> are
+    /// given.  One of several comparisons has them, as its title names the condition before its baseline, the other way round
+    /// than the figures, and a model that passes the figures on leaves out the heading with their order.
+    /// </summary>
+    private static string SideBySide((string First, string Second)? names, string first, string second, string? reference = null) => names is { } n
+        ? $"'{n.First}' {first}, '{n.Second}' {second}{(reference is null ? "" : $", the reference {reference}")}"
+        : $"{first} / {second}{(reference is null ? "" : $" / {reference}")}";
+
+    private static void ComparisonSummary(StringBuilder sb, RunsComparison r, (string First, string Second)? names)
     {
         var sides = Sides.Of(r);
         sb.Append(Invariant, $"\nOver the runs, {sides.Both}, and the change (mean; lowest to highest; 95% confidence interval):\n");
-        foreach (var f in r.Figures) sb.Append(Invariant, $"- {f.Name}: {ShareText(f.First)} / {ShareText(f.Second)}; change {PointsText(f.Change)}\n");
+        foreach (var f in r.Figures) sb.Append(Invariant, $"- {f.Name}: {SideBySide(names, ShareText(f.First), ShareText(f.Second))}; change {PointsText(f.Change)}\n");
         sb.Append(Invariant, $"- {DirectionText(r, sides)}\n");
         sb.Append(Invariant, $"- {RunsEntriesNote}\n");
         ByEntrySummary(sb, r.ByEntry);
         if (r.ByEntry.Changed.Count > 0) sb.Append("- ").Append(TwoIntervalsNote).Append('\n');
-        AddedSummary(sb, r, sides);
-        ReferenceSummary(sb, r.Reference, sides.First, sides.Second);
+        AddedSummary(sb, r, sides, names);
+        ReferenceSummary(sb, r.Reference, sides.First, sides.Second, names);
         sb.Append(Invariant, $"\nEach run, preferred term {sides.Both}, with the exact sign test on the pairs gained and lost.  ").Append(PairsTestNote).Append('\n');
-        foreach (var x in r.Runs) sb.Append(Invariant, $"- run {x.Run}: {Rate(x.Effect.First.Preferred)} / {Rate(x.Effect.Second.Preferred)} ({Change(x.Effect.First.Preferred, x.Effect.Second.Preferred)}); gained {x.Gained}, lost {x.Lost}, {SignText(x.P)}\n");
+        foreach (var x in r.Runs) sb.Append(Invariant, $"- run {x.Run}: {SideBySide(names, Rate(x.Effect.First.Preferred), Rate(x.Effect.Second.Preferred))} ({Change(x.Effect.First.Preferred, x.Effect.Second.Preferred)}); gained {x.Gained}, lost {x.Lost}, {SignText(x.P)}\n");
         sb.Append("\nRun to run (segments whose text differs; segment and entry pairs whose term outcome differs):\n");
         foreach (var (name, v) in VariationRows(r, sides)) sb.Append(Invariant, $"- {name}: {Rate(v.Text)}; {Rate(v.Terms)} ({Comparisons(v)})\n");
     }

@@ -288,12 +288,24 @@ public sealed class RunsCheckTests : IDisposable
         var (text, summary) = (Report.Markdown(r), Report.Summary(r, null));
 
         Assert.Contains("The 2 comparisons, by the preferred term's share", summary);
-        Assert.Contains("- 'with' against 'without': 33.3% / 88.9%, change +55.6 points; entries changed 2; p = 0.5, corrected = 1: too few entries to tell", summary);
-        Assert.Contains("- 'noforbidden' against 'with': 88.9% / 55.6%, change -33.3 points; entries changed 2; p = 0.5, corrected = 1: too few entries to tell", summary);
+        Assert.Contains("- 'with' against 'without': 'without' 33.3%, 'with' 88.9%; change +55.6 points; entries changed 2; p = 0.5, corrected = 1: too few entries to tell", summary);
+        Assert.Contains("- 'noforbidden' against 'with': 'with' 88.9%, 'noforbidden' 55.6%; change -33.3 points; entries changed 2; p = 0.5, corrected = 1: too few entries to tell", summary);
         Assert.Contains("=== 'noforbidden' against 'with' ===\nRuns compared: 3 of 3.", summary);
         Assert.Contains("Over the runs, without / with the termbase, and the change", summary);
         Assert.Contains("Over the runs, 'with' / 'noforbidden', and the change", summary);
         Assert.Contains("- Runs with a higher preferred-term share in 'noforbidden' than in 'with': 1; lower: 2; the same: 0.", summary);
+        // The titles name the condition first and the figures give the baseline first, so each figure has its name.
+        var third = summary[summary.IndexOf("=== 'noforbidden' against 'with' ===", StringComparison.Ordinal)..];
+        Assert.Contains("- Preferred term: 'with' 88.9% (66.7 to 100.0; CI ", third);
+        Assert.Contains("), 'noforbidden' 55.6% (0.0 to 100.0; CI ", third);
+        Assert.Contains("- Added: 'with' 0.0 (0 to 0), 'noforbidden' 0.0 (0 to 0); change 0.0; the reference has 0\n", third);
+        Assert.Contains("- Preferred term: 'with' 88.9%, 'noforbidden' 55.6%, the reference 66.7%\n", third);
+        Assert.Contains("- Added terms: 'with' 0, 'noforbidden' 0, the reference 0; Extra terms: 'with' 0, 'noforbidden' 0, the reference 0, in the 4 segments", third);
+        Assert.Contains("- run 3: 'with' 100.0%, 'noforbidden' 0.0% (-100.0 points)", third);
+        Assert.DoesNotMatch(@"(?m)^- .*\d[%)]? / [-\d]", summary);
+        // With one comparison the figures are as they were.
+        Assert.Contains("- Added: 0.0 (0 to 0) / 0.0 (0 to 0); change 0.0\n", Report.Summary(One(), null));
+        Assert.Contains("- run 3: 0.0% / 100.0% (+100.0 points)", Report.Summary(One(), null));
 
         Assert.Contains("| 'with' against 'without' | 3 of 3 | 33.3% | 88.9% | +55.6 points | 2 | 0.5 | 1 | too few entries to tell |", text);
         Assert.Contains("| 'noforbidden' against 'with' | 3 of 3 | 88.9% | 55.6% | -33.3 points | 2 | 0.5 | 1 | too few entries to tell |", text);

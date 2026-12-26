@@ -171,6 +171,18 @@ run.
 If segments fail, the status lists them.  A few do no harm, as they are left out of both sides.  If many do, start
 again with smaller batches ("in batches of 5").
 
+**Optional: a control.**  To show that a gain comes from the right terms and not from having any glossary in the
+instructions, ask for a third condition in the same run:
+
+> Translate C:\\Examples\\vocabulaLab\\MDR vigilance\\mdr-vigilance-en.txt from English into German with Anthropic's
+> claude-opus-5-6 and C:\\Examples\\vocabulaLab\\MDR vigilance\\MDR.ttb, five runs, with the conditions "without", "with"
+> and "unrelated".
+
+`unrelated` sends each segment as many entries as `with` does, drawn at random from those that have nothing to do with the
+segments around it.  Decide on it before step 1: it takes about three quarters more input tokens, and the second
+comparison is corrected for, so the test by entry needs at least seven entries that change and not six.  Give the number
+of comparisons when you ask for the plan: "for two comparisons".
+
 ### Step 4: does the model use the terms?
 
 If you will also review the translations, let someone else do this step, or do it after step 6.  Its figures can
@@ -209,6 +221,11 @@ Read, in this order:
 9. **Each run's sign test.**  This is McNemar's test in its exact form.  A p below 0.05 means that the pairs gained and
    lost in that run are unlikely to be chance.  It counts every pair as separate evidence, also the pairs of one entry,
    so rely on the result by entry when the two differ.
+
+With the control of step 3 there are two comparisons.  Go by the corrected p of each.  "'unrelated' against 'with'" should
+show a clear fall in the preferred term's share: then the right terms make the difference.  If the share hardly falls, the
+gain doesn't come from the right terms.  The figure for the unrelated terms used shows how often the model wrote a term that has
+nothing to do with the segment because it was told to.
 
 When the interval over the runs leaves out 0 and the change isn't shown by entry, the model follows the termbase on this
 text, but the change may come from a few terms.  More runs don't help then; a text with more different terms does.
@@ -308,7 +325,8 @@ source's SHA-256 (all in `run.json`), who reviewed, and the COMET model if you u
 
 - **Other texts, languages and models.**  The intervals cover this model on this text; the one by entry also covers other
   terms like these.  Repeat the experiment on other texts before drawing a general conclusion.
-- **Other ways of giving terminology.**  The Lab sends each segment's own terms, not the whole glossary.
+- **Other ways of giving terminology.**  The Lab sends each segment's own terms, or unrelated ones as a control, not the
+  whole glossary.
 - **A reviewer can guess.**  The workbook hides which translation is which, but it lists each segment's approved terms,
   so a reviewer may work out which version used them.
 - **One entry, or a few.**  The figures without each entry show whether one entry carries the result.  Two that act

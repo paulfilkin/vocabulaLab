@@ -293,7 +293,11 @@ public sealed class ScoreTests : IDisposable
         var text = ScoreTools.ScoreTranslations(reference, run: "three", cancellationToken: Cancel);
         Assert.Contains("- 'with' against 'without', chrF, 7 segments: mean +", text);
         Assert.Contains("better 7, worse 0, the same 0; sign test p = 0.0156, corrected for the 2 comparisons = 0.0313", text);
-        Assert.Contains("=== 'noforbidden' against 'with'; first: with, second: noforbidden ===", text);
+        // The titles name the condition first and the figures give the baseline first, so each figure has its name.
+        var third = text[text.IndexOf("=== 'noforbidden' against 'with' ===\n\nWhole files:\n", StringComparison.Ordinal)..];
+        Assert.Contains("- Run 1: chrF 'with' 100.0, 'noforbidden' ", third);
+        Assert.Contains("\nBy segment, the score of 'noforbidden' minus that of 'with':\n- chrF, 6 segments: mean -", third);
+        Assert.DoesNotMatch(@"(?m)^- .*\d\)? / [-\d]", text);
         // The run left out is a warning of each comparison, given once with its name.
         Assert.Contains("- 'with' against 'without': run 2 is left out", text);
         Assert.Contains("- 'noforbidden' against 'with': run 2 is left out", text);
@@ -310,6 +314,8 @@ public sealed class ScoreTests : IDisposable
         text = ScoreTools.ScoreTranslations(reference, run: "three", cometFile: CometJson(folder), cancellationToken: Cancel);
         Assert.Contains("- 'with' against 'without', COMET, 7 segments: mean +0.3000", text);
         Assert.Contains("- 'noforbidden' against 'with', COMET, 6 segments: mean -0.3000", text);
+        Assert.Matches(@"- Run 1: chrF 'with' 100\.0, 'noforbidden' \d+\.\d \(-\d+\.\d\), COMET 'with' \d\.\d{4}, 'noforbidden' \d\.\d{4} \(-0\.3000\)\n", text);
+        Assert.DoesNotMatch(@"(?m)^- .*\d\)? / [-\d]", text);
 
         // Another baseline, for all of them.
         text = ScoreTools.ScoreTranslations(reference, run: "three", baseline: "without", cancellationToken: Cancel);
@@ -317,6 +323,32 @@ public sealed class ScoreTests : IDisposable
         Assert.Contains("no condition 'other'", Assert.Throws<McpException>(() => ScoreTools.ScoreTranslations(reference, run: "three", baseline: "other", cancellationToken: Cancel)).Message);
         Assert.Contains("The baseline is a condition of a run", Assert.Throws<McpException>(() =>
             ScoreTools.ScoreTranslations(reference, first: reference, second: reference, baseline: "without", cancellationToken: Cancel)).Message);
+    }
+
+    [Fact]
+    public void The_scores_over_the_runs_have_the_names_of_their_conditions()
+    {
+        DocumentTools.ReportFolder = Path.Combine(_folder, "reports");
+        var run = Path.Combine(TranslateTools.RunsFolder, "two");
+        Directory.CreateDirectory(run);
+        var files = new JsonArray();
+        for (var r = 1; r <= 2; r++)
+            foreach (var (name, prefix) in new[] { ("without", "Anders: "), ("with", ""), ("noforbidden", "Falsch: ") })
+            {
+                Tmx($"run{r}-{name}.tmx", [prefix + "Übersetzung Nummer 1."], ["Source 1."], run);
+                files.Add(new JsonObject { ["file"] = $"run{r}-{name}.tmx", ["translated"] = 1 });
+            }
+        JsonObject Named(string name, string? partner) => new() { ["name"] = name, ["comparedWith"] = partner };
+        File.WriteAllText(Path.Combine(run, "run.json"), new JsonObject
+        {
+            ["state"] = "done", ["runs"] = 2, ["sourceLanguage"] = "English (EN-GB)", ["targetLanguage"] = "German (DE-DE)", ["files"] = files,
+            ["conditions"] = new JsonArray(Named("without", null), Named("with", "without"), Named("noforbidden", "with")),
+        }.ToJsonString());
+
+        var text = ScoreTools.ScoreTranslations(Tmx("ref.tmx", ["Übersetzung Nummer 1."], ["Source 1."]), run: "two", cancellationToken: Cancel);
+        Assert.Contains("- over the runs, chrF: 'with' 100.0 (100.0 to 100.0; CI 100.0 to 100.0), 'noforbidden' ", text);
+        Assert.Contains("), 'with' 100.0 (100.0 to 100.0; CI 100.0 to 100.0); change +", text);
+        Assert.DoesNotMatch(@"(?m)^- .*\d\)? / [-\d]", text);
     }
 
     [Fact]

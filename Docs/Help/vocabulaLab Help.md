@@ -550,7 +550,7 @@ The plan covers the use of terms.  Whether the translation gets better takes the
 > Translate C:\\Examples\\vocabulaLab\\printer-guide.txt into German with Anthropic's claude-opus-5-6, without and
 > with C:\\Examples\\vocabulaLab\\Office.ttb, three runs.
 
-Each run translates every segment twice, once in each **condition**:
+Each run translates every segment once in each **condition**, so twice unless you ask for another one:
 
 - **without** the termbase: the instructions only;
 - **with** it: the same instructions, plus, for each segment, the termbase entries whose source term is in it, with
@@ -565,11 +565,12 @@ You can also ask for:
 | Setting | What it does |
 |---|---|
 | Runs | How many times the text is translated in each condition: 1 unless you ask for more, at most 50. |
-| Conditions | `without` and `with` unless you name one of them alone.  `without` alone is for planning (above).  A run with one condition can't be compared. |
+| Conditions | `without` and `with` unless you name others.  `without` alone is for planning (above), and `unrelated` is a control (below).  A run with one condition can't be compared. |
 | Batch size | Segments in a request: 10 unless you ask for another number, at most 50.  Use fewer when replies are cut off. |
 | Instructions | Text added to the instructions of every condition, such as the audience or the style. |
 | Temperature | From 0 to 2, not for Anthropic.  Left to the service when you don't give one. |
 | Seed | Not for Anthropic.  Leave it out of an experiment: with the same seed, a service may repeat the same translation. |
+| Draw seed | Only for `unrelated`: the number that draws the same entries again, such as for another model. |
 
 The run works in the background.  The Assistant answers at once with the run's ID, how many segments and requests it
 will take, and its folder.  Ask how it is going:
@@ -583,6 +584,30 @@ on.  Compare a run's two files as in section 7, the one without the termbase fir
 > "without termbase" and "with termbase".
 
 Then have the blind review workbook reviewed and summarised (section 7).
+
+### A control: unrelated entries
+
+A gain with the termbase can come from the right terms, or from having any glossary in the instructions.  A third
+condition, `unrelated`, tells them apart:
+
+> Translate C:\\Work\\guide.txt into German with Anthropic's claude-opus-5-6 and C:\\Work\\Company.ttb, five runs, with the
+> conditions "without", "with" and "unrelated".
+
+It has the instructions of `with` and as many entries for each segment, drawn at random from the same termbase, but none
+that has to do with the segments of the same request.  An entry isn't drawn when its source term is in one of them, or
+when one of its target terms is, or has inside it, a target term of an entry found there: "unvollständige Maschine"
+would give away "Maschine".
+
+- **Name all three conditions.**  The comparison needs them in one run, so an earlier run without `unrelated` can't be
+  added to.  It costs about as much as `with`.
+- **The same entries go in every run**, so that the runs differ by the model only.  The answer gives the number drawn and
+  the draw's seed.
+- **A small termbase may have too few.**  The answer then gives how many are missing, and refuses the run when there are
+  none at all.  Fewer segments in a request leave more to draw from.  The printer guide is too small for this in batches
+  of 10: every entry of Office.ttb that could be sent is in it.
+
+`compare_runs` compares `unrelated` with `with`.  A clearly lower share means that the right terms make the difference.
+To see whether a glossary of unrelated terms does harm by itself, ask for `without` as the baseline.
 
 ### The figures over all the runs
 
@@ -603,6 +628,8 @@ Then have the blind review workbook reviewed and summarised (section 7).
   condition has: when the first figure isn't above the second, the difference can be the model's own variation.  The report
   lists every place with the number of runs of each condition that have it.  One in most of the runs with the termbase
   and none without it is the first to read.
+- **Unrelated terms used**, in a run with that condition: how many of the entries sent to it have their preferred term in
+  the translation, beside how many have in the other condition, which wasn't sent them.
 - **Beside the reference**, when you name a person's translation in the question: its shares beside the means over the
   runs, as in section 7.
 - **Run to run**: how many segments two runs of the same condition translate differently, and how many term outcomes
@@ -612,12 +639,12 @@ Then have the blind review workbook reviewed and summarised (section 7).
   out and segments left untranslated.
 
 A run with more than two conditions has several comparisons: each condition with the one it is meant to be compared with,
-so with the termbase against without it.  They come first, side by side.  The more comparisons you make, the easier it is
+so `with` against `without`, and `unrelated` against `with`.  They come first, side by side.  The more comparisons you make, the easier it is
 for one to have a small p by chance, so the test by entry of each is corrected for all of them (Holm's method): go by the
 **corrected p**.  To compare all the conditions with one of them instead, name it as the baseline.  Decide that before you
 look at the figures: the comparisons of a second report aren't counted in the first one's correction.
-`score_translations` (below) makes the same comparisons, and corrects its sign tests in the same way.  Today the Lab has
-the two conditions above, so there is one comparison and nothing to correct.
+`score_translations` (below) makes the same comparisons, and corrects its sign tests in the same way.  A run with the
+termbase and without it has one comparison and nothing to correct.
 
 The two intervals of the change answer different questions.  The one over the runs covers whether this model would do it
 again on this text; the one by entry, whether other terms would show it too.  When the first leaves out 0 and the change
@@ -658,8 +685,8 @@ To score two files of your own, name them in place of the run and give the langu
 
 `run.json`, in the run's folder, records what was sent and what came back, so the experiment can be described and
 repeated: the provider, the model asked for and **the model name each response gave**, the address, the settings, the
-exact instructions of each condition, the source's and termbase's SHA-256 (which show whether a file changed between
-runs), the tokens used, the time taken and the segments that failed.  If the model name returned changes between runs,
+exact instructions of each condition, the entries drawn for `unrelated` and their seed, the source's and termbase's
+SHA-256 (which show whether a file changed between runs), the tokens used, the time taken and the segments that failed.  If the model name returned changes between runs,
 the service changed models during the experiment.
 
 If vocabula closes during a run, the run stops.  The files finished before that are complete and stay, and the status

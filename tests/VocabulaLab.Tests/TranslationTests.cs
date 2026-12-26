@@ -182,10 +182,10 @@ public sealed class TranslationTests : IDisposable
 
         // Of the three terms, 'without' has none, 'with' all and the third the printer's.
         var compared = CompareTools.CompareRuns(id, cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Contains("- 'with' against 'without': 0.0% / 100.0%, change +100.0 points", compared);
-        Assert.Contains("- 'printer-only' against 'with': 100.0% / 33.3%, change -66.7 points", compared);
+        Assert.Contains("- 'with' against 'without': 'without' 0.0%, 'with' 100.0%; change +100.0 points", compared);
+        Assert.Contains("- 'printer-only' against 'with': 'with' 100.0%, 'printer-only' 33.3%; change -66.7 points", compared);
         compared = CompareTools.CompareRuns(id, baseline: "without", cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Contains("- 'printer-only' against 'without': 0.0% / 33.3%, change +33.3 points", compared);
+        Assert.Contains("- 'printer-only' against 'without': 'without' 0.0%, 'printer-only' 33.3%; change +33.3 points", compared);
 
         var reference = TestFiles.Sdlxliff(_folder, "reference.sdlxliff", "en-GB", "de-DE", ("The printer is ready.", "DE The Drucker is ready."),
             ("Connect the power cable.", "DE Connect the Netzkabel."), ("Close the lid.", "DE Close the lid."), ("Open the paper tray.", "DE Open the Papierfach."), ("Press the button.", "DE Press the button."));
@@ -193,6 +193,71 @@ public sealed class TranslationTests : IDisposable
         Assert.Contains("- 'with' against 'without', chrF, 5 segments: mean +", scored);
         Assert.Contains("better 3, worse 0, the same 2; sign test p = 0.25, corrected for the 2 comparisons = 0.5", scored);
         Assert.Contains("better 0, worse 2, the same 3; sign test p = 0.5, corrected for the 2 comparisons = 0.5", scored);
+    }
+
+    [Fact]
+    public async Task Unrelated_entries_go_through_the_tools()
+    {
+        var service = new StandIn();
+        var (answer, id) = await Started(service, 2, "without", "with", "unrelated");
+        // Requests of two segments: the printer and the cable have only the tray to draw from, and the tray one of those two.
+        Assert.Contains("Unrelated entries: 3 drawn for 3 segments, the same in every run, with seed ", answer);
+        Assert.DoesNotContain("missing", answer);
+
+        var folder = TranslateTools.FolderOf(id);
+        var record = JsonNode.Parse(File.ReadAllText(Path.Combine(folder, TranslationRun.RecordName)))!;
+        var conditions = record["conditions"]!.AsArray();
+        Assert.Equal([("without", null), ("with", "without"), ("unrelated", "with")], conditions.Select(c => (c!["name"]!.GetValue<string>(), c["comparedWith"]?.GetValue<string>())));
+        // The prompt is that of 'with', and only the condition that draws has a draw.
+        Assert.Equal(conditions[1]!["systemPrompt"]!.GetValue<string>(), conditions[2]!["systemPrompt"]!.GetValue<string>());
+        Assert.Equal([false, false, true], conditions.Select(c => c!.AsObject().ContainsKey("drawn")));
+        var drawn = conditions[2]!["drawn"]!;
+        Assert.Equal(["seed", "needed", "missing", "segmentsShort", "segments"], drawn.AsObject().Select(p => p.Key));
+        Assert.Contains($"with seed {drawn["seed"]}.", answer);
+        Assert.Equal((3, 0, 0), (drawn["needed"]!.GetValue<int>(), drawn["missing"]!.GetValue<int>(), drawn["segmentsShort"]!.GetValue<int>()));
+        var segments = drawn["segments"]!.AsArray().Select(s => (s!["segment"]!.GetValue<int>(), s["entries"]!.AsArray().Select(e => e!.GetValue<int>()).Single())).ToList();
+        Assert.Equal([1, 2, 4], segments.Select(s => s.Item1));
+        using (var tb = TtbTermbase.Open(_termbase, readOnly: true))
+            Assert.Equal(["paper tray", "paper tray"], segments.Take(2).Select(s => tb.GetEntry(s.Item2)!.Language("English")!.Terms.Single().Text));
+
+        // Both runs send the same: 'Papierfach' with the first two segments, where only this condition sends it.
+        var sent = service.Requests.Select(r => r.User).Where(u => u.Contains("The printer is ready.", StringComparison.Ordinal) && u.Contains("Papierfach", StringComparison.Ordinal)).ToList();
+        Assert.Equal(2, sent.Count);
+        Assert.Equal(sent[0], sent[1]);
+        Assert.DoesNotContain("Drucker", sent[0]);
+
+        // The stand-in uses a term only where the segment has its source term, so none of the unrelated ones.
+        var compared = CompareTools.CompareRuns(id, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Contains("- 'unrelated' against 'with': 'with' 100.0%, 'unrelated' 0.0%; change -100.0 points", compared);
+        Assert.Equal(2, compared.Split("Unrelated terms used: ").Length);
+        Assert.Contains("- Unrelated terms used: 'with' 0.0 (0 to 0), 'unrelated' 0.0 (0 to 0); 'unrelated' was sent 3 in a run\n", compared);
+
+        // The seed draws the same entries again, for another model.
+        var again = TranslateTools.RunTranslations(_source, _termbase, "anthropic", "test-model", batchSize: 2, conditions: ["with", "unrelated"], drawSeed: drawn["seed"]!.GetValue<int>());
+        var second = again.Split(' ')[2].TrimEnd(':');
+        await TranslationJobs.Wait(TranslationJobs.Find(second)!);
+        var repeated = JsonNode.Parse(File.ReadAllText(Path.Combine(TranslateTools.FolderOf(second), TranslationRun.RecordName)))!["conditions"]![1]!["drawn"]!;
+        Assert.Equal(drawn.ToJsonString(), repeated.ToJsonString());
+    }
+
+    [Fact]
+    public async Task Missing_unrelated_entries_are_in_the_answer()
+    {
+        DocumentTools.ReportFolder = _folder;
+        TranslateTools.Handler = new StandIn();
+        TranslateTools.KeySource = _ => Key;
+        var source = TestFiles.Sdlxliff(_folder, "short.sdlxliff", "en-GB", "de-DE", ("Connect the power cable to the printer.", null), ("Open the paper tray.", null));
+        var longer = TestFiles.Sdlxliff(_folder, "longer.sdlxliff", "en-GB", "de-DE", ("Connect the power cable to the printer.", null), ("Close the lid.", null), ("Open the paper tray.", null));
+        async Task<string> Answer(int batch, string source)
+        {
+            var answer = TranslateTools.RunTranslations(source, _termbase, "anthropic", "test-model", batchSize: batch, conditions: ["with", "unrelated"]);
+            await TranslationJobs.Wait(TranslationJobs.Find(answer.Split(' ')[2].TrimEnd(':'))!);
+            return answer;
+        }
+        Assert.Matches(@"Unrelated entries: 2 drawn for 2 segments, the same in every run, with seed \d+\.  1 of the 3 needed is missing, in 1 segment: the termbase has too few entries that have nothing to do with the request\.\r?\n", await Answer(1, source));
+        Assert.Contains("nothing to do with the request.  A smaller batch size leaves more to draw from.", await Answer(2, longer));
+        // With both segments in one request there is none, and nothing is sent.
+        Assert.Contains("There is no entry to draw for the condition 'unrelated'", (await Assert.ThrowsAsync<McpException>(() => Answer(2, source))).Message);
     }
 
     [Fact]
@@ -242,7 +307,7 @@ public sealed class TranslationTests : IDisposable
         string Refused(params string[] conditions) => Assert.Throws<McpException>(() =>
             TranslateTools.RunTranslations(_source, _termbase, "anthropic", "test-model", conditions: conditions)).Message;
 
-        Assert.Contains("There is no condition 'other'.  The conditions are: without, with.", Refused("without", "other"));
+        Assert.Contains("There is no condition 'other'.  The conditions are: without, with, unrelated.", Refused("without", "other"));
         Assert.Contains("The condition 'with' is named twice", Refused("with", "without", "WITH"));
         Assert.Empty(service.Requests);
         Assert.False(Directory.Exists(TranslateTools.RunsFolder));

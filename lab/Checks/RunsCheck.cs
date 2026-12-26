@@ -49,6 +49,9 @@ public sealed record RunsComparison(
     /// <summary>The preferred terms used where the source doesn't have them (<see cref="AddedTerms"/>), over the runs.</summary>
     public required AddedOverRuns Added { get; init; }
 
+    /// <summary>The unrelated terms used, when one of the two conditions was sent some; null otherwise.</summary>
+    public UnrelatedUse? Unrelated { get; init; }
+
     /// <summary>The runs whose share with the preferred term was higher, lower and the same in the condition as in its baseline.</summary>
     public (int Higher, int Lower, int Same) Direction
     {
@@ -118,7 +121,7 @@ public static class RunsCheck
         if (compared.Count == 0)
             throw new CheckException($"No run in {folder} has both of its files translated, so there is nothing to compare.  {string.Join("  ", warnings)}");
 
-        var comparisons = compared.Select(c => Compared(c.Pair, c.Results, warnings)).ToList();
+        var comparisons = compared.Select(c => Compared(c.Pair, c.Results, record, warnings)).ToList();
         var corrected = Statistics.Holm(comparisons.Select(c => c.ByEntry.P).ToList());
         comparisons = comparisons.Select((c, i) => c with { ByEntry = c.ByEntry with { Comparisons = comparisons.Count, CorrectedP = corrected[i] } }).ToList();
         var any = compared[0].Results[0].Result;
@@ -164,7 +167,7 @@ public static class RunsCheck
     }
 
     /// <summary>One comparison from its runs' results, with a warning for each run that has untranslated segments.</summary>
-    private static RunsComparison Compared(Pair pair, List<(int Run, CompareResult Result)> compared, List<string> warnings)
+    private static RunsComparison Compared(Pair pair, List<(int Run, CompareResult Result)> compared, JsonNode record, List<string> warnings)
     {
         var runs = compared.Select(c => new RunFigures(c.Run, c.Result.Pairs.Count,
             c.Result.Pairs.Count(p => string.IsNullOrWhiteSpace(p.FirstTarget)), c.Result.Pairs.Count(p => string.IsNullOrWhiteSpace(p.SecondTarget)),
@@ -185,8 +188,14 @@ public static class RunsCheck
         {
             Reference = BesideReference.Of(results),
             Added = AddedOverRuns.Of(results),
+            Unrelated = new[] { pair.Condition, pair.Baseline }.Select(name => Drawn(record, name) is { } drawn ? UnrelatedUse.Of(name, drawn, results) : null).FirstOrDefault(u => u is not null),
         };
     }
+
+    /// <summary>The entries a condition's record has as drawn, by the segment's number; null for one that drew none.</summary>
+    private static Dictionary<int, IReadOnlySet<int>>? Drawn(JsonNode record, string condition) =>
+        record["conditions"]?.AsArray().FirstOrDefault(c => c?["name"]?.GetValue<string>() == condition)?["drawn"]?["segments"]?.AsArray()
+            .ToDictionary(s => s!["segment"]!.GetValue<int>(), s => (IReadOnlySet<int>)s!["entries"]!.AsArray().Select(e => e!.GetValue<int>()).ToHashSet());
 
     /// <summary>A warning when the run's record isn't of a finished run.</summary>
     private static void Unfinished(string folder, JsonNode record, List<string> warnings)
