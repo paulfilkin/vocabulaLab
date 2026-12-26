@@ -261,6 +261,64 @@ public sealed class TranslationTests : IDisposable
     }
 
     [Fact]
+    public async Task The_whole_termbase_goes_through_the_tools()
+    {
+        var service = new StandIn();
+        var (answer, id) = await Started(service, 2, "without", "with", "whole");
+        // 5 segments in requests of two, twice.
+        Assert.Contains("Whole termbase: 3 entries with each of the 6 requests of 'whole': 3 in the text, 0 not in it.  So the run can't show whether entries that aren't in the text get in the way.", answer);
+
+        var record = JsonNode.Parse(File.ReadAllText(Path.Combine(TranslateTools.FolderOf(id), TranslationRun.RecordName)))!;
+        var conditions = record["conditions"]!.AsArray();
+        Assert.Equal([("without", null), ("with", "without"), ("whole", "with")], conditions.Select(c => (c!["name"]!.GetValue<string>(), c["comparedWith"]?.GetValue<string>())));
+        Assert.Equal([false, false, true], conditions.Select(c => c!.AsObject().ContainsKey("whole")));
+        var whole = conditions[2]!["whole"]!;
+        Assert.Equal(["entries", "inText", "terms"], whole.AsObject().Select(p => p.Key));
+        Assert.Equal((3, 3), (whole["entries"]!.GetValue<int>(), whole["inText"]!.GetValue<int>()));
+
+        // Each of its requests has the terms of the record, once and before the segments, which have none.
+        var prompt = conditions[2]!["systemPrompt"]!.GetValue<string>();
+        Assert.Contains(Condition.Whole.Paragraph!, prompt);
+        var sent = service.Requests.Where(r => r.Body["system"]!.GetValue<string>() == prompt).Select(r => JsonNode.Parse(r.User)!.AsObject()).ToList();
+        Assert.Equal(6, sent.Count);
+        Assert.All(sent, m =>
+        {
+            Assert.Equal(["terms", "segments"], m.Select(p => p.Key));
+            Assert.True(JsonNode.DeepEquals(whole["terms"], m["terms"]));
+            Assert.All(m["segments"]!.AsArray(), s => Assert.Equal(["id", "text"], s!.AsObject().Select(p => p.Key)));
+        });
+        // No other request has terms for all the segments.
+        Assert.Equal(12, service.Requests.Count(r => !JsonNode.Parse(r.User)!.AsObject().ContainsKey("terms")));
+
+        // The stand-in uses the terms wherever they are, so 'whole' does as well as 'with'.
+        var compared = CompareTools.CompareRuns(id, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Contains("- 'whole' against 'with': 'with' 100.0%, 'whole' 100.0%; change 0.0 points", compared);
+        compared = CompareTools.CompareRuns(id, baseline: "without", cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Contains("- 'whole' against 'without': 'without' 0.0%, 'whole' 100.0%; change +100.0 points", compared);
+    }
+
+    [Fact]
+    public async Task A_termbase_above_the_limit_is_sent_only_when_it_is_raised()
+    {
+        var service = new StandIn();
+        DocumentTools.ReportFolder = _folder;
+        TranslateTools.Handler = service;
+        TranslateTools.KeySource = _ => Key;
+        string Run(int? limit) => TranslateTools.RunTranslations(_source, _termbase, "anthropic", "test-model", batchSize: 2, runs: 2, conditions: ["with", "whole"], maxEntries: limit);
+
+        Assert.Contains("The condition 'whole' would send 3 entries with each of its 6 requests, and the limit is 2,", Assert.Throws<McpException>(() => Run(2)).Message);
+        Assert.Contains("(maxEntries) must be at least 1", Assert.Throws<McpException>(() => Run(0)).Message);
+        Assert.Empty(service.Requests);
+        Assert.False(Directory.Exists(TranslateTools.RunsFolder));
+        foreach (var limit in new int?[] { 3, null })
+        {
+            var answer = Run(limit);
+            Assert.Contains("Whole termbase: 3 entries", answer);
+            await TranslationJobs.Wait(TranslationJobs.Find(answer.Split(' ')[2].TrimEnd(':'))!);
+        }
+    }
+
+    [Fact]
     public async Task A_condition_that_fails_leaves_the_others_to_compare()
     {
         Condition.Added = [PrinterOnly];
@@ -307,7 +365,7 @@ public sealed class TranslationTests : IDisposable
         string Refused(params string[] conditions) => Assert.Throws<McpException>(() =>
             TranslateTools.RunTranslations(_source, _termbase, "anthropic", "test-model", conditions: conditions)).Message;
 
-        Assert.Contains("There is no condition 'other'.  The conditions are: without, with, unrelated.", Refused("without", "other"));
+        Assert.Contains("There is no condition 'other'.  The conditions are: without, with, unrelated, whole.", Refused("without", "other"));
         Assert.Contains("The condition 'with' is named twice", Refused("with", "without", "WITH"));
         Assert.Empty(service.Requests);
         Assert.False(Directory.Exists(TranslateTools.RunsFolder));
@@ -531,7 +589,8 @@ public sealed class TranslationTests : IDisposable
                     Content = new StringContent("""{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}""", Encoding.UTF8, "application/json"),
                 };
 
-            var segments = JsonNode.Parse(user)!["segments"]!.AsArray();
+            var message = JsonNode.Parse(user)!;
+            var segments = message["segments"]!.AsArray();
             var dropped = Drop?.Invoke(segments.Select(s => s!["text"]!.GetValue<string>()).ToList());
             var reply = new JsonObject();
             foreach (var s in segments)
@@ -539,9 +598,10 @@ public sealed class TranslationTests : IDisposable
                 var text = s!["text"]!.GetValue<string>();
                 if (text == dropped) continue;
                 var translated = "DE " + text;
-                foreach (var t in s["terms"]?.AsArray() ?? [])
+                var terms = s["terms"] ?? message["terms"]; // Its own, or those for all the segments.
+                foreach (var t in terms?.AsArray() ?? [])
                     translated = translated.Replace(t!["source"]!.GetValue<string>(), t["preferred"]![0]!.GetValue<string>(), StringComparison.Ordinal);
-                if (s["terms"] is null) translated = translated.Replace("printer", "Printer", StringComparison.Ordinal);
+                if (terms is null) translated = translated.Replace("printer", "Printer", StringComparison.Ordinal);
                 reply[s["id"]!.GetValue<string>()] = translated;
             }
             var text1 = "```json\n" + reply.ToJsonString() + "\n```";

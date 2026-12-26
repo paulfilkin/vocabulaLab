@@ -565,12 +565,13 @@ You can also ask for:
 | Setting | What it does |
 |---|---|
 | Runs | How many times the text is translated in each condition: 1 unless you ask for more, at most 50. |
-| Conditions | `without` and `with` unless you name others.  `without` alone is for planning (above), and `unrelated` is a control (below).  A run with one condition can't be compared. |
+| Conditions | `without` and `with` unless you name others.  `without` alone is for planning (above).  `unrelated` is a control, and `whole` sends the whole termbase (both below).  A run with one condition can't be compared. |
 | Batch size | Segments in a request: 10 unless you ask for another number, at most 50.  Use fewer when replies are cut off. |
 | Instructions | Text added to the instructions of every condition, such as the audience or the style. |
 | Temperature | From 0 to 2, not for Anthropic.  Left to the service when you don't give one. |
 | Seed | Not for Anthropic.  Leave it out of an experiment: with the same seed, a service may repeat the same translation. |
 | Draw seed | Only for `unrelated`: the number that draws the same entries again, such as for another model. |
+| Most entries | Only for `whole`: the most entries it may send with each request, 500 unless you ask for more. |
 
 The run works in the background.  The Assistant answers at once with the run's ID, how many segments and requests it
 will take, and its folder.  Ask how it is going:
@@ -609,6 +610,30 @@ would give away "Maschine".
 `compare_runs` compares `unrelated` with `with`.  A clearly lower share means that the right terms make the difference.
 To see whether a glossary of unrelated terms does harm by itself, ask for `without` as the baseline.
 
+### The whole termbase in every request
+
+The Lab picks the terms for each segment.  Someone who pastes a glossary into a chat sends all of it.  The condition
+`whole` does the same, so you can see whether picking the terms makes a difference:
+
+> Translate C:\\Work\\guide.txt into German with Anthropic's claude-opus-5-6 and C:\\Work\\Company.ttb, five runs, with the
+> conditions "without", "with" and "whole".
+
+Each request has every entry with a preferred target term once, before the segments, with all its source terms.  The
+segments have no terms of their own, and the instructions are those of `with` but for where the terms are.
+
+- **Use a termbase much larger than the text.**  The answer gives the number of entries sent, how many of them are in the
+  text and how many aren't.  With few that aren't, the run can't show whether they get in the way.
+- **The cost grows with the termbase.**  An entry took about 40 tokens in the experiment of December 2026, so 500 entries add about 20,000
+  tokens to every request.  A termbase with more is refused before anything is sent, with the number of entries and
+  requests.  To send it all the same, ask for a higher limit.  Larger batches need fewer requests.
+- **A model on your own computer** may have room for a small glossary only.  Ollama takes about 4,000 tokens by default on a
+  graphics card with less than 24 GB, for the terms, the segments and the reply together, and a longer request may be cut
+  without a message.  Set `OLLAMA_CONTEXT_LENGTH` higher first.
+
+`compare_runs` compares `whole` with `with`.  Look at the added terms too: they show whether the model uses terms of the
+glossary where the source doesn't have them.  When no change is shown, that doesn't prove that the whole termbase does as
+well: the interval by entry shows how much worse it could still be.
+
 ### The figures over all the runs
 
 > Compare all the runs of that translation run.
@@ -639,7 +664,7 @@ To see whether a glossary of unrelated terms does harm by itself, ask for `witho
   out and segments left untranslated.
 
 A run with more than two conditions has several comparisons: each condition with the one it is meant to be compared with,
-so `with` against `without`, and `unrelated` against `with`.  They come first, side by side.  The more comparisons you make, the easier it is
+so `with` against `without`, and `unrelated` and `whole` against `with`.  They come first, side by side.  The more comparisons you make, the easier it is
 for one to have a small p by chance, so the test by entry of each is corrected for all of them (Holm's method): go by the
 **corrected p**.  To compare all the conditions with one of them instead, name it as the baseline.  Decide that before you
 look at the figures: the comparisons of a second report aren't counted in the first one's correction.
@@ -685,7 +710,7 @@ To score two files of your own, name them in place of the run and give the langu
 
 `run.json`, in the run's folder, records what was sent and what came back, so the experiment can be described and
 repeated: the provider, the model asked for and **the model name each response gave**, the address, the settings, the
-exact instructions of each condition, the entries drawn for `unrelated` and their seed, the source's and termbase's
+exact instructions of each condition, the entries drawn for `unrelated` and their seed, the terms sent for `whole`, the source's and termbase's
 SHA-256 (which show whether a file changed between runs), the tokens used, the time taken and the segments that failed.  If the model name returned changes between runs,
 the service changed models during the experiment.
 
@@ -820,6 +845,7 @@ The Lab stops with a message that explains what to do.  The Assistant passes it 
 | The service has no model '…' | Check the model's name as the service writes it, and for `openai_compatible` the address. |
 | An OpenAI-compatible service needs its address | Give it, such as `http://localhost:11434/v1/` for Ollama. |
 | The Anthropic API takes no temperature or seed | Ask again without them. |
+| The condition 'whole' would send … entries | The termbase has more entries than the limit.  Ask for a higher one if the cost is right, use a smaller termbase, or leave the condition out. |
 | There is no run …, or no run.json in … | Give the run's ID or folder as the Assistant gave it.  If you don't have it, look in the `runs` folder (section 10). |
 | There is no termbase at …, where the run had it | The termbase has moved since the run.  Give its path now. |
 | No run in … has both of its files translated | The run stopped early, or its segments failed.  Ask how the run went, then translate again. |

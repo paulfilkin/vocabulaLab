@@ -16,7 +16,7 @@ public sealed record SourceUnit(int Number, string Location, string Source, IRea
 /// <summary>
 /// What the model is sent.  The system prompt is the same for every condition except for its paragraph on the
 /// terminology (<see cref="Condition.Paragraph"/>); the user message is the batch as JSON, with the terms the condition
-/// sends with each segment.  The reply must be a JSON object from segment number to translation.
+/// sends with each segment, or once for all of them.  The reply must be a JSON object from segment number to translation.
 /// </summary>
 public static class Prompt
 {
@@ -39,27 +39,33 @@ public static class Prompt
         return text;
     }
 
-    public static string User(IReadOnlyList<SourceUnit> batch, Condition condition)
+    /// <summary>The batch as JSON; the entries of <paramref name="whole"/> come first when the condition sends the whole termbase.</summary>
+    public static string User(IReadOnlyList<SourceUnit> batch, Condition condition, WholeTermbase? whole = null)
     {
         var segments = new JsonArray();
         foreach (var unit in batch)
         {
             var segment = new JsonObject { ["id"] = unit.Number.ToString(global::System.Globalization.CultureInfo.InvariantCulture), ["text"] = unit.Source };
             if (condition.Terms(unit) is { Count: > 0 } sent)
-            {
-                var terms = new JsonArray();
-                foreach (var t in sent)
-                {
-                    var term = new JsonObject { ["source"] = t.Source, ["preferred"] = Array(t.Preferred) };
-                    if (t.Admitted.Count > 0) term["admitted"] = Array(t.Admitted);
-                    if (t.DoNotUse.Count > 0) term["doNotUse"] = Array(t.DoNotUse);
-                    terms.Add(term);
-                }
-                segment["terms"] = terms;
-            }
+                segment["terms"] = new JsonArray(sent.Select(t => (JsonNode)Term(t, t.Source)).ToArray());
             segments.Add(segment);
         }
-        return new JsonObject { ["segments"] = segments }.ToJsonString(Options);
+        var message = new JsonObject();
+        if (condition.SendsWhole && whole is not null) message["terms"] = Terms(whole);
+        message["segments"] = segments;
+        return message.ToJsonString(Options);
+    }
+
+    /// <summary>The whole termbase as it is sent: an entry has the format of a segment's term, with a list of its source terms when it has several.</summary>
+    internal static JsonArray Terms(WholeTermbase whole) =>
+        new(whole.Entries.Select(e => (JsonNode)Term(e.Term, e.Sources is [var one] ? one : Array(e.Sources))).ToArray());
+
+    private static JsonObject Term(SegmentTerm t, JsonNode source)
+    {
+        var term = new JsonObject { ["source"] = source, ["preferred"] = Array(t.Preferred) };
+        if (t.Admitted.Count > 0) term["admitted"] = Array(t.Admitted);
+        if (t.DoNotUse.Count > 0) term["doNotUse"] = Array(t.DoNotUse);
+        return term;
     }
 
     private static JsonArray Array(IReadOnlyList<string> items) => new(items.Select(i => (JsonNode)JsonValue.Create(i)!).ToArray());

@@ -23,6 +23,12 @@ public sealed record RunSettings(Provider Provider, string Model, Uri Address, s
 
     /// <summary>The seed the entries of <see cref="Condition.Unrelated"/> are drawn with; null for a random one.</summary>
     public int? DrawSeed { get; init; }
+
+    /// <summary>The most entries <see cref="Condition.Whole"/> may send with each request: a run with more is refused.</summary>
+    public int MaxEntries { get; init; } = WholeTermbase.DefaultLimit;
+
+    /// <summary>The requests one condition takes for this many segments, in all the runs, when every reply is right the first time.</summary>
+    public int RequestsFor(int segments) => (segments + BatchSize - 1) / BatchSize * Runs;
 }
 
 /// <summary>
@@ -38,11 +44,14 @@ public sealed record PreparedRun(RunSettings Settings, string? Key, string Sourc
     /// <summary>The entries drawn for <see cref="Condition.Unrelated"/>, the same in every run; null in a run without it.</summary>
     public DrawRecord? Drawn { get; init; }
 
+    /// <summary>The entries <see cref="Condition.Whole"/> sends with each request; null in a run without it.</summary>
+    public WholeTermbase? Whole { get; init; }
+
     /// <summary>Segments to translate in all: each segment, in every condition, in each run.</summary>
     public int Total => Units.Count * Settings.Conditions.Count * Settings.Runs;
 
     /// <summary>The requests that takes when every reply is right the first time.</summary>
-    public int Requests => (Units.Count + Settings.BatchSize - 1) / Settings.BatchSize * Settings.Conditions.Count * Settings.Runs;
+    public int Requests => Settings.RequestsFor(Units.Count) * Settings.Conditions.Count;
 
     public override string ToString() => $"{Settings.Provider} {Settings.Model}";
 }
@@ -60,6 +69,9 @@ public sealed record ConditionRecord(string Name, string? ComparedWith, string S
 {
     /// <summary>The entries drawn at random for it; null for a condition that draws none.</summary>
     public DrawRecord? Drawn { get; init; }
+
+    /// <summary>The whole termbase as it is sent; null for a condition that doesn't send it.</summary>
+    public WholeRecord? Whole { get; init; }
 }
 
 /// <summary>What <c>run.json</c> records about a run: everything sent and returned except the key and the texts.</summary>
@@ -118,7 +130,7 @@ public static partial class TranslationRun
     /// Checks the settings, reads the key from its environment variable, and reads the source's segments with each
     /// one's terms: the entries whose source term the checks' matching finds in it and that have a preferred target
     /// term, with their preferred, admitted and deprecated or superseded target terms.  Draws the entries of
-    /// <see cref="Condition.Unrelated"/> when the run has it.
+    /// <see cref="Condition.Unrelated"/> and takes the whole termbase for <see cref="Condition.Whole"/> when the run has them.
     /// </summary>
     public static PreparedRun Prepare(string sourcePath, string termbasePath, string? sourceLanguage, string? targetLanguage,
         RunSettings settings, Func<string, string?>? environment = null, CancellationToken cancel = default)
@@ -134,6 +146,8 @@ public static partial class TranslationRun
             throw new CheckException("The Anthropic API takes no temperature or seed: leave them out.");
         if (settings.Temperature is < 0 or > 2)
             throw new CheckException("The temperature must be from 0 to 2.");
+        if (settings.MaxEntries < 1)
+            throw new CheckException("The most entries to send with a request (maxEntries) must be at least 1.");
         if (!settings.Address.IsAbsoluteUri || settings.Address.Scheme is not ("http" or "https"))
             throw new CheckException($"The address must be a full http or https address, not {settings.Address}.");
 
@@ -176,6 +190,7 @@ public static partial class TranslationRun
         var status = termbase.Definition.Fields.FirstOrDefault(f => DataCategories.OfField(f.Name) == DataCategories.AdministrativeStatus)?.Name;
         var terms = sources.Select(_ => new List<SegmentTerm>()).ToList();
         var candidates = new List<UnrelatedTerms.Candidate>();
+        var entries = new List<WholeEntry>();
         foreach (var id in termbase.EntryIds())
         {
             cancel.ThrowIfCancellationRequested();
@@ -190,10 +205,21 @@ public static partial class TranslationRun
                 foreach (var i in exact.Concat(inflected)) termIn.TryAdd(i, spellings[0]);
             }
             foreach (var (i, term) in termIn) terms[i].Add(new SegmentTerm(id, term, item.Preferred, item.Admitted, item.Forbidden));
-            candidates.Add(new(new SegmentTerm(id, sourceTerms[0], item.Preferred, item.Admitted, item.Forbidden), termIn.Keys.ToHashSet()));
+            var sent = new SegmentTerm(id, sourceTerms[0], item.Preferred, item.Admitted, item.Forbidden);
+            candidates.Add(new(sent, termIn.Keys.ToHashSet()));
+            entries.Add(new(sourceTerms, sent));
         }
 
         var units = read.Select((s, i) => new SourceUnit(i + 1, s.Location, s.Source, terms[i])).ToList();
+        WholeTermbase? whole = null;
+        if (settings.Conditions.Any(c => c.SendsWhole))
+        {
+            whole = new(entries, candidates.Count(c => c.Segments.Count > 0));
+            if (entries.Count == 0)
+                throw new CheckException($"{Path.GetFileName(termbasePath)} has no entry with a preferred target term, so the condition '{Condition.Whole.Name}' has nothing to send: leave it out.");
+            if (entries.Count > settings.MaxEntries)
+                throw new CheckException(string.Create(CultureInfo.InvariantCulture, $"The condition '{Condition.Whole.Name}' would send {entries.Count} entries with each of its {settings.RequestsFor(units.Count)} requests, and the limit is {settings.MaxEntries}, as a large termbase makes every request cost much more.  To send them all the same, set maxEntries to {entries.Count} or more.  Otherwise use a smaller termbase, or leave the condition out."));
+        }
         DrawRecord? drawn = null;
         if (settings.Conditions.Any(c => c.Name == Condition.Unrelated.Name))
         {
@@ -205,7 +231,7 @@ public static partial class TranslationRun
             units = units.Select((u, i) => u with { Unrelated = unrelated[i] }).ToList();
         }
         return new PreparedRun(settings, key, sourcePath, termbasePath, DocumentCheck.Name(source), DocumentCheck.Name(target),
-            sourceCulture.Name, targetCulture.Name, units) { Drawn = drawn };
+            sourceCulture.Name, targetCulture.Name, units) { Drawn = drawn, Whole = whole };
     }
 
     /// <summary>The address a provider is reached at: the one given (ending in a slash), or the provider's own.</summary>
@@ -259,7 +285,10 @@ public static partial class TranslationRun
             Segments = run.Units.Count,
             SegmentsWithTerms = run.WithTerms,
             Conditions = s.Conditions.Select(c => new ConditionRecord(c.Name, c.ComparedWith, Prompt.System(run.SourceLanguage, run.TargetLanguage, c, s.Instructions))
-                { Drawn = c.Name == Condition.Unrelated.Name ? run.Drawn : null }).ToList(),
+            {
+                Drawn = c.Name == Condition.Unrelated.Name ? run.Drawn : null,
+                Whole = c.SendsWhole && run.Whole is { } whole ? new WholeRecord(whole.Entries.Count, whole.InText, Prompt.Terms(whole)) : null,
+            }).ToList(),
         };
         var done = 0;
         Save(record, folder);
@@ -320,7 +349,7 @@ public static partial class TranslationRun
             try
             {
                 requests++;
-                var reply = await client.Send(system, Prompt.User(batch, condition), cancel).ConfigureAwait(false);
+                var reply = await client.Send(system, Prompt.User(batch, condition, run.Whole), cancel).ConfigureAwait(false);
                 input += reply.InputTokens;
                 output += reply.OutputTokens;
                 if (reply.Model is { } m) models[m] = models.GetValueOrDefault(m) + 1;
