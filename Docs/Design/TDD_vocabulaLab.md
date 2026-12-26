@@ -629,9 +629,9 @@ and a record.
   superseded target terms.  Errors here are refused at once, before anything runs.
 - **The conditions** (`Condition.cs`, #91): a condition is one way of translating the source.  It has a name, the
   condition it is compared with (none for a baseline), its paragraph of the system prompt and the terms it sends with a
-  segment.  There are four: `without`, the baseline, with neither paragraph nor terms; `with`, compared with `without`,
-  with each segment's terms; and `unrelated` and `whole`, both compared with `with`, with other terms (below).  A run makes those named in
-  `conditions`, or `without` and `with` when none is.  A name that isn't known or is given twice is refused.  A new
+  segment.  There are seven: `without`, the baseline, with neither paragraph nor terms; `with`, compared with `without`,
+  with each segment's terms; and `unrelated`, `whole`, `wrong10`, `wrong25` and `wrong50`, all compared with `with`, with
+  other terms (below).  A run makes those named in `conditions`, or `without` and `with` when none is.  A name that isn't known or is given twice is refused.  A new
   condition is one more entry in that list: the run, its record, the comparisons and the scores take any number.
 - **Unrelated entries** (`UnrelatedTerms.cs`, #93): a control that shows whether a gain comes from the right terms or
   from having any glossary in the prompt.  `unrelated` has the prompt of `with` and as many entries for each segment, drawn
@@ -663,6 +663,28 @@ and a record.
     size before anything is paid for.  It has the number of entries and of this condition's requests.  An entry took 32
     to 46 tokens in December, so 500 are about 20,000 with each request.  A termbase with nothing to send is refused too.
   - **Not done**: Anthropic's API caches a prompt only when a request asks for it, which no condition does.
+- **Wrong entries** (`WrongTerms.cs`, `Condition.Wrong`, `Condition.WrongShare`, #95): how much harm a termbase with
+  mistakes does.  `wrong10`, `wrong25` and `wrong50` have the prompt of `with`, and that share of the entries found in the
+  text goes with the target terms of another entry.  Only what is sent changes; the termbase is read as always.
+  - **How many**: the share of the entries in the text, rounded, and at least one.  27 to 46 entries, as in the December
+    2026 texts, give 3 to 5 at 10%.
+  - **Another set in each run.**  With one set, 3 to 5 entries can't reach the 6 that the test by entry needs, and a 10%
+    set covers 1% to 31% of a text's places, depending on the draw, as a few entries are in many segments and nearly
+    half in one only.  The entries are put in a random order, and each run starts further on in it, evenly spaced over the runs,
+    and takes the share from there.  Five runs at 10% then have 15 to 25 different entries in 6% to 16% of the places, and
+    at 25% and 50% every entry is wrong at least once.  In every run the smaller sets are inside the larger ones.  The
+    price is that the runs differ by their entries as well as by the model.
+  - **Whose terms**: all the target terms of one other entry, the same one whenever the entry is wrong, and not one that
+    another entry has while there is a free one.  It is an entry found in none of the same segments, where its term would
+    be right, and neither of the two has a target term that is, or has inside it, one of the other's (`UnrelatedTerms.Related`,
+    both ways round).  In the December texts every entry has at least 9 to choose from, and their terms turn up there by
+    themselves in 0.1% of the places at most.  The rule of `unrelated`, no entry of the same request, would leave none for
+    the most frequent entry of one text.
+  - **Too few**: an entry with no other to take terms from stays right.  When that leaves a share short, the answer gives by
+    how many.  A run is refused when no entry can be wrong, or when no segment has a term.
+  - **One seed** for this draw and that of `unrelated`, so `drawSeed` repeats both, whichever shares are named.
+  - **Obvious mistakes**: the terms are those of something else.  An outdated or a nearly right term is harder to notice,
+    and isn't tested.
 - **The prompt** (`Prompt.cs`): the system prompt is the same in every condition (translate from and into the
   termbase's language names, the whole segment and only it, numbers, product names and placeholders kept, the
   segments in order as context, the reply a JSON object from id to translation), plus the condition's paragraph, plus
@@ -682,7 +704,8 @@ and a record.
   segments and segments with terms, `conditions` (each one's name, the condition it is compared with, its whole system
   prompt and, for `unrelated`, `drawn`: the seed, the entries needed, those missing and in how many segments, and the
   numbers of those drawn for each segment; for `whole`, `whole`: the entries sent, those in the text and the terms as
-  sent), and per file the run, condition, translated and failed segments, requests, tokens, seconds, the model
+  sent; for the `wrong` conditions, `wrong`: the seed, the share, the entries in the text, those wrong in each run, those
+  missing, whose terms each one was given, and the entries of each run), and per file the run, condition, translated and failed segments, requests, tokens, seconds, the model
   names returned with how many responses each, fingerprints, stop reasons and the failures (segment, location, source,
   why).  A record from before #91 has the two prompts as `systemPromptWithout` and `systemPromptWith` and no
   `conditions`: it is read as a run of `without` and `with`.
@@ -711,7 +734,14 @@ same terms sent in every run; and the terms used in two runs against values work
 segment.  On the December 2026 texts, 15 draws each: as many entries as in `with`, and no right term given away.  The
 whole termbase (`WholeTermbaseTests` too): the exact message, with several source terms, and entries without a source
 term, a target term or a preferred one left out; those in the text counted; the same start in every request, and the
-terms of the record; the other conditions' messages unchanged; the limit, a higher one, and nothing to send.
+terms of the record; the other conditions' messages unchanged; the limit, a higher one, and nothing to send.  The wrong
+entries (`WrongTermsTests` too): the number for each share of 46, 29, 27, 4 and 1 entries, in a run and over five, and the
+smaller sets inside the larger, over 20 seeds; each entry as likely as another; over 200 seeds, that exactly the entries
+that may be are taken from, both ways round; that only the wrong entries' target terms differ from `with`; the same
+seed, also beside `unrelated`; a share that is short, and a text without an entry that can be wrong; the termbase's
+SHA-256 before and after; the record against what was sent; and the figures of two runs against values worked out by hand,
+with `with`, `without` and another `wrong` condition as the baseline, and the places that still have the right term, one of
+them found as another word.
 
 ### Figures across the runs (`lab/Checks/RunsCheck.cs`, `RunsReport.cs`, `Statistics.cs`; tool `compare_runs`) (#52)
 
@@ -754,6 +784,18 @@ its `run.json`.
   segments translated on both sides.  They are among the added terms, with the same rules.  The other condition's figure is
   beside it: it wasn't sent them, so it has those that turn up by themselves.  The line ends with how many were sent,
   as gpt-5.5 left that number out when it came first.
+- **Wrong entries** (`RunsComparison.Wrong`, `WrongUse`, #95): when one of the two conditions has wrong entries in
+  `run.json`.  Over their places in a run, the segments they are in that are translated on both sides: the share with the
+  entry's own preferred term, and the share with a preferred term of the entry whose terms it was given, found as an added
+  or extra term.  Then the share of the preferred term over the places of the entries that aren't wrong in that run, and
+  how many of those entries changed over the runs.  Each has the mean, the range and the interval of the other shares, for
+  both conditions and the change.  The other condition wasn't sent the wrong terms, so it has those that turn up by
+  themselves.  The places where a wrong entry still has its right term are listed (`WrongUse.StillRight`), with the number
+  of runs and the form found (`DocumentCheck.FormOf`), those found only inflected first.  The stemmer takes "drucken" for a
+  form of "Drucker": in the first run with gpt-5.5 that was the whole share of the right term, 20%, and no wrong entry had
+  it.  The answer has the first five, the report all, with the texts.  The line of the right term's share ends with these
+  forms as well, as gpt-5.5 passed on the share and left the list out.  With two `wrong` conditions, the entries are those of the larger share.  An entry can have its right term from
+  a longer one of another entry, and a place both terms or neither.
 - **Warnings**: a run without both files or with nothing translated in one (left out), untranslated segments, a run
   not finished, a termbase whose SHA-256 isn't the record's, and more than one model name returned.
 - **Beside a reference** (`RunsComparison.Reference`): section 4's table for all the runs, when one is given.

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Vocabula.Terminology.Storage;
 
 namespace VocabulaLab.Checks;
@@ -125,6 +126,9 @@ public sealed record CompareResult(
 {
     /// <summary>The two translations beside a person's; null when no reference was given.</summary>
     public ReferenceComparison? Reference { get; init; }
+
+    /// <summary>The culture the target terms were found with.</summary>
+    internal CultureInfo TargetCulture { get; init; } = CultureInfo.InvariantCulture;
 
     public SideCounts FirstTotals => SideCounts.Of(Findings.Select(f => f.First));
     public SideCounts SecondTotals => SideCounts.Of(Findings.Select(f => f.Second));
@@ -258,6 +262,7 @@ public static class CompareCheck
             onlyInFirst, onlyInSecond, entries, findings, uncheckedEntries, readiness, inOrder.Select(p => p.Pair).ToList())
         {
             Added = added,
+            TargetCulture = a.TargetCulture,
             Reference = reference?.Beside(a.Pairs, inOrder.Select(p => (p.A, p.Pair.Translated)).ToList(), placed, added, cancel),
         };
     }

@@ -189,6 +189,14 @@ chat, and is compared with `with`.  Use a termbase much larger than the text for
 entries are in the text, so none could get in the way.  The help has more on the cost and the limit (section 8, "The
 whole termbase in every request").
 
+**Optional: a termbase with mistakes.**  To see how much harm wrong entries do, name the condition "wrong10", "wrong25" or
+"wrong50" too.  That share of the entries in the text is sent with another entry's target terms, a different set in each
+run, and the termbase file isn't changed.  Make five runs: of the example's 46 entries, 5 are wrong in each run of
+`wrong10`, and 25 different ones over five runs.  Each share costs about as much as `with` and is one more comparison.  With
+all three there are four, so the test by entry needs at least eight entries that change.  The plan of step 1 counts the
+entries that can improve; it doesn't show how many can get worse.  The help has more (section 8, "Mistakes in the
+termbase").
+
 ### Step 4: does the model use the terms?
 
 If you will also review the translations, let someone else do this step, or do it after step 6.  Its figures can
@@ -236,6 +244,12 @@ nothing to do with the segment because it was told to.
 "'whole' against 'with'" shows whether the model finds the right terms in a whole glossary by itself.  When no change is
 shown, look at the interval by entry before you conclude that it does as well: it shows how much worse it could still be.
 A rise in the added terms means that the glossary's other terms get into the translation.
+
+"'wrong25' against 'with'" shows what the wrong entries cost.  Read three figures together: how often the wrong entries have
+the right term, how often the wrong one, and whether the other entries change too.  Check the places listed with the right
+term, as a form found there can be another word: "drucken" (to print) counts as "Drucker".  A model that uses the wrong term nearly
+every time follows the termbase without question, so the termbase has to be right.  To see whether a termbase with
+that many mistakes is still better than none, ask for the comparison again with `without` as the baseline.
 
 When the interval over the runs leaves out 0 and the change isn't shown by entry, the model follows the termbase on this
 text, but the change may come from a few terms.  More runs don't help then; a text with more different terms does.
@@ -337,6 +351,8 @@ source's SHA-256 (all in `run.json`), who reviewed, and the COMET model if you u
   terms like these.  Repeat the experiment on other texts before drawing a general conclusion.
 - **Other ways of giving terminology.**  The Lab sends each segment's own terms, unrelated ones as a control, or
   the whole termbase, not definitions, notes or examples.
+- **Mistakes that are hard to see.**  The wrong entries have the term for something else.  An outdated or a nearly right
+  term is harder for a model to notice, and may do more harm.
 - **A reviewer can guess.**  The workbook hides which translation is which, but it lists each segment's approved terms,
   so a reviewer may work out which version used them.
 - **One entry, or a few.**  The figures without each entry show whether one entry carries the result.  Two that act

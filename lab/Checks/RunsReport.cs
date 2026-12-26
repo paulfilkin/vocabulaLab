@@ -67,6 +67,7 @@ public static partial class Report
         sb.Append(Invariant, $"- {RunsEntriesNote}\n");
         ByEntrySummary(sb, r.ByEntry);
         if (r.ByEntry.Changed.Count > 0) sb.Append("- ").Append(TwoIntervalsNote).Append('\n');
+        WrongSummary(sb, r);
         AddedSummary(sb, r, sides, names);
         ReferenceSummary(sb, r.Reference, sides.First, sides.Second, names);
         sb.Append(Invariant, $"\nEach run, preferred term {sides.Both}, with the exact sign test on the pairs gained and lost.  ").Append(PairsTestNote).Append('\n');
@@ -118,6 +119,7 @@ public static partial class Report
         foreach (var f in r.Figures) sb.Append(Invariant, $"| {f.Name} | {ShareText(f.First)} | {ShareText(f.Second)} | {PointsText(f.Change)} |\n");
         sb.Append('\n').Append(DirectionText(r, sides)).Append("\n\n").Append(RunsEntriesNote).Append("\n\n");
         ByEntryMarkdown(sb, r.ByEntry, level, TwoIntervalsNote);
+        WrongMarkdown(sb, r, level);
         AddedMarkdown(sb, r, sides, level);
         ReferenceMarkdown(sb, r.Reference, sides.First, sides.Second, level);
 

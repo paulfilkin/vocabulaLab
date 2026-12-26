@@ -32,43 +32,25 @@ internal static class UnrelatedTerms
     /// <summary>
     /// Draws for each of the <paramref name="segments"/> segments, which are sent in requests of <paramref name="batchSize"/>;
     /// returns the draw and each segment's terms, in the entries' order as in <c>with</c>.  The same seed draws the same
-    /// entries; a random one otherwise.
+    /// entries.
     /// </summary>
     public static (DrawRecord Record, IReadOnlyList<IReadOnlyList<SegmentTerm>> Terms) Draw(IReadOnlyList<Candidate> entries, int segments,
-        int batchSize, int? seed, CultureInfo targetCulture, Stemmer? targetStemmer, CancellationToken cancel)
+        int batchSize, int seed, CultureInfo targetCulture, Stemmer? targetStemmer, CancellationToken cancel)
     {
-        var used = seed ?? Random.Shared.Next();
-        var random = new Random(used);
+        var random = new Random(seed);
 
         var found = Enumerable.Range(0, segments).Select(_ => new List<int>()).ToList();
         foreach (var (e, entry) in entries.Index())
             foreach (var i in entry.Segments) found[i].Add(e);
 
-        var targets = entries.SelectMany((entry, e) => TargetsOf(entry).Select(t => (Entry: e, Text: t))).ToList();
-        var texts = targets.Select(t => t.Text).ToList();
-        var postings = DocumentCheck.Index(texts, targetCulture, targetStemmer);
-        var related = new Dictionary<int, HashSet<int>>();
-
-        // An entry and those with one of its target terms, as it is, inflected or inside a longer term.
-        HashSet<int> Related(int e)
-        {
-            if (related.TryGetValue(e, out var known)) return known;
-            var set = new HashSet<int> { e };
-            foreach (var term in TargetsOf(entries[e]))
-            {
-                var (exact, inflected) = DocumentCheck.Find(term, texts, postings, targetCulture, targetStemmer);
-                set.UnionWith(exact.Concat(inflected).Select(t => targets[t].Entry));
-            }
-            return related[e] = set;
-        }
-
+        var related = new Related(entries, targetCulture, targetStemmer);
         var terms = new List<IReadOnlyList<SegmentTerm>>();
         var drawn = new List<DrawnEntries>();
         int needed = 0, missing = 0, segmentsShort = 0;
         foreach (var request in Enumerable.Range(0, segments).Chunk(batchSize))
         {
             cancel.ThrowIfCancellationRequested();
-            var barred = request.SelectMany(i => found[i]).Distinct().SelectMany(Related).ToHashSet();
+            var barred = request.SelectMany(i => found[i]).Distinct().SelectMany(related.To).ToHashSet();
             var pool = Enumerable.Range(0, entries.Count).Where(e => !barred.Contains(e)).ToArray();
             foreach (var i in request)
             {
@@ -87,7 +69,40 @@ internal static class UnrelatedTerms
                 if (sent.Count > 0) drawn.Add(new DrawnEntries(i + 1, sent.Select(t => t.Entry).ToList()));
             }
         }
-        return (new DrawRecord(used, needed, missing, segmentsShort, drawn), terms);
+        return (new DrawRecord(seed, needed, missing, segmentsShort, drawn), terms);
+    }
+
+    /// <summary>Which entries have a target term of another one; an entry is given by its place in the list.</summary>
+    internal sealed class Related
+    {
+        private readonly IReadOnlyList<Candidate> _entries;
+        private readonly CultureInfo _culture;
+        private readonly Stemmer? _stemmer;
+        private readonly List<(int Entry, string Text)> _targets;
+        private readonly List<string> _texts;
+        private readonly Dictionary<string, HashSet<int>> _postings;
+        private readonly Dictionary<int, HashSet<int>> _known = [];
+
+        public Related(IReadOnlyList<Candidate> entries, CultureInfo culture, Stemmer? stemmer)
+        {
+            (_entries, _culture, _stemmer) = (entries, culture, stemmer);
+            _targets = entries.SelectMany((entry, e) => TargetsOf(entry).Select(t => (Entry: e, Text: t))).ToList();
+            _texts = _targets.Select(t => t.Text).ToList();
+            _postings = DocumentCheck.Index(_texts, culture, stemmer);
+        }
+
+        /// <summary>An entry and those with one of its target terms, as it is, inflected or inside a longer term.</summary>
+        public IReadOnlySet<int> To(int e)
+        {
+            if (_known.TryGetValue(e, out var known)) return known;
+            var set = new HashSet<int> { e };
+            foreach (var term in TargetsOf(_entries[e]))
+            {
+                var (exact, inflected) = DocumentCheck.Find(term, _texts, _postings, _culture, _stemmer);
+                set.UnionWith(exact.Concat(inflected).Select(t => _targets[t].Entry));
+            }
+            return _known[e] = set;
+        }
     }
 
     private static IEnumerable<string> TargetsOf(Candidate entry) => entry.Term.Preferred.Concat(entry.Term.Admitted).Concat(entry.Term.DoNotUse);
