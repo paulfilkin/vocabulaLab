@@ -183,6 +183,12 @@ segments around it.  Decide on it before step 1: it takes about three quarters m
 comparison is corrected for, so the test by entry needs at least seven entries that change and not six.  Give the number
 of comparisons when you ask for the plan: "for two comparisons".
 
+**Optional: the whole glossary.**  To see whether it matters that the Lab picks the terms for each segment, name the
+condition "whole" too.  It sends every entry of the termbase once with each request, as when you paste a glossary into a
+chat, and is compared with `with`.  Use a termbase much larger than the text for this.  The example's isn't: all of its 46
+entries are in the text, so none could get in the way.  The help has more on the cost and the limit (section 8, "The
+whole termbase in every request").
+
 ### Step 4: does the model use the terms?
 
 If you will also review the translations, let someone else do this step, or do it after step 6.  Its figures can
@@ -226,6 +232,10 @@ With the control of step 3 there are two comparisons.  Go by the corrected p of 
 show a clear fall in the preferred term's share: then the right terms make the difference.  If the share hardly falls, the
 gain doesn't come from the right terms.  The figure for the unrelated terms used shows how often the model wrote a term that has
 nothing to do with the segment because it was told to.
+
+"'whole' against 'with'" shows whether the model finds the right terms in a whole glossary by itself.  When no change is
+shown, look at the interval by entry before you conclude that it does as well: it shows how much worse it could still be.
+A rise in the added terms means that the glossary's other terms get into the translation.
 
 When the interval over the runs leaves out 0 and the change isn't shown by entry, the model follows the termbase on this
 text, but the change may come from a few terms.  More runs don't help then; a text with more different terms does.
@@ -325,8 +335,8 @@ source's SHA-256 (all in `run.json`), who reviewed, and the COMET model if you u
 
 - **Other texts, languages and models.**  The intervals cover this model on this text; the one by entry also covers other
   terms like these.  Repeat the experiment on other texts before drawing a general conclusion.
-- **Other ways of giving terminology.**  The Lab sends each segment's own terms, or unrelated ones as a control, not the
-  whole glossary.
+- **Other ways of giving terminology.**  The Lab sends each segment's own terms, unrelated ones as a control, or
+  the whole termbase, not definitions, notes or examples.
 - **A reviewer can guess.**  The workbook hides which translation is which, but it lists each segment's approved terms,
   so a reviewer may work out which version used them.
 - **One entry, or a few.**  The figures without each entry show whether one entry carries the result.  Two that act

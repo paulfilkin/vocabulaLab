@@ -629,8 +629,8 @@ and a record.
   superseded target terms.  Errors here are refused at once, before anything runs.
 - **The conditions** (`Condition.cs`, #91): a condition is one way of translating the source.  It has a name, the
   condition it is compared with (none for a baseline), its paragraph of the system prompt and the terms it sends with a
-  segment.  There are three: `without`, the baseline, with neither paragraph nor terms; `with`, compared with `without`,
-  with each segment's terms; and `unrelated`, compared with `with`, with other terms (below).  A run makes those named in
+  segment.  There are four: `without`, the baseline, with neither paragraph nor terms; `with`, compared with `without`,
+  with each segment's terms; and `unrelated` and `whole`, both compared with `with`, with other terms (below).  A run makes those named in
   `conditions`, or `without` and `with` when none is.  A name that isn't known or is given twice is refused.  A new
   condition is one more entry in that list: the run, its record, the comparisons and the scores take any number.
 - **Unrelated entries** (`UnrelatedTerms.cs`, #93): a control that shows whether a gain comes from the right terms or
@@ -649,11 +649,25 @@ and a record.
   - **Compared with `with`**, as a variant of it: that tests whether the right terms do better than any glossary.
     `baseline: without` shows whether a random glossary does harm.  WMT 2026 took ordinary words of the source with their
     translations as its control, so the results can't be compared with its.
+- **The whole termbase** (`WholeTermbase.cs`, `Condition.SendsWhole`, #94): what a person does who pastes a glossary into a
+  chat.  `whole` shows whether it matters that the Lab picks each segment's terms.  Every entry with a preferred target
+  term goes with each request, once, and the segments have no terms of their own.
+  - **In the user message**, under `terms` before the segments, as `with` has its terms there too.  An entry has the
+    format of a segment's term and all its source terms, a list when it has several, as the model has to find them
+    itself; `with` sends the one found.  The paragraph is that of `with` but for where the terms are.  The entries keep
+    the termbase's order, so every request starts the same, which a service may charge less for.
+  - **In the text**: the answer and `run.json` give how many of the entries sent are found in the text, as `with` finds
+    them.  The December 2026 termbases have 31 to 46 entries, 27 to 46 of them in the text, so a run on them can't show
+    what the others do.
+  - **The limit** (`maxEntries`, 500): a run starts when the tool is called, so a refusal is the only way to give the
+    size before anything is paid for.  It has the number of entries and of this condition's requests.  An entry took 32
+    to 46 tokens in December, so 500 are about 20,000 with each request.  A termbase with nothing to send is refused too.
+  - **Not done**: Anthropic's API caches a prompt only when a request asks for it, which no condition does.
 - **The prompt** (`Prompt.cs`): the system prompt is the same in every condition (translate from and into the
   termbase's language names, the whole segment and only it, numbers, product names and placeholders kept, the
   segments in order as context, the reply a JSON object from id to translation), plus the condition's paragraph, plus
   the person's instructions in all of them.  The user message is the batch as JSON: each segment's id and text and, where
-  the condition sends terms, its terms (`preferred`, `admitted`, `doNotUse`).  A reply is read from its first `{` to its
+  the condition sends terms, its terms (`source`, `preferred`, `admitted`, `doNotUse`).  A reply is read from its first `{` to its
   last `}` and must have exactly the batch's ids, each with text.
 - **Running** (`TranslationRun.Execute`): the runs in order, every condition in each.  The conditions keep their order and
   take turns at going first: run 1 starts with the first, run 2 with the second, and so on.  Batches of consecutive
@@ -667,12 +681,13 @@ and a record.
   temperature, seed, batch size, runs and instructions, the source and termbase with their SHA-256, the languages,
   segments and segments with terms, `conditions` (each one's name, the condition it is compared with, its whole system
   prompt and, for `unrelated`, `drawn`: the seed, the entries needed, those missing and in how many segments, and the
-  numbers of those drawn for each segment), and per file the run, condition, translated and failed segments, requests, tokens, seconds, the model
+  numbers of those drawn for each segment; for `whole`, `whole`: the entries sent, those in the text and the terms as
+  sent), and per file the run, condition, translated and failed segments, requests, tokens, seconds, the model
   names returned with how many responses each, fingerprints, stop reasons and the failures (segment, location, source,
   why).  A record from before #91 has the two prompts as `systemPromptWithout` and `systemPromptWith` and no
   `conditions`: it is read as a run of `without` and `with`.
 - **Tools** (`lab/Tools/TranslateTools.cs`): `run_translations(source, termbase, provider, model, sourceLanguage,
-  targetLanguage, runs, batchSize, temperature, seed, instructions, address, keyVariable, conditions, drawSeed)` prepares the run,
+  targetLanguage, runs, batchSize, temperature, seed, instructions, address, keyVariable, conditions, drawSeed, maxEntries)` prepares the run,
   starts it on a task of its own (`TranslationJobs`) and returns at once with the run ID (date, time and model), the
   segments, those with terms, the translations and requests to come over all the conditions, and the folder
   (`reports\runs\<run ID>`).  It is marked as writing and reaching outside services, so vocabula asks before each call.
@@ -693,7 +708,10 @@ unknown and repeated names.  The unrelated entries (`UnrelatedTermsTests` too): 
 segment, and that exactly the entries that may be drawn are; a shared target term, one not to use and one inside a longer
 term; each entry as likely as another; the same seed, for a second run too; too few entries and none; the record, and the
 same terms sent in every run; and the terms used in two runs against values worked out by hand, with an untranslated
-segment.  On the December 2026 texts, 15 draws each: as many entries as in `with`, and no right term given away.
+segment.  On the December 2026 texts, 15 draws each: as many entries as in `with`, and no right term given away.  The
+whole termbase (`WholeTermbaseTests` too): the exact message, with several source terms, and entries without a source
+term, a target term or a preferred one left out; those in the text counted; the same start in every request, and the
+terms of the record; the other conditions' messages unchanged; the limit, a higher one, and nothing to send.
 
 ### Figures across the runs (`lab/Checks/RunsCheck.cs`, `RunsReport.cs`, `Statistics.cs`; tool `compare_runs`) (#52)
 
@@ -842,7 +860,7 @@ December 2026 translations and its file read back.
 - Comparing two Studio projects, and suggested categories for the person to confirm.
 - Comparing two scored after check workbooks.  The blind review (section 5) gives both translations' MQM figures side by
   side, for whole segments.
-- Other conditions (the full glossary, each segment's terms with inflection examples).
+- Other conditions (such as each segment's terms with definitions or inflection examples).
 - The quality score and the errors by dimension over several blind reviews: `combine_reviews` gives the penalties.
 - Missing terms after translation or target only, found by the model, or with the person's stop words.
 - Trados Cloud and `.sdltb`.

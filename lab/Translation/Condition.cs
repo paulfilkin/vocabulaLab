@@ -9,6 +9,9 @@ namespace VocabulaLab.Translation;
 /// </summary>
 public sealed record Condition(string Name, string? ComparedWith, string? Paragraph, Func<SourceUnit, IReadOnlyList<SegmentTerm>> Terms)
 {
+    /// <summary>Whether it sends every entry of the termbase once with each request (<see cref="WholeTermbase"/>).</summary>
+    public bool SendsWhole { get; init; }
+
     public static Condition Without { get; } = new("without", null, null, _ => []);
 
     public static Condition With { get; } = new("with", Without.Name,
@@ -22,6 +25,16 @@ public sealed record Condition(string Name, string? ComparedWith, string? Paragr
     /// </summary>
     public static Condition Unrelated { get; } = new("unrelated", With.Name, With.Paragraph, unit => unit.Unrelated);
 
+    /// <summary>
+    /// The termbase as a person pastes a glossary into a chat (#94): every entry once with each request, and none by
+    /// segment, so it shows whether it matters that <see cref="With"/> has each segment's terms picked for it.  Its
+    /// paragraph is that of <see cref="With"/> but for where the terms are.
+    /// </summary>
+    public static Condition Whole { get; } = new("whole", With.Name,
+        """
+        The approved terminology from the client's termbase is under "terms", once for all the segments.  Where a segment has a "source" term, use one of its "preferred" target terms, inflected as the sentence needs.  Use an "admitted" term only where no preferred term fits.  Never use a term listed under "doNotUse".
+        """, _ => []) { SendsWhole = true };
+
     /// <summary>What a run has when no condition is named.</summary>
     public static IReadOnlyList<Condition> Default { get; } = [Without, With];
 
@@ -33,7 +46,7 @@ public sealed record Condition(string Name, string? ComparedWith, string? Paragr
     {
         var asked = (names ?? []).Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n.Trim()).ToList();
         if (asked.Count == 0) return Default;
-        IReadOnlyList<Condition> known = [.. Default, Unrelated, .. Added];
+        IReadOnlyList<Condition> known = [.. Default, Unrelated, Whole, .. Added];
         var found = asked.Select(n => known.FirstOrDefault(c => string.Equals(c.Name, n, StringComparison.OrdinalIgnoreCase))
             ?? throw new CheckException($"There is no condition '{n}'.  The conditions are: {string.Join(", ", known.Select(c => c.Name))}.")).ToList();
         if (found.GroupBy(c => c.Name).FirstOrDefault(g => g.Count() > 1) is { } twice)
