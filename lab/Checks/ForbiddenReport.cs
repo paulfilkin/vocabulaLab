@@ -43,15 +43,13 @@ public static partial class Report
         if (f.Found.Count == 0) yield return $"Neither '{r.Baseline}' nor '{r.Condition}' has a forbidden term of these entries in any run";
     }
 
-    /// <summary>For the list of several comparisons, which a client passes on more often than the lines further down: the preferred term's share there isn't what this condition is about.</summary>
-    private static string ForbiddenShares(RunsComparison r) => r.Forbidden is not { } f ? ""
-        : $"; of the entries that have a forbidden term, with that term: {SideBySide((r.Baseline, r.Condition), Rate(f.Forbidden.First?.Mean), Rate(f.Forbidden.Second?.Mean))}{NoneToSave(f, r)}";
-
     /// <summary>On the figure's own line, so that a client can pass it on with the figure: with none in 'with', the run can't show that leaving the terms out helps.</summary>
-    private static string NoneToSave(ForbiddenUse f, RunsComparison r)
+    private static string NoneToSave(ForbiddenUse f, RunsComparison r) => NoneInWith(f, r) ? $"; '{Condition.With.Name}' has none, so this run can't show whether leaving them out helps" : "";
+
+    private static bool NoneInWith(ForbiddenUse f, RunsComparison r)
     {
         var (other, share) = f.Condition == r.Condition ? (r.Baseline, f.Forbidden.First) : (r.Condition, f.Forbidden.Second);
-        return other == Condition.With.Name && share is { Mean: 0 } ? $"; '{other}' has none, so leaving them out can only do the same or worse here" : "";
+        return other == Condition.With.Name && share is { Mean: 0 };
     }
 
     private static string ForbiddenNote(ForbiddenUse f, RunsComparison r)

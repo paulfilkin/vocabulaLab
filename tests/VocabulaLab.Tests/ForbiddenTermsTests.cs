@@ -188,7 +188,13 @@ public sealed class ForbiddenTermsTests : IDisposable
             Assert.Contains("'noforbidden' wasn't sent the forbidden terms of 3 entries, in 3.5 places; 'with' was, as terms not to use.\n", text);
         }
         Assert.Contains("\n- Places with a forbidden term (3): printer, segment 1, found as Printer, in 0 runs of 'with' and 2 of 'noforbidden'; paper tray, segment 5, found as Papierschubladen, in 0 runs of 'with' and 2 of 'noforbidden'; lid, segment 3, found as Klappe, in 1 run of 'with' and 1 of 'noforbidden'.\n", answer);
-        Assert.Matches(@"\n- 'noforbidden' against 'with': [^\n]+; of the entries that have a forbidden term, with that term: 'with' 16\.7%, 'noforbidden' 70\.8%\n", answer);
+        // The list of comparisons at the top has the preferred term's share only.
+        Assert.Matches(@"\n- 'noforbidden' against 'with': 'with' [^\n]+: too few entries to tell\n", answer);
+        var brief = Report.ShortAnswer(RunsCheck.Run(folder, cancel: cancel), null);
+        Assert.Contains("\n- Entries with a forbidden term (3), with that term: 'with' 16.7%, 'noforbidden' 70.8%; found only as another form in 1 of 3 places, which can be another word: Papierschubladen.  By entry: 2 changed, too few to tell.\n"
+            + "- The same entries with the preferred term: 'with' 83.3%, 'noforbidden' 45.8%.\n", brief);
+        // The share over all the places is for the comparison without such entries of its own.
+        Assert.Equal(2, brief.Split("\n- Forbidden term: ").Length);
         Assert.Contains($"\n| {_tray} | paper tray | 5 | 0 | 2 | Papierschubladen (inflected) | Open the paper tray. | Öffnen Sie eine der Papierschubladen. |\n| {_lid} | lid | 3 | 1 | 1 | Klappe | Close the lid. | Schließen Sie die Klappe. |\n", report);
         Assert.Equal(2, report.Split("\n### Entries with a forbidden term\n").Length);
 
@@ -202,17 +208,21 @@ public sealed class ForbiddenTermsTests : IDisposable
         DocumentTools.ReportFolder = _folder;
         var cancel = TestContext.Current.CancellationToken;
         var folder = TwoRuns();
-        const string Note = "has none, so leaving them out can only do the same or worse here";
+        const string Note = "has none, so this run can't show whether leaving them out helps", InShort = "\n- **This run can't show whether leaving the forbidden terms out helps, as 'with' used none.**\n";
         // 'with' has a forbidden term in one of its runs.
         Assert.DoesNotContain(Note, CompareTools.CompareRuns(folder, cancellationToken: cancel));
+        Assert.DoesNotContain(InShort, Report.ShortAnswer(RunsCheck.Run(folder, cancel: cancel), null));
 
         // Now neither 'with' nor 'without' has one in any run.
         foreach (var file in new[] { "run2-with.tmx", "run1-without.tmx", "run2-without.tmx" })
             File.Copy(Path.Combine(folder, "run1-with.tmx"), Path.Combine(folder, file), overwrite: true);
         Assert.Matches(@"\n- Entries that have a forbidden term, with that term: 'with' 0\.0% [^\n]+: Papierschubladen; 'with' " + Note + @"\n", CompareTools.CompareRuns(folder, cancellationToken: cancel));
+        Assert.Contains(InShort, Report.ShortAnswer(RunsCheck.Run(folder, cancel: cancel), null));
+        Assert.Contains(InShort, Report.ShortAnswer(RunsCheck.Run(folder, baseline: "noforbidden", cancel: cancel), null));
         // 'without' wasn't sent any forbidden terms, so there were none to leave out.
         var answer = CompareTools.CompareRuns(folder, baseline: "without", cancellationToken: cancel);
         Assert.Contains("\n- Entries that have a forbidden term, with that term: 'without' 0.0%", answer);
         Assert.DoesNotContain(Note, answer);
+        Assert.DoesNotContain(InShort, Report.ShortAnswer(RunsCheck.Run(folder, baseline: "without", cancel: cancel), null));
     }
 }

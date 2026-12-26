@@ -223,6 +223,9 @@ public sealed class UnrelatedTermsTests : IDisposable
         var report = File.ReadAllText(Assert.Single(Directory.GetFiles(_folder, "runs_two_*.md")));
         Assert.Contains($"\n{text}.  {note}", report);
 
+        Assert.EndsWith("\n- Unrelated terms used, in a run: 'with' 0.5, 'unrelated' 2.5, of the 4.5 that 'unrelated' was sent.\n",
+            Report.ShortAnswer(RunsCheck.Run(TwoRuns(), cancel: cancel), null).Split("\n\n**Warnings**")[0] + "\n");
+
         // The other way round, the condition sent them is the baseline.
         c = Assert.Single(RunsCheck.Run(TwoRuns(), baseline: "unrelated", cancel: cancel).Comparisons, x => x.Condition == "with");
         Assert.Equal(("unrelated", 2.5, 0.5), (c.Unrelated!.Condition, c.Unrelated.First.Mean, c.Unrelated.Second.Mean));

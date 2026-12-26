@@ -210,6 +210,9 @@ influence a review.
 > Compare all the runs of that translation run, with C:\\Examples\\vocabulaLab\\MDR vigilance\\mdr-vigilance-reference.tmx
 > as the reference.
 
+With vocabula 0.1.9 or later, a frame under the tool's step has the short answer, which the Lab writes itself: the main
+figures of each comparison, what the run can't show, and the warnings.  Ask the Assistant for the rest, or open the report.
+
 Read, in this order:
 
 1. **The warnings.**  A changed model name or termbase means that the runs aren't comparable: start again.

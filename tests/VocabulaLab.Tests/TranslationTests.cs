@@ -403,12 +403,11 @@ public sealed class TranslationTests : IDisposable
         // The stand-in uses the preferred terms it is given, so neither has the forbidden one.
         var compared = CompareTools.CompareRuns(id, cancellationToken: TestContext.Current.CancellationToken);
         // 'with' has none, so the figure's own line ends with what the run can't show, whichever side 'with' is on.
-        const string OnlyWorse = "; 'with' has none, so leaving them out can only do the same or worse here\n";
-        Assert.Matches(@"\n- Entries that have a forbidden term, with that term: 'with' 0\.0%[^\n]+" + OnlyWorse, compared);
-        // It is in the list of the comparisons too, and only for 'noforbidden'.
-        Assert.Matches(@"\n- 'noforbidden' against 'with': [^\n]+: no entry changed; of the entries that have a forbidden term, with that term: 'with' 0\.0%, 'noforbidden' 0\.0%" + OnlyWorse, compared);
-        Assert.Single(System.Text.RegularExpressions.Regex.Matches(compared, "; of the entries that have a forbidden term"));
-        Assert.Matches(@"\n- Entries that have a forbidden term, with that term: 'noforbidden' 0\.0%[^\n]+" + OnlyWorse, CompareTools.CompareRuns(id, baseline: "noforbidden", cancellationToken: TestContext.Current.CancellationToken));
+        const string CantShow = "; 'with' has none, so this run can't show whether leaving them out helps\n";
+        Assert.Matches(@"\n- Entries that have a forbidden term, with that term: 'with' 0\.0%[^\n]+" + CantShow, compared);
+        // The list of comparisons at the top has the preferred term's share only.
+        Assert.Matches(@"\n- 'noforbidden' against 'with': [^\n]+: no entry changed\n", compared);
+        Assert.Matches(@"\n- Entries that have a forbidden term, with that term: 'noforbidden' 0\.0%[^\n]+" + CantShow, CompareTools.CompareRuns(id, baseline: "noforbidden", cancellationToken: TestContext.Current.CancellationToken));
         Assert.Contains("- The change in the share with the forbidden term, by entry: Entries: 1; with a change in their share: 0 (higher 0, lower 0).  No entry's share of the forbidden term changed, so there is nothing to test.", compared);
         Assert.Contains("- Neither 'with' nor 'noforbidden' has a forbidden term of these entries in any run\n", compared);
         Assert.DoesNotContain("Places with a forbidden term", compared);
