@@ -392,6 +392,10 @@ public static class DocumentCheck
         return (exact, inflected);
     }
 
+    /// <summary>The words of a text that a term is found as: as it is, otherwise inflected; null when it isn't in the text.</summary>
+    internal static string? FormOf(string term, string text, CultureInfo culture, Stemmer? stemmer) =>
+        TranslationCheck.Contains(text, term, culture, AsItIs(term, culture)) ?? (stemmer is null ? null : TranslationCheck.Contains(text, term, culture, stemmer));
+
     /// <summary>
     /// Each place a term is in a text, from the start, none overlapping: by the stemmer, or as it is with
     /// <see cref="AsItIs"/>'s (null for an exact search).

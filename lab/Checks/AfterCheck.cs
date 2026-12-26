@@ -98,6 +98,9 @@ public sealed record AfterCheckResult(
     /// <summary>The source language's culture.</summary>
     public CultureInfo SourceCulture { get; init; } = CultureInfo.InvariantCulture;
 
+    /// <summary>The culture the target terms were found with.</summary>
+    public CultureInfo TargetCulture { get; init; } = CultureInfo.InvariantCulture;
+
     /// <summary>The preferred terms the targets have where the source doesn't (<see cref="AddedTerms"/>), worked out when a comparison asks for them.</summary>
     public IReadOnlyList<AddedPlace> Added => AddedWhenAsked.Value;
 
@@ -227,7 +230,7 @@ public static class AfterCheck
             findings.OrderBy(f => f.Segment).ThenBy(f => f.Finding.Entry).Select(f => f.Finding).ToList(), readiness,
             pairs.Select(s => new SegmentPair(s.Location, s.Source, !string.IsNullOrWhiteSpace(s.Target), s.Document, s.Target)).ToList(), project)
         {
-            Regions = regions, SourceCulture = sourceCulture,
+            Regions = regions, SourceCulture = sourceCulture, TargetCulture = targetCulture,
             AddedWhenAsked = new(() => AddedTerms.Find(checkable, translated.Select((s, i) => (pairOf[i], s.Source, s.Target!)).ToList(),
                 sourceCulture, sourceStemmer, targetCulture, targetStemmer, cancel)),
         };

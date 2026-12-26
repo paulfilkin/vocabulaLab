@@ -52,6 +52,9 @@ public sealed record RunsComparison(
     /// <summary>The unrelated terms used, when one of the two conditions was sent some; null otherwise.</summary>
     public UnrelatedUse? Unrelated { get; init; }
 
+    /// <summary>What the wrong entries did, when one of the two conditions has some, those of the larger share when both have; null otherwise.</summary>
+    public WrongUse? Wrong { get; init; }
+
     /// <summary>The runs whose share with the preferred term was higher, lower and the same in the condition as in its baseline.</summary>
     public (int Higher, int Lower, int Same) Direction
     {
@@ -181,6 +184,8 @@ public static class RunsCheck
             Spread.Of(runs.Select(r => rate(r.Effect.Second) - rate(r.Effect.First))));
         var figures = SideRates.All.Select(s => Figure(s.Name, s.Rate)).ToList();
         var results = compared.Select(c => c.Result).ToList();
+        // In a run, the entries of the smaller share are among those of the larger one.
+        var wrong = new[] { pair.Condition, pair.Baseline }.Select(name => WrongEntries.Of(name, Recorded(record, name))).OfType<WrongEntries>().OrderByDescending(w => w.Share).ToList();
 
         var first = compared.Select(c => Version.Of(c.Result, first: true)).ToList();
         var second = compared.Select(c => Version.Of(c.Result, first: false)).ToList();
@@ -189,13 +194,17 @@ public static class RunsCheck
             Reference = BesideReference.Of(results),
             Added = AddedOverRuns.Of(results),
             Unrelated = new[] { pair.Condition, pair.Baseline }.Select(name => Drawn(record, name) is { } drawn ? UnrelatedUse.Of(name, drawn, results) : null).FirstOrDefault(u => u is not null),
+            Wrong = wrong is [var most, ..] ? WrongUse.Of(most, compared, baseline: most.Condition == pair.Baseline) with { InBoth = wrong.Count > 1 } : null,
         };
     }
 
     /// <summary>The entries a condition's record has as drawn, by the segment's number; null for one that drew none.</summary>
     private static Dictionary<int, IReadOnlySet<int>>? Drawn(JsonNode record, string condition) =>
-        record["conditions"]?.AsArray().FirstOrDefault(c => c?["name"]?.GetValue<string>() == condition)?["drawn"]?["segments"]?.AsArray()
+        Recorded(record, condition)?["drawn"]?["segments"]?.AsArray()
             .ToDictionary(s => s!["segment"]!.GetValue<int>(), s => (IReadOnlySet<int>)s!["entries"]!.AsArray().Select(e => e!.GetValue<int>()).ToHashSet());
+
+    private static JsonNode? Recorded(JsonNode record, string condition) =>
+        record["conditions"]?.AsArray().FirstOrDefault(c => c?["name"]?.GetValue<string>() == condition);
 
     /// <summary>A warning when the run's record isn't of a finished run.</summary>
     private static void Unfinished(string folder, JsonNode record, List<string> warnings)

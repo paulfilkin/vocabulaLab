@@ -21,7 +21,7 @@ public sealed record RunSettings(Provider Provider, string Model, Uri Address, s
     /// <summary>The conditions each run has, in the order the first run makes them.</summary>
     public IReadOnlyList<Condition> Conditions { get; init; } = Condition.Default;
 
-    /// <summary>The seed the entries of <see cref="Condition.Unrelated"/> are drawn with; null for a random one.</summary>
+    /// <summary>The seed the entries of <see cref="Condition.Unrelated"/> and <see cref="Condition.Wrong"/> are drawn with; null for a random one.</summary>
     public int? DrawSeed { get; init; }
 
     /// <summary>The most entries <see cref="Condition.Whole"/> may send with each request: a run with more is refused.</summary>
@@ -46,6 +46,17 @@ public sealed record PreparedRun(RunSettings Settings, string? Key, string Sourc
 
     /// <summary>The entries <see cref="Condition.Whole"/> sends with each request; null in a run without it.</summary>
     public WholeTermbase? Whole { get; init; }
+
+    /// <summary>The wrong entries of <see cref="Condition.Wrong"/>, another set in each run; null in a run without one of them.</summary>
+    public WrongTerms? Wrong { get; init; }
+
+    /// <summary>The segments with the terms a condition has in one run: with those of the wrong entries replaced, for a condition that has some.</summary>
+    internal IReadOnlyList<SourceUnit> UnitsFor(Condition condition, int number)
+    {
+        if (condition.WrongShare is not { } share || Wrong is null) return Units;
+        var wrong = Wrong.In(number, share);
+        return Units.Select(u => u with { Terms = Wrong.Replace(u.Terms, wrong) }).ToList();
+    }
 
     /// <summary>Segments to translate in all: each segment, in every condition, in each run.</summary>
     public int Total => Units.Count * Settings.Conditions.Count * Settings.Runs;
@@ -72,6 +83,9 @@ public sealed record ConditionRecord(string Name, string? ComparedWith, string S
 
     /// <summary>The whole termbase as it is sent; null for a condition that doesn't send it.</summary>
     public WholeRecord? Whole { get; init; }
+
+    /// <summary>The entries sent with another one's target terms; null for a condition without wrong entries.</summary>
+    public WrongRecord? Wrong { get; init; }
 }
 
 /// <summary>What <c>run.json</c> records about a run: everything sent and returned except the key and the texts.</summary>
@@ -130,7 +144,8 @@ public static partial class TranslationRun
     /// Checks the settings, reads the key from its environment variable, and reads the source's segments with each
     /// one's terms: the entries whose source term the checks' matching finds in it and that have a preferred target
     /// term, with their preferred, admitted and deprecated or superseded target terms.  Draws the entries of
-    /// <see cref="Condition.Unrelated"/> and takes the whole termbase for <see cref="Condition.Whole"/> when the run has them.
+    /// <see cref="Condition.Unrelated"/> and <see cref="Condition.Wrong"/> and takes the whole termbase for
+    /// <see cref="Condition.Whole"/> when the run has them.
     /// </summary>
     public static PreparedRun Prepare(string sourcePath, string termbasePath, string? sourceLanguage, string? targetLanguage,
         RunSettings settings, Func<string, string?>? environment = null, CancellationToken cancel = default)
@@ -220,18 +235,30 @@ public static partial class TranslationRun
             if (entries.Count > settings.MaxEntries)
                 throw new CheckException(string.Create(CultureInfo.InvariantCulture, $"The condition '{Condition.Whole.Name}' would send {entries.Count} entries with each of its {settings.RequestsFor(units.Count)} requests, and the limit is {settings.MaxEntries}, as a large termbase makes every request cost much more.  To send them all the same, set maxEntries to {entries.Count} or more.  Otherwise use a smaller termbase, or leave the condition out."));
         }
+        // One seed for both draws, so that drawSeed repeats them.
+        var seed = settings.DrawSeed ?? Random.Shared.Next();
         DrawRecord? drawn = null;
         if (settings.Conditions.Any(c => c.Name == Condition.Unrelated.Name))
         {
-            (drawn, var unrelated) = UnrelatedTerms.Draw(candidates, units.Count, settings.BatchSize, settings.DrawSeed, targetCulture, Stemmers.For(targetCulture), cancel);
+            (drawn, var unrelated) = UnrelatedTerms.Draw(candidates, units.Count, settings.BatchSize, seed, targetCulture, Stemmers.For(targetCulture), cancel);
             if (drawn.Needed == 0)
                 throw new CheckException($"No segment of {Path.GetFileName(sourcePath)} has a termbase term, so the condition '{Condition.Unrelated.Name}' has no number of entries to match: leave it out.");
             if (drawn.Drawn == 0)
                 throw new CheckException($"There is no entry to draw for the condition '{Condition.Unrelated.Name}': each one is found in the segments of the same request, or has a target term of one that is.  Use a termbase with more entries{(settings.BatchSize > 1 ? ", or a smaller batch size, which leaves more to draw from" : "")}, or leave the condition out.");
             units = units.Select((u, i) => u with { Unrelated = unrelated[i] }).ToList();
         }
+        WrongTerms? wrong = null;
+        if (settings.Conditions.Where(c => c.WrongShare is not null).Select(c => $"'{c.Name}'").ToList() is { Count: > 0 } shares)
+        {
+            wrong = WrongTerms.Draw(candidates, settings.Runs, seed, targetCulture, Stemmers.For(targetCulture), cancel);
+            var (names, leave) = (string.Join(", ", shares), $"leave {(shares.Count == 1 ? "it" : "them")} out");
+            if (wrong.InText == 0)
+                throw new CheckException($"No segment of {Path.GetFileName(sourcePath)} has a termbase term, so there is no entry to make wrong for {names}: {leave}.");
+            if (wrong.CanBeWrong == 0)
+                throw new CheckException($"No entry can be made wrong for {names}: each other entry is in one of the same segments, or one of the two has a target term that is, or has inside it, one of the other's.  Use a termbase with more entries, or {leave}.");
+        }
         return new PreparedRun(settings, key, sourcePath, termbasePath, DocumentCheck.Name(source), DocumentCheck.Name(target),
-            sourceCulture.Name, targetCulture.Name, units) { Drawn = drawn, Whole = whole };
+            sourceCulture.Name, targetCulture.Name, units) { Drawn = drawn, Whole = whole, Wrong = wrong };
     }
 
     /// <summary>The address a provider is reached at: the one given (ending in a slash), or the provider's own.</summary>
@@ -288,6 +315,7 @@ public static partial class TranslationRun
             {
                 Drawn = c.Name == Condition.Unrelated.Name ? run.Drawn : null,
                 Whole = c.SendsWhole && run.Whole is { } whole ? new WholeRecord(whole.Entries.Count, whole.InText, Prompt.Terms(whole)) : null,
+                Wrong = c.WrongShare is { } share ? run.Wrong?.Record(share) : null,
             }).ToList(),
         };
         var done = 0;
@@ -364,7 +392,7 @@ public static partial class TranslationRun
         void Fail(IEnumerable<SourceUnit> units, string why) =>
             failures.AddRange(units.Select(u => new Failure(u.Number, u.Location, u.Source, why)));
 
-        foreach (var batch in run.Units.Chunk(run.Settings.BatchSize))
+        foreach (var batch in run.UnitsFor(condition, number).Chunk(run.Settings.BatchSize))
         {
             var answer = await Ask(batch).ConfigureAwait(false);
             if (answer.Texts is null && !answer.ServiceFailed) answer = await Ask(batch).ConfigureAwait(false);

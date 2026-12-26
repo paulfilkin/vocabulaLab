@@ -565,12 +565,12 @@ You can also ask for:
 | Setting | What it does |
 |---|---|
 | Runs | How many times the text is translated in each condition: 1 unless you ask for more, at most 50. |
-| Conditions | `without` and `with` unless you name others.  `without` alone is for planning (above).  `unrelated` is a control, and `whole` sends the whole termbase (both below).  A run with one condition can't be compared. |
+| Conditions | `without` and `with` unless you name others.  `without` alone is for planning (above).  `unrelated` is a control, `whole` sends the whole termbase, and `wrong10`, `wrong25` and `wrong50` send some wrong entries (all below).  A run with one condition can't be compared. |
 | Batch size | Segments in a request: 10 unless you ask for another number, at most 50.  Use fewer when replies are cut off. |
 | Instructions | Text added to the instructions of every condition, such as the audience or the style. |
 | Temperature | From 0 to 2, not for Anthropic.  Left to the service when you don't give one. |
 | Seed | Not for Anthropic.  Leave it out of an experiment: with the same seed, a service may repeat the same translation. |
-| Draw seed | Only for `unrelated`: the number that draws the same entries again, such as for another model. |
+| Draw seed | Only for `unrelated` and the `wrong` conditions: the number that draws the same entries again, such as for another model. |
 | Most entries | Only for `whole`: the most entries it may send with each request, 500 unless you ask for more. |
 
 The run works in the background.  The Assistant answers at once with the run's ID, how many segments and requests it
@@ -634,6 +634,32 @@ segments have no terms of their own, and the instructions are those of `with` bu
 glossary where the source doesn't have them.  When no change is shown, that doesn't prove that the whole termbase does as
 well: the interval by entry shows how much worse it could still be.
 
+### Mistakes in the termbase
+
+To find out how much harm wrong entries do, name one or more of the conditions `wrong10`, `wrong25` and `wrong50`:
+
+> Translate C:\\Work\\guide.txt into German with Anthropic's claude-opus-5-6 and C:\\Work\\Company.ttb, five runs, with the
+> conditions "without", "with" and "wrong25".
+
+10%, 25% or 50% of the entries found in the text are sent with the target terms of another entry, as when two rows of a
+glossary are mixed up.  The instructions are those of `with`, and the termbase file isn't changed.  The other entry is
+never one found in the same segments, and neither of the two has a target term that is, or has inside it, one of the
+other's.
+
+- **Make five runs.**  Every run has another set of wrong entries, so more of them are tried.  In five runs at 10%, about
+  half of the entries are wrong once; at 25% and 50%, all of them are wrong at least once.  An entry has the same wrong
+  terms whenever it is wrong.
+- **Name only the shares you need.**  Each costs about as much as `with`, and is one more comparison to correct for.  In
+  every run, the entries wrong at 10% are also wrong at 25% and 50%.
+- **Use a text with many terms.**  The answer gives how many entries are wrong in each run, and how many different ones
+  over the runs.  A small text can't tell the shares apart: of the three entries in the printer guide, 10% and 25% are
+  both one entry.
+- **They are obvious mistakes.**  The term for something else is easier to notice than an outdated or a nearly right one,
+  so a model may ignore more of them than it would in a real termbase.
+
+`compare_runs` compares each of them with `with`.  To see whether a termbase with that many wrong entries is still better
+than none, ask for `without` as the baseline.
+
 ### The figures over all the runs
 
 > Compare all the runs of that translation run.
@@ -655,17 +681,24 @@ well: the interval by entry shows how much worse it could still be.
   and none without it is the first to read.
 - **Unrelated terms used**, in a run with that condition: how many of the entries sent to it have their preferred term in
   the translation, beside how many have in the other condition, which wasn't sent them.
+- **Wrong entries**, in a run with one of those conditions: in how many of their places the translation has the right
+  term and in how many the wrong one, beside the same for the other condition, and whether the share of the entries that
+  weren't wrong changes.  A place can have both terms, or neither, such as a synonym.  An entry whose term is part of
+  another entry's longer term can still get its right term from that one.  The places where a wrong entry still has its
+  right term are listed, all of them in the report, with the form found: look at those first that have another form, as it
+  can be another word.  In one run, "drucken" (to print) counted as "Drucker", and no wrong entry had its right term.
 - **Beside the reference**, when you name a person's translation in the question: its shares beside the means over the
   runs, as in section 7.
 - **Run to run**: how many segments two runs of the same condition translate differently, and how many term outcomes
   differ, beside the same figures between the two conditions.  When the conditions differ no more than two runs of the
-  same condition do, the difference is the model's own variation.
+  same condition do, the difference is the model's own variation.  Two runs with wrong entries also differ because each
+  has another set of them.
 - **Warnings**: a model name that changed between runs, a termbase changed since the translations were made, runs left
   out and segments left untranslated.
 
 A run with more than two conditions has several comparisons: each condition with the one it is meant to be compared with,
-so `with` against `without`, and `unrelated` and `whole` against `with`.  They come first, side by side.  The more comparisons you make, the easier it is
-for one to have a small p by chance, so the test by entry of each is corrected for all of them (Holm's method): go by the
+so `with` against `without`, and all the others against `with`.  They come first, side by side.  The more comparisons
+you make, the easier it is for one to have a small p by chance, so the test by entry of each is corrected for all of them (Holm's method): go by the
 **corrected p**.  To compare all the conditions with one of them instead, name it as the baseline.  Decide that before you
 look at the figures: the comparisons of a second report aren't counted in the first one's correction.
 `score_translations` (below) makes the same comparisons, and corrects its sign tests in the same way.  A run with the
@@ -710,7 +743,8 @@ To score two files of your own, name them in place of the run and give the langu
 
 `run.json`, in the run's folder, records what was sent and what came back, so the experiment can be described and
 repeated: the provider, the model asked for and **the model name each response gave**, the address, the settings, the
-exact instructions of each condition, the entries drawn for `unrelated` and their seed, the terms sent for `whole`, the source's and termbase's
+exact instructions of each condition, the entries drawn for `unrelated` and their seed, the terms sent for `whole`, the wrong
+entries of each run and whose terms they were given, the source's and termbase's
 SHA-256 (which show whether a file changed between runs), the tokens used, the time taken and the segments that failed.  If the model name returned changes between runs,
 the service changed models during the experiment.
 
@@ -846,6 +880,7 @@ The Lab stops with a message that explains what to do.  The Assistant passes it 
 | An OpenAI-compatible service needs its address | Give it, such as `http://localhost:11434/v1/` for Ollama. |
 | The Anthropic API takes no temperature or seed | Ask again without them. |
 | The condition 'whole' would send … entries | The termbase has more entries than the limit.  Ask for a higher one if the cost is right, use a smaller termbase, or leave the condition out. |
+| No entry can be made wrong for … | Every other entry is in the same segments, or its target terms are too close.  Use a termbase with more entries, or leave the condition out. |
 | There is no run …, or no run.json in … | Give the run's ID or folder as the Assistant gave it.  If you don't have it, look in the `runs` folder (section 10). |
 | There is no termbase at …, where the run had it | The termbase has moved since the run.  Give its path now. |
 | No run in … has both of its files translated | The run stopped early, or its segments failed.  Ask how the run went, then translate again. |

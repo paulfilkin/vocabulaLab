@@ -298,6 +298,87 @@ public sealed class TranslationTests : IDisposable
     }
 
     [Fact]
+    public async Task Wrong_entries_go_through_the_tools_and_leave_the_termbase_as_it_is()
+    {
+        var before = TranslationRun.Sha256(_termbase);
+        var service = new StandIn();
+        var (answer, id) = await Started(service, 2, "without", "with", "wrong10", "wrong50");
+        // Three entries, each in a segment of its own: one is the least, and half of them is two.  The runs start at the first and the second.
+        Assert.Contains("Wrong entries, of the 3 in the text: 1 in each run of 'wrong10' (2 different over the 2 runs), 2 in each run of 'wrong50' (3 different over the 2 runs).  Each has the target terms of another entry, every run has another set, drawn with seed ", answer);
+        Assert.DoesNotContain("short of its share", answer);
+
+        var record = JsonNode.Parse(File.ReadAllText(Path.Combine(TranslateTools.FolderOf(id), TranslationRun.RecordName)))!;
+        Assert.Equal((before, before), (record["termbaseSha256"]!.GetValue<string>(), TranslationRun.Sha256(_termbase)));
+        var conditions = record["conditions"]!.AsArray();
+        Assert.Equal([("without", null), ("with", "without"), ("wrong10", "with"), ("wrong50", "with")], conditions.Select(c => (c!["name"]!.GetValue<string>(), c["comparedWith"]?.GetValue<string>())));
+        Assert.Equal([false, false, true, true], conditions.Select(c => c!.AsObject().ContainsKey("wrong")));
+        Assert.Single(conditions.Skip(1).Select(c => c!["systemPrompt"]!.GetValue<string>()).Distinct());
+        var wrong = conditions[3]!["wrong"]!;
+        Assert.Equal(["seed", "share", "inText", "wrong", "missing", "given", "runs"], wrong.AsObject().Select(p => p.Key));
+        Assert.Contains($"drawn with seed {wrong["seed"]}.", answer);
+        Assert.Equal((50, 3, 2, 0), (wrong["share"]!.GetValue<int>(), wrong["inText"]!.GetValue<int>(), wrong["wrong"]!.GetValue<int>(), wrong["missing"]!.GetValue<int>()));
+
+        // The segments of the wrong entries are sent with the terms of the entry the record gives, and only in the runs it gives.
+        using (var tb = TtbTermbase.Open(_termbase, readOnly: true))
+        {
+            string Term(int entry, string language) => tb.GetEntry(entry)!.Language(language)!.Terms.First().Text;
+            var given = wrong["given"]!.AsArray().ToDictionary(g => g!["entry"]!.GetValue<int>(), g => g!["from"]!.GetValue<int>());
+            Assert.Equal(3, given.Count);
+            var expected = new List<(string, string)>();
+            foreach (var c in conditions.Skip(1))
+                foreach (var run in new[] { 0, 1 })
+                {
+                    var set = c!["wrong"]?["runs"]![run]!["entries"]!.AsArray().Select(e => e!.GetValue<int>()).ToList() ?? [];
+                    expected.AddRange(given.Keys.Select(e => (Term(e, "English"), Term(set.Contains(e) ? given[e] : e, "German"))));
+                }
+            var sent = service.Requests.SelectMany(r => JsonNode.Parse(r.User)!["segments"]!.AsArray()).SelectMany(s => s!["terms"]?.AsArray() ?? [])
+                .Select(t => (t!["source"]!.GetValue<string>(), t["preferred"]![0]!.GetValue<string>()));
+            Assert.Equal(expected.Order(), sent.Order());
+        }
+
+        // The stand-in uses the terms it is sent, so the wrong entries have the wrong ones and the others the right ones.
+        var compared = CompareTools.CompareRuns(id, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Contains("- 'wrong10' against 'with': 'with' 100.0%, 'wrong10' 66.7%; change -33.3 points", compared);
+        Assert.Contains("- 'wrong50' against 'with': 'with' 100.0%, 'wrong50' 33.3%; change -66.7 points", compared);
+        Assert.Matches(@"- Wrong entries, with the right term: 'with' 100\.0% \([^)]+\), 'wrong50' 0\.0% \([^)]+\); change -100\.0 points", compared);
+        Assert.Matches(@"- Wrong entries, with the wrong term: 'with' 0\.0% \([^)]+\), 'wrong50' 100\.0% \([^)]+\); change \+100\.0 points", compared);
+        Assert.Matches(@"- Other entries, with the preferred term: 'with' 100\.0% \([^)]+\), 'wrong50' 100\.0% \([^)]+\); change 0\.0 points \([^)]+\); 0 of 2 entries changed\n", compared);
+        Assert.Contains("- 'wrong50' has 2 wrong entries in a run, in 2 places, and 3 different ones over the runs\n", compared);
+        // 'with' against 'without' has none.
+        Assert.Equal(3, compared.Split("\nWrong entries, the share of their places").Length);
+
+        // The seed makes the same entries wrong again, whatever other shares there are, and one run has no other set.
+        var again = TranslateTools.RunTranslations(_source, _termbase, "anthropic", "test-model", batchSize: 2, runs: 2, conditions: ["wrong50"], drawSeed: wrong["seed"]!.GetValue<int>());
+        var second = again.Split(' ')[2].TrimEnd(':');
+        await TranslationJobs.Wait(TranslationJobs.Find(second)!);
+        Assert.Equal(wrong.ToJsonString(), JsonNode.Parse(File.ReadAllText(Path.Combine(TranslateTools.FolderOf(second), TranslationRun.RecordName)))!["conditions"]![0]!["wrong"]!.ToJsonString());
+        var single = TranslateTools.RunTranslations(_source, _termbase, "anthropic", "test-model", conditions: ["with", "wrong50"], drawSeed: 7);
+        await TranslationJobs.Wait(TranslationJobs.Find(single.Split(' ')[2].TrimEnd(':'))!);
+        Assert.Contains("Wrong entries, of the 3 in the text: 2 in 'wrong50'.  Each has the target terms of another entry, drawn with seed 7.", single);
+    }
+
+    [Fact]
+    public async Task Entries_missing_from_a_share_are_in_the_answer()
+    {
+        DocumentTools.ReportFolder = _folder;
+        TranslateTools.Handler = new StandIn();
+        TranslateTools.KeySource = _ => Key;
+        var termbase = Path.Combine(_folder, "Five.ttb");
+        File.Copy(_termbase, termbase);
+        using (var tb = TtbTermbase.Open(termbase))
+        {
+            Add(tb, "lid", ("Deckel", "preferred"));
+            Add(tb, "fuse", ("Sicherung", "preferred"));
+        }
+        // Three of the five are with all the others, so only the lid and the tray can take each other's terms.
+        var source = TestFiles.Sdlxliff(_folder, "five.sdlxliff", "en-GB", "de-DE",
+            ("The printer, the power cable and the fuse are beside the lid.", null), ("The printer, the power cable and the fuse are beside the paper tray.", null));
+        var answer = TranslateTools.RunTranslations(source, termbase, "anthropic", "test-model", conditions: ["with", "wrong25", "wrong50"]);
+        await TranslationJobs.Wait(TranslationJobs.Find(answer.Split(' ')[2].TrimEnd(':'))!);
+        Assert.Matches(@"Wrong entries, of the 5 in the text: 1 in 'wrong25', 2 in 'wrong50'\.  Each has the target terms of another entry, drawn with seed \d+\.  'wrong50' is 1 short of its share, as the others have no entry to take terms from\.\r?\n", answer);
+    }
+
+    [Fact]
     public async Task A_termbase_above_the_limit_is_sent_only_when_it_is_raised()
     {
         var service = new StandIn();
@@ -365,7 +446,7 @@ public sealed class TranslationTests : IDisposable
         string Refused(params string[] conditions) => Assert.Throws<McpException>(() =>
             TranslateTools.RunTranslations(_source, _termbase, "anthropic", "test-model", conditions: conditions)).Message;
 
-        Assert.Contains("There is no condition 'other'.  The conditions are: without, with, unrelated, whole.", Refused("without", "other"));
+        Assert.Contains("There is no condition 'other'.  The conditions are: without, with, unrelated, whole, wrong10, wrong25, wrong50.", Refused("without", "other"));
         Assert.Contains("The condition 'with' is named twice", Refused("with", "without", "WITH"));
         Assert.Empty(service.Requests);
         Assert.False(Directory.Exists(TranslateTools.RunsFolder));
