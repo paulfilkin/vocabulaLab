@@ -16,6 +16,12 @@ public sealed record Condition(string Name, string? ComparedWith, string? Paragr
         Some segments have approved terminology from the client's termbase under "terms".  For each, use one of its "preferred" target terms, inflected as the sentence needs.  Use an "admitted" term only where no preferred term fits.  Never use a term listed under "doNotUse".
         """, unit => unit.Terms);
 
+    /// <summary>
+    /// A control for <see cref="With"/> (#93): the same prompt and as many entries for each segment, but ones that have
+    /// nothing to do with it (<see cref="UnrelatedTerms"/>), so it shows whether a gain comes from the right terms.
+    /// </summary>
+    public static Condition Unrelated { get; } = new("unrelated", With.Name, With.Paragraph, unit => unit.Unrelated);
+
     /// <summary>What a run has when no condition is named.</summary>
     public static IReadOnlyList<Condition> Default { get; } = [Without, With];
 
@@ -27,7 +33,7 @@ public sealed record Condition(string Name, string? ComparedWith, string? Paragr
     {
         var asked = (names ?? []).Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n.Trim()).ToList();
         if (asked.Count == 0) return Default;
-        IReadOnlyList<Condition> known = [.. Default, .. Added];
+        IReadOnlyList<Condition> known = [.. Default, Unrelated, .. Added];
         var found = asked.Select(n => known.FirstOrDefault(c => string.Equals(c.Name, n, StringComparison.OrdinalIgnoreCase))
             ?? throw new CheckException($"There is no condition '{n}'.  The conditions are: {string.Join(", ", known.Select(c => c.Name))}.")).ToList();
         if (found.GroupBy(c => c.Name).FirstOrDefault(g => g.Count() > 1) is { } twice)

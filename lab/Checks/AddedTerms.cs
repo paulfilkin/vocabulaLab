@@ -139,6 +139,26 @@ public sealed record AddedOnly(double Second, double First, double? WithinFirst,
 /// <summary>A place over the runs: a segment and a term, how many runs of the baseline and of the condition have it, and one of them.</summary>
 public sealed record PlaceOverRuns(ComparedPlace Place, int First, int Second, IReadOnlyList<string> Found, bool Inflected);
 
+/// <summary>
+/// The entries sent to a condition that have nothing to do with their segments (#93), over the runs: how many in a run, in
+/// the segments translated on both sides, and how many of them each side has the preferred term of there.  The side that
+/// wasn't sent them has those that turn up by themselves.
+/// </summary>
+public sealed record UnrelatedUse(string Condition, Spread Sent, Spread First, Spread Second)
+{
+    /// <summary>From the entries drawn for each segment, by its number in the run.  A term is used where it is one of the places of <see cref="AddedTerms"/>.</summary>
+    internal static UnrelatedUse Of(string condition, IReadOnlyDictionary<int, IReadOnlySet<int>> drawn, IReadOnlyList<CompareResult> runs)
+    {
+        // A run's files have every segment in order, translated or not, so a segment's place gives its number.
+        static int Number(int place) => place + 1;
+        int Sent(CompareResult r) => r.Pairs.Index().Where(p => p.Item.Translated).Sum(p => drawn.TryGetValue(Number(p.Index), out var sent) ? sent.Count : 0);
+        int Used(CompareResult r, bool first) => r.Added.Where(p => (first ? p.First : p.Second) is not null && drawn.ContainsKey(Number(p.Segment)))
+            .SelectMany(p => p.Term.Entries.Where(drawn[Number(p.Segment)].Contains).Select(e => (p.Segment, e))).Distinct().Count();
+        Spread Over(Func<CompareResult, int> count) => Spread.Of(runs.Select(r => (double?)count(r)))!;
+        return new UnrelatedUse(condition, Over(Sent), Over(r => Used(r, first: true)), Over(r => Used(r, first: false)));
+    }
+}
+
 /// <summary>The added and extra terms of a comparison over its runs, the places that the condition has in the most runs more than its baseline first.</summary>
 public sealed record AddedOverRuns(IReadOnlyList<AddedFigure> Figures, AddedOnly Only, IReadOnlyList<PlaceOverRuns> Places)
 {

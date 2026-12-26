@@ -41,11 +41,12 @@ public static partial class Report
         sb.Append('\n');
     }
 
-    private static void AddedSummary(StringBuilder sb, RunsComparison r, Sides sides, int top = 5)
+    private static void AddedSummary(StringBuilder sb, RunsComparison r, Sides sides, (string First, string Second)? names, int top = 5)
     {
         var added = r.Added;
         sb.Append(Invariant, $"\nAdded and extra terms, {sides.Both}, the places in a run (mean; lowest to highest), and the change:\n");
-        foreach (var (i, f) in added.Figures.Index()) sb.Append(Invariant, $"- {f.Name}: {PlacesText(f.First)} / {PlacesText(f.Second)}; change {f.Change.Mean:+0.0;-0.0;0.0}{ReferenceHas(r.Reference, i)}\n");
+        foreach (var (i, f) in added.Figures.Index()) sb.Append(Invariant, $"- {f.Name}: {SideBySide(names, PlacesText(f.First), PlacesText(f.Second))}; change {f.Change.Mean:+0.0;-0.0;0.0}{ReferenceHas(r.Reference, i)}\n");
+        if (r.Unrelated is { } unrelated) sb.Append("- ").Append(UnrelatedText(unrelated, r)).Append("\n- ").Append(UnrelatedNote(unrelated, r)).Append('\n');
         sb.Append("- ").Append(OnlyText(added.Only, sides)).Append('\n');
         var more = added.Places.Where(p => p.Second > p.First).ToList();
         if (more.Count > 0)
@@ -61,6 +62,7 @@ public static partial class Report
         sb.Append(Invariant, $"{level} Added and extra terms\n\nThe places in a run: the mean, and the lowest and highest run.  {AddedMeans}  A term that belongs to another entry whose source term is in the segment isn't counted.\n\n");
         sb.Append(Invariant, $"| | {Cell(Upper(sides.First))} | {Cell(Upper(sides.Second))} | Change |\n|---|---|---|---|\n");
         foreach (var f in added.Figures) sb.Append(Invariant, $"| {f.Name} | {PlacesText(f.First)} | {PlacesText(f.Second)} | {f.Change.Mean:+0.0;-0.0;0.0} |\n");
+        if (r.Unrelated is { } unrelated) sb.Append('\n').Append(UnrelatedText(unrelated, r)).Append(".  ").Append(UnrelatedNote(unrelated, r)).Append('\n');
         sb.Append('\n').Append(OnlyText(added.Only, sides)).Append("\n\n");
         if (added.Places.Count == 0) return;
         sb.Append(AddedNote).Append("\n\n");
@@ -86,6 +88,13 @@ public static partial class Report
     /// </summary>
     private static string ReferenceHas(BesideReference? r, int figure) => r is null ? ""
         : string.Create(Invariant, $"; the reference has {r.Added[figure].Reference:0.#}") + (r.Segments < r.Compared ? string.Create(Invariant, $", in {r.Segments} of the {r.Compared} segments") : "");
+
+    /// <summary>How many of the unrelated terms each side has, ending with how many were sent, as the model left that out when it came first.</summary>
+    private static string UnrelatedText(UnrelatedUse u, RunsComparison r) => string.Create(Invariant,
+        $"Unrelated terms used: {SideBySide((r.Baseline, r.Condition), PlacesText(u.First), PlacesText(u.Second))}; '{u.Condition}' was sent {u.Sent.Mean:0.#} in a run");
+
+    private static string UnrelatedNote(UnrelatedUse u, RunsComparison r) =>
+        $"'{(u.Condition == r.Condition ? r.Baseline : r.Condition)}' wasn't sent the unrelated terms: its figure is how many turn up by themselves.";
 
     private static string OnlyText(AddedOnly o, Sides sides)
     {

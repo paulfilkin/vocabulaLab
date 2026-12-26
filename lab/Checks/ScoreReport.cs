@@ -23,7 +23,7 @@ public static partial class Report
         {
             sb.Append(Invariant, $"First: {only.FirstLabel}; second: {only.SecondLabel}\n");
             ScoreHeading(sb, only, "\n");
-            ScoreSummary(sb, only);
+            ScoreSummary(sb, only, null);
         }
         else
         {
@@ -34,8 +34,8 @@ public static partial class Report
             sb.Append("- ").Append(SeveralScoresNote).Append('\n');
             foreach (var c in r.Comparisons)
             {
-                sb.Append(Invariant, $"\n=== {Title(c)}; first: {c.FirstLabel}, second: {c.SecondLabel} ===\n");
-                ScoreSummary(sb, c);
+                sb.Append(Invariant, $"\n=== {Title(c)} ===\n");
+                ScoreSummary(sb, c, (c.FirstLabel, c.SecondLabel));
             }
             if (r.Warnings.Count > 0) sb.Append("\nWarnings:\n");
             foreach (var w in r.Warnings) sb.Append("- ").Append(w).Append('\n');
@@ -49,12 +49,13 @@ public static partial class Report
 
     private static string Title(ScoreResult r) => $"'{r.SecondLabel}' against '{r.FirstLabel}'";
 
-    private static void ScoreSummary(StringBuilder sb, ScoreResult r)
+    /// <summary>One comparison's scores, each with its condition's name when it is one of several (<see cref="SideBySide"/>).</summary>
+    private static void ScoreSummary(StringBuilder sb, ScoreResult r, (string First, string Second)? names)
     {
-        sb.Append("\nWhole files, first / second:\n");
-        foreach (var p in r.Pairs) sb.Append(Invariant, $"- {p.Name}: {PairText(p)}\n");
-        foreach (var f in RunRows(r)) sb.Append(Invariant, $"- over the runs, {f.Name}: {ScoreText(f.Name, f.First)} / {ScoreText(f.Name, f.Second)}; change {ScoreText(f.Name, f.Change, sign: true)}\n");
-        sb.Append("\nBy segment, the second's score minus the first's:\n");
+        sb.Append(Invariant, $"\nWhole files{(names is null ? ", first / second" : "")}:\n");
+        foreach (var p in r.Pairs) sb.Append(Invariant, $"- {p.Name}: {PairText(p, names)}\n");
+        foreach (var f in RunRows(r)) sb.Append(Invariant, $"- over the runs, {f.Name}: {SideBySide(names, ScoreText(f.Name, f.First), ScoreText(f.Name, f.Second))}; change {ScoreText(f.Name, f.Change, sign: true)}\n");
+        sb.Append(Invariant, $"\nBy segment, {(names is { } n ? $"the score of '{n.Second}' minus that of '{n.First}'" : "the second's score minus the first's")}:\n");
         foreach (var d in Differences(r)) sb.Append(Invariant, $"- {d.Metric}, {Segments(d.Segments)}: {DifferenceText(d)}\n");
         var left = LeftOut(r).ToList();
         if (left.Count > 0) sb.Append("\nLeft out or to note:\n");
@@ -143,8 +144,8 @@ public static partial class Report
 
     private static string Some(IReadOnlyList<string> list) => string.Join(", ", list.Take(10)) + (list.Count > 10 ? $" and {list.Count - 10} more" : "");
 
-    private static string PairText(PairScores p) => string.Create(Invariant, $"chrF {Score("chrF", p.ChrFFirst)} / {Score("chrF", p.ChrFSecond)} ({Score("chrF", p.ChrFSecond - p.ChrFFirst, true)})")
-        + (p.CometFirst is null ? "" : string.Create(Invariant, $", COMET {Score("COMET", p.CometFirst)} / {Score("COMET", p.CometSecond)} ({Score("COMET", p.CometSecond - p.CometFirst, true)})"));
+    private static string PairText(PairScores p, (string First, string Second)? names) => string.Create(Invariant, $"chrF {SideBySide(names, Score("chrF", p.ChrFFirst), Score("chrF", p.ChrFSecond))} ({Score("chrF", p.ChrFSecond - p.ChrFFirst, true)})")
+        + (p.CometFirst is null ? "" : string.Create(Invariant, $", COMET {SideBySide(names, Score("COMET", p.CometFirst), Score("COMET", p.CometSecond))} ({Score("COMET", p.CometSecond - p.CometFirst, true)})"));
 
     private static string DifferenceText(MetricDifference d) => string.Create(Invariant,
         $"mean {Score(d.Metric, d.Mean, true)}, 95% interval {IntervalText(d)}; better {d.Better}, worse {d.Worse}, the same {d.Same}; {SignText(d.P)}{CorrectedText(d.Comparisons, d.CorrectedP)}");

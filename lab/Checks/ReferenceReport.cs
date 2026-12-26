@@ -9,12 +9,12 @@ public static partial class Report
 
     private const string NoneFoundNote = "None found means that the check found none of the entry's terms: the reference can have a pronoun, another wording, a compound or the term with other words in between, or leave it out.";
 
-    private static void ReferenceSummary(StringBuilder sb, BesideReference? r, string first, string second, int top = 3)
+    private static void ReferenceSummary(StringBuilder sb, BesideReference? r, string first, string second, (string First, string Second)? names = null, int top = 3)
     {
         if (r is null) return;
         sb.Append(Invariant, $"\nBeside the reference ({first} / {second} / the reference), over {ReferencePairs(r)}{(r.Runs > 1 ? string.Create(Invariant, $", the mean of the {r.Runs} runs") : "")}:\n");
-        foreach (var f in r.Figures) sb.Append(Invariant, $"- {f.Name}: {Rate(f.First?.Mean)} / {Rate(f.Second?.Mean)} / {Rate(f.Reference)}\n");
-        foreach (var line in ReferenceLines(r, first, second, Some)) sb.Append("- ").Append(line).Append('\n');
+        foreach (var f in r.Figures) sb.Append(Invariant, $"- {f.Name}: {SideBySide(names, Rate(f.First?.Mean), Rate(f.Second?.Mean), Rate(f.Reference))}\n");
+        foreach (var line in ReferenceLines(r, first, second, Some, names)) sb.Append("- ").Append(line).Append('\n');
         if (r.Without.Count > 0)
             sb.Append(Invariant, $"- What the reference has there instead{(r.Without.Count > top ? string.Create(Invariant, $", the {top} entries with the most of {r.Without.Count}") : "")}: ")
                 .AppendJoin("; ", r.Without.Take(top).Select(e => string.Create(Invariant, $"entry {e.Entry} ({string.Join("; ", e.SourceTerms)} → {string.Join("; ", e.Preferred)}), {Segments(e.Segments.Count)}: {Renderings(e.Instead)}")))
@@ -41,8 +41,10 @@ public static partial class Report
     }
 
     /// <summary>In sentences: the shares above the reference's with both figures, where it has no preferred term, and the segments left out, which <paramref name="list"/> lists.</summary>
-    private static IEnumerable<string> ReferenceLines(BesideReference r, string first, string second, Func<IReadOnlyList<string>, string> list)
+    private static IEnumerable<string> ReferenceLines(BesideReference r, string first, string second, Func<IReadOnlyList<string>, string> list,
+        (string First, string Second)? names = null)
     {
+        static string Mean(Spread s) => s.Mean.ToString("0.#", Invariant);
         // With the figures, as a model that passes this line on can leave out the table above it.
         static string Against(ReferenceFigure f, Spread? share) => $"{Lower(f.Name)} {Rate(share?.Mean)} against {Rate(f.Reference)}";
         var higher = new[]
@@ -59,7 +61,7 @@ public static partial class Report
             yield return without == 0 ? "The reference has a preferred term in every one of these pairs." : string.Create(Invariant,
                 $"The reference has no preferred term in {without} of the {r.Pairs} pairs.  In those pairs{(r.Runs > 1 ? string.Create(Invariant, $", the {r.Runs} runs added together") : "")}, the translations have it: {first} {r.Without.Sum(e => e.First)} of {pairs}; {second} {r.Without.Sum(e => e.Second)} of {pairs}.");
         }
-        yield return $"{string.Join("; ", r.Added.Select(f => string.Create(Invariant, $"{f.Name} {f.First!.Mean:0.#} / {f.Second!.Mean:0.#} / {f.Reference:0.#}")))}, in the {Segments(r.Segments)} translated in all three.{(r.Added.Any(f => f.Reference > 0) ? "  A person's translation has such places too." : "")}";
+        yield return $"{string.Join("; ", r.Added.Select(f => $"{f.Name}{(names is null ? "" : ":")} {SideBySide(names, Mean(f.First!), Mean(f.Second!), string.Create(Invariant, $"{f.Reference:0.#}"))}"))}, in the {Segments(r.Segments)} translated in all three.{(r.Added.Any(f => f.Reference > 0) ? "  A person's translation has such places too." : "")}";
         if (r.Absent.Count + r.Untranslated.Count > 0)
             yield return "Left out of the figures beside the reference, not of the others: " + string.Join("; ", new[]
             {

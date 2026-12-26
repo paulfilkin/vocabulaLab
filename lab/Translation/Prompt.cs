@@ -3,11 +3,15 @@ using System.Text.Json.Nodes;
 
 namespace VocabulaLab.Translation;
 
-/// <summary>An entry whose source term is in a segment: the term found, and the target terms to use, to use only if no preferred one fits, and not to use.</summary>
-public sealed record SegmentTerm(string Source, IReadOnlyList<string> Preferred, IReadOnlyList<string> Admitted, IReadOnlyList<string> DoNotUse);
+/// <summary>An entry as it is sent with a segment: its number, which stays here, its source term, the one found in the segment where one is, and the target terms to use, to use only if no preferred one fits, and not to use.</summary>
+public sealed record SegmentTerm(int Entry, string Source, IReadOnlyList<string> Preferred, IReadOnlyList<string> Admitted, IReadOnlyList<string> DoNotUse);
 
 /// <summary>A segment to translate: its number in the run (from 1), where it is, its source text and its terms in the termbase, which a condition sends or not.</summary>
-public sealed record SourceUnit(int Number, string Location, string Source, IReadOnlyList<SegmentTerm> Terms);
+public sealed record SourceUnit(int Number, string Location, string Source, IReadOnlyList<SegmentTerm> Terms)
+{
+    /// <summary>As many entries that have nothing to do with the segment (<see cref="UnrelatedTerms"/>); empty in a run without that condition.</summary>
+    public IReadOnlyList<SegmentTerm> Unrelated { get; init; } = [];
+}
 
 /// <summary>
 /// What the model is sent.  The system prompt is the same for every condition except for its paragraph on the

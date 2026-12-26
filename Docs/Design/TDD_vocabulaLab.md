@@ -629,10 +629,26 @@ and a record.
   superseded target terms.  Errors here are refused at once, before anything runs.
 - **The conditions** (`Condition.cs`, #91): a condition is one way of translating the source.  It has a name, the
   condition it is compared with (none for a baseline), its paragraph of the system prompt and the terms it sends with a
-  segment.  There are two: `without`, the baseline, with neither paragraph nor terms, and `with`, compared with
-  `without`, with each segment's terms.  A run makes those named in `conditions`, or both when none is.  A name that
-  isn't known or is given twice is refused.  A new condition is one more entry in that list: the run, its record, the
-  comparisons and the scores take any number.
+  segment.  There are three: `without`, the baseline, with neither paragraph nor terms; `with`, compared with `without`,
+  with each segment's terms; and `unrelated`, compared with `with`, with other terms (below).  A run makes those named in
+  `conditions`, or `without` and `with` when none is.  A name that isn't known or is given twice is refused.  A new
+  condition is one more entry in that list: the run, its record, the comparisons and the scores take any number.
+- **Unrelated entries** (`UnrelatedTerms.cs`, #93): a control that shows whether a gain comes from the right terms or
+  from having any glossary in the prompt.  `unrelated` has the prompt of `with` and as many entries for each segment, drawn
+  at random from the same termbase when the run is prepared.  An entry goes with its first source term and all its target
+  terms, in the entries' order as in `with`.
+  - **What isn't drawn** for a request: an entry found in any of its segments, and one with a target term, of any status,
+    that is or has inside it a target term of an entry found there (`DocumentCheck.Find`, so inflected too).  Barring only
+    the segment's own entries would send 27% to 41% of the right entries in the same request, for another segment (the
+    December 2026 texts, batches of 10); barring the request's entries alone, 8% to 27% of the right terms inside a longer
+    one.  Entries found nowhere in the text can't be the rule, as there are 0 to 5.
+  - **One draw** for all the runs, so they differ by the model only.  `drawSeed` repeats it; a random seed is used and
+    recorded otherwise.
+  - **Too few entries**: what there is is sent, and the answer gives how many are missing and in how many segments.  A
+    run is refused when nothing can be drawn at all, or when no segment has a term.
+  - **Compared with `with`**, as a variant of it: that tests whether the right terms do better than any glossary.
+    `baseline: without` shows whether a random glossary does harm.  WMT 2026 took ordinary words of the source with their
+    translations as its control, so the results can't be compared with its.
 - **The prompt** (`Prompt.cs`): the system prompt is the same in every condition (translate from and into the
   termbase's language names, the whole segment and only it, numbers, product names and placeholders kept, the
   segments in order as context, the reply a JSON object from id to translation), plus the condition's paragraph, plus
@@ -649,13 +665,14 @@ and a record.
 - **The record** (`run.json`, rewritten after each file and at the end): the Lab's version, start and finish, state
   (running, done, failed, stopped) and any error, the provider, model, address, key variable (not the key),
   temperature, seed, batch size, runs and instructions, the source and termbase with their SHA-256, the languages,
-  segments and segments with terms, `conditions` (each one's name, the condition it is compared with and its whole
-  system prompt), and per file the run, condition, translated and failed segments, requests, tokens, seconds, the model
+  segments and segments with terms, `conditions` (each one's name, the condition it is compared with, its whole system
+  prompt and, for `unrelated`, `drawn`: the seed, the entries needed, those missing and in how many segments, and the
+  numbers of those drawn for each segment), and per file the run, condition, translated and failed segments, requests, tokens, seconds, the model
   names returned with how many responses each, fingerprints, stop reasons and the failures (segment, location, source,
   why).  A record from before #91 has the two prompts as `systemPromptWithout` and `systemPromptWith` and no
   `conditions`: it is read as a run of `without` and `with`.
 - **Tools** (`lab/Tools/TranslateTools.cs`): `run_translations(source, termbase, provider, model, sourceLanguage,
-  targetLanguage, runs, batchSize, temperature, seed, instructions, address, keyVariable, conditions)` prepares the run,
+  targetLanguage, runs, batchSize, temperature, seed, instructions, address, keyVariable, conditions, drawSeed)` prepares the run,
   starts it on a task of its own (`TranslationJobs`) and returns at once with the run ID (date, time and model), the
   segments, those with terms, the translations and requests to come over all the conditions, and the folder
   (`reports\runs\<run ID>`).  It is marked as writing and reaching outside services, so vocabula asks before each call.
@@ -672,7 +689,11 @@ untranslated, a 401 stopping the run; the refusals; the record's returned models
 holding the key; both tools.  Three conditions, the third made by the test (`Condition.Added`), through
 `run_translations`, `translation_status`, `compare_runs` and `score_translations`: the order, the prompts and terms sent,
 the record; one of them failing in every run; `without` alone, refused by the comparisons and taken by the planner;
-unknown and repeated names.
+unknown and repeated names.  The unrelated entries (`UnrelatedTermsTests` too): over 100 seeds, the number for each
+segment, and that exactly the entries that may be drawn are; a shared target term, one not to use and one inside a longer
+term; each entry as likely as another; the same seed, for a second run too; too few entries and none; the record, and the
+same terms sent in every run; and the terms used in two runs against values worked out by hand, with an untranslated
+segment.  On the December 2026 texts, 15 draws each: as many entries as in `with`, and no right term given away.
 
 ### Figures across the runs (`lab/Checks/RunsCheck.cs`, `RunsReport.cs`, `Statistics.cs`; tool `compare_runs`) (#52)
 
@@ -710,12 +731,21 @@ its `run.json`.
   in the same run, beside how many only one of two runs of the same condition has (each two runs, the mean of both ways
   round, in the segments compared in both).  The report lists every place with the number of runs of each condition that
   have it, those with the largest rise first; the answer has the first five with a rise.
+- **Unrelated terms used** (`RunsComparison.Unrelated`, `UnrelatedUse`, #93): when one of the two conditions has a draw in
+  `run.json`, how many of the entries sent to it have their preferred term in the translation, out of those sent in the
+  segments translated on both sides.  They are among the added terms, with the same rules.  The other condition's figure is
+  beside it: it wasn't sent them, so it has those that turn up by themselves.  The line ends with how many were sent,
+  as gpt-5.5 left that number out when it came first.
 - **Warnings**: a run without both files or with nothing translated in one (left out), untranslated segments, a run
   not finished, a termbase whose SHA-256 isn't the record's, and more than one model name returned.
 - **Beside a reference** (`RunsComparison.Reference`): section 4's table for all the runs, when one is given.
 - **Report**: `runs_<run ID>_<yyyyMMdd-HHmmss>.md`.  With several comparisons, a table with all of them comes first
   (shares, change, entries changed, p, corrected p, result), and then each one's figures.  `with` against `without` is
   worded as the termbase's effect; other conditions have their names.
+- **Names beside the figures** (`Report.SideBySide`, #93): in the answer with several comparisons, each figure has its
+  condition's name.  A title such as "'unrelated' against 'with'" names the condition first and the figures give the
+  baseline first, and gpt-5.5 passed on "unrelated vs with: 1.5 / 1.0" without the heading that gives their order.  With
+  one comparison the answer is as it was, and the report's tables have the names in their columns.
 
 It measures terminology only.  The blind review (section 5) is of one run's pair, chosen before the figures are read.
 
@@ -797,7 +827,8 @@ same source.  No termbase is read.
   as the runs of one segment aren't independent, and the files' scores are given over the runs as in section 7.
 - **Several conditions** (`RunScores`, #91): the comparisons are those of `compare_runs` (`RunsCheck.Files`), with the same
   `baseline`.  The sign tests of one score, chrF or COMET, are corrected for one another as in section 7, and all the
-  comparisons come first, side by side.
+  comparisons come first, side by side.  In each one's own part the scores have their conditions' names beside them, as in
+  section 7 (`SideBySide`, #93).
 - **Report**: `scores_<run ID>_<yyyyMMdd-HHmmss>.md`, or `scores_<first>_<second>_<yyyyMMdd-HHmmss>.md` for two files.
 
 **Tests** (`ScoreTests`): chrF against sacreBLEU's values by segment and file; paired figures worked out by hand; what

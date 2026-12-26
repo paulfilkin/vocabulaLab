@@ -20,6 +20,9 @@ public sealed record RunSettings(Provider Provider, string Model, Uri Address, s
 {
     /// <summary>The conditions each run has, in the order the first run makes them.</summary>
     public IReadOnlyList<Condition> Conditions { get; init; } = Condition.Default;
+
+    /// <summary>The seed the entries of <see cref="Condition.Unrelated"/> are drawn with; null for a random one.</summary>
+    public int? DrawSeed { get; init; }
 }
 
 /// <summary>
@@ -31,6 +34,9 @@ public sealed record PreparedRun(RunSettings Settings, string? Key, string Sourc
 {
     /// <summary>The segments with at least one entry whose source term the Lab found in them.</summary>
     public int WithTerms => Units.Count(u => u.Terms.Count > 0);
+
+    /// <summary>The entries drawn for <see cref="Condition.Unrelated"/>, the same in every run; null in a run without it.</summary>
+    public DrawRecord? Drawn { get; init; }
 
     /// <summary>Segments to translate in all: each segment, in every condition, in each run.</summary>
     public int Total => Units.Count * Settings.Conditions.Count * Settings.Runs;
@@ -50,7 +56,11 @@ public sealed record RunFile(int Run, string Condition, string File, int Transla
     IReadOnlyList<string> StopReasons, IReadOnlyList<Failure> Failures);
 
 /// <summary>A condition as <c>run.json</c> has it: its name, the condition it is compared with, null for one that is only a baseline, and its exact system prompt.</summary>
-public sealed record ConditionRecord(string Name, string? ComparedWith, string SystemPrompt);
+public sealed record ConditionRecord(string Name, string? ComparedWith, string SystemPrompt)
+{
+    /// <summary>The entries drawn at random for it; null for a condition that draws none.</summary>
+    public DrawRecord? Drawn { get; init; }
+}
 
 /// <summary>What <c>run.json</c> records about a run: everything sent and returned except the key and the texts.</summary>
 public sealed record RunRecord
@@ -107,7 +117,8 @@ public static partial class TranslationRun
     /// <summary>
     /// Checks the settings, reads the key from its environment variable, and reads the source's segments with each
     /// one's terms: the entries whose source term the checks' matching finds in it and that have a preferred target
-    /// term, with their preferred, admitted and deprecated or superseded target terms.
+    /// term, with their preferred, admitted and deprecated or superseded target terms.  Draws the entries of
+    /// <see cref="Condition.Unrelated"/> when the run has it.
     /// </summary>
     public static PreparedRun Prepare(string sourcePath, string termbasePath, string? sourceLanguage, string? targetLanguage,
         RunSettings settings, Func<string, string?>? environment = null, CancellationToken cancel = default)
@@ -164,6 +175,7 @@ public static partial class TranslationRun
         var postings = DocumentCheck.Index(sources, sourceCulture, stemmer);
         var status = termbase.Definition.Fields.FirstOrDefault(f => DataCategories.OfField(f.Name) == DataCategories.AdministrativeStatus)?.Name;
         var terms = sources.Select(_ => new List<SegmentTerm>()).ToList();
+        var candidates = new List<UnrelatedTerms.Candidate>();
         foreach (var id in termbase.EntryIds())
         {
             cancel.ThrowIfCancellationRequested();
@@ -177,12 +189,23 @@ public static partial class TranslationRun
                 var (exact, inflected) = DocumentCheck.Find(spellings[0], sources, postings, sourceCulture, stemmer);
                 foreach (var i in exact.Concat(inflected)) termIn.TryAdd(i, spellings[0]);
             }
-            foreach (var (i, term) in termIn) terms[i].Add(new SegmentTerm(term, item.Preferred, item.Admitted, item.Forbidden));
+            foreach (var (i, term) in termIn) terms[i].Add(new SegmentTerm(id, term, item.Preferred, item.Admitted, item.Forbidden));
+            candidates.Add(new(new SegmentTerm(id, sourceTerms[0], item.Preferred, item.Admitted, item.Forbidden), termIn.Keys.ToHashSet()));
         }
 
         var units = read.Select((s, i) => new SourceUnit(i + 1, s.Location, s.Source, terms[i])).ToList();
+        DrawRecord? drawn = null;
+        if (settings.Conditions.Any(c => c.Name == Condition.Unrelated.Name))
+        {
+            (drawn, var unrelated) = UnrelatedTerms.Draw(candidates, units.Count, settings.BatchSize, settings.DrawSeed, targetCulture, Stemmers.For(targetCulture), cancel);
+            if (drawn.Needed == 0)
+                throw new CheckException($"No segment of {Path.GetFileName(sourcePath)} has a termbase term, so the condition '{Condition.Unrelated.Name}' has no number of entries to match: leave it out.");
+            if (drawn.Drawn == 0)
+                throw new CheckException($"There is no entry to draw for the condition '{Condition.Unrelated.Name}': each one is found in the segments of the same request, or has a target term of one that is.  Use a termbase with more entries{(settings.BatchSize > 1 ? ", or a smaller batch size, which leaves more to draw from" : "")}, or leave the condition out.");
+            units = units.Select((u, i) => u with { Unrelated = unrelated[i] }).ToList();
+        }
         return new PreparedRun(settings, key, sourcePath, termbasePath, DocumentCheck.Name(source), DocumentCheck.Name(target),
-            sourceCulture.Name, targetCulture.Name, units);
+            sourceCulture.Name, targetCulture.Name, units) { Drawn = drawn };
     }
 
     /// <summary>The address a provider is reached at: the one given (ending in a slash), or the provider's own.</summary>
@@ -235,7 +258,8 @@ public static partial class TranslationRun
             TargetLanguage = run.TargetLanguage,
             Segments = run.Units.Count,
             SegmentsWithTerms = run.WithTerms,
-            Conditions = s.Conditions.Select(c => new ConditionRecord(c.Name, c.ComparedWith, Prompt.System(run.SourceLanguage, run.TargetLanguage, c, s.Instructions))).ToList(),
+            Conditions = s.Conditions.Select(c => new ConditionRecord(c.Name, c.ComparedWith, Prompt.System(run.SourceLanguage, run.TargetLanguage, c, s.Instructions))
+                { Drawn = c.Name == Condition.Unrelated.Name ? run.Drawn : null }).ToList(),
         };
         var done = 0;
         Save(record, folder);
