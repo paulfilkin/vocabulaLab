@@ -33,7 +33,7 @@ public static partial class Report
         {
             sb.Append(Invariant, $"\nThe {r.Comparisons.Count} comparisons, by the preferred term's share (the mean of the runs) and the test by entry:\n");
             foreach (var c in r.Comparisons)
-                sb.Append(Invariant, $"- {Title(c)}: {SideBySide((c.Baseline, c.Condition), Rate(c.Figures[0].First?.Mean), Rate(c.Figures[0].Second?.Mean))}; change {Points(c.Figures[0].Change)}; entries changed {c.ByEntry.Changed.Count}; {TestText(c.ByEntry)}: {Verdict(c.ByEntry)}\n");
+                sb.Append(Invariant, $"- {Title(c)}: {SideBySide((c.Baseline, c.Condition), Rate(c.Figures[0].First?.Mean), Rate(c.Figures[0].Second?.Mean))}; change {Points(c.Figures[0].Change)}; entries changed {c.ByEntry.Changed.Count}; {TestText(c.ByEntry)}: {Verdict(c.ByEntry)}{ForbiddenShares(c)}\n");
             sb.Append("- ").Append(SeveralNote).Append('\n');
             foreach (var c in r.Comparisons)
             {
@@ -68,6 +68,7 @@ public static partial class Report
         ByEntrySummary(sb, r.ByEntry);
         if (r.ByEntry.Changed.Count > 0) sb.Append("- ").Append(TwoIntervalsNote).Append('\n');
         WrongSummary(sb, r);
+        ForbiddenSummary(sb, r);
         AddedSummary(sb, r, sides, names);
         ReferenceSummary(sb, r.Reference, sides.First, sides.Second, names);
         sb.Append(Invariant, $"\nEach run, preferred term {sides.Both}, with the exact sign test on the pairs gained and lost.  ").Append(PairsTestNote).Append('\n');
@@ -120,6 +121,7 @@ public static partial class Report
         sb.Append('\n').Append(DirectionText(r, sides)).Append("\n\n").Append(RunsEntriesNote).Append("\n\n");
         ByEntryMarkdown(sb, r.ByEntry, level, TwoIntervalsNote);
         WrongMarkdown(sb, r, level);
+        ForbiddenMarkdown(sb, r, level);
         AddedMarkdown(sb, r, sides, level);
         ReferenceMarkdown(sb, r.Reference, sides.First, sides.Second, level);
 

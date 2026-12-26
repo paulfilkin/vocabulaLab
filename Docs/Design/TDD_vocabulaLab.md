@@ -629,9 +629,9 @@ and a record.
   superseded target terms.  Errors here are refused at once, before anything runs.
 - **The conditions** (`Condition.cs`, #91): a condition is one way of translating the source.  It has a name, the
   condition it is compared with (none for a baseline), its paragraph of the system prompt and the terms it sends with a
-  segment.  There are seven: `without`, the baseline, with neither paragraph nor terms; `with`, compared with `without`,
-  with each segment's terms; and `unrelated`, `whole`, `wrong10`, `wrong25` and `wrong50`, all compared with `with`, with
-  other terms (below).  A run makes those named in `conditions`, or `without` and `with` when none is.  A name that isn't known or is given twice is refused.  A new
+  segment.  There are eight: `without`, the baseline, with neither paragraph nor terms; `with`, compared with `without`,
+  with each segment's terms; and `unrelated`, `whole`, `wrong10`, `wrong25`, `wrong50` and `noforbidden`, all compared with
+  `with`, with other terms or fewer (below).  A run makes those named in `conditions`, or `without` and `with` when none is.  A name that isn't known or is given twice is refused.  A new
   condition is one more entry in that list: the run, its record, the comparisons and the scores take any number.
 - **Unrelated entries** (`UnrelatedTerms.cs`, #93): a control that shows whether a gain comes from the right terms or
   from having any glossary in the prompt.  `unrelated` has the prompt of `with` and as many entries for each segment, drawn
@@ -685,6 +685,16 @@ and a record.
   - **One seed** for this draw and that of `unrelated`, so `drawSeed` repeats both, whichever shares are named.
   - **Obvious mistakes**: the terms are those of something else.  An outdated or a nearly right term is harder to notice,
     and isn't tested.
+- **Leaving out the forbidden terms** (`ForbiddenTerms.cs`, `Condition.NoForbidden`, `Condition.LeavesOutForbidden`, #96):
+  whether naming a term keeps the model from using it, or suggests it.  `noforbidden` is `with` without `doNotUse` and without
+  the last sentence of its paragraph, which is about `doNotUse`; nothing else differs.
+  - **Counted before it runs**: the answer and `run.json` (`forbidden`) have the entries in the text, those with a
+    deprecated or superseded target term, and the places of both, a place being a segment and an entry found in it.  In
+    the December 2026 texts, 6 of 46, 23 of 29 and 21 of 27 entries have one, in 98 of 274, 300 of 322 and 108 of 151
+    places.  With fewer than `EntryEffect.FewestToTell` the answer has a note that the test by entry can't show a difference.
+    A run is refused when no entry has one, as the condition would be the same as `with`.
+  - **What to expect**: with the termbase, gpt-5.5 used no forbidden term in December, in 2,530 places over five runs of each
+    text, so it can't do better without them.  qwen3 8B used one in 11 of 294 places on one text, all of one entry.
 - **The prompt** (`Prompt.cs`): the system prompt is the same in every condition (translate from and into the
   termbase's language names, the whole segment and only it, numbers, product names and placeholders kept, the
   segments in order as context, the reply a JSON object from id to translation), plus the condition's paragraph, plus
@@ -741,7 +751,11 @@ that may be are taken from, both ways round; that only the wrong entries' target
 seed, also beside `unrelated`; a share that is short, and a text without an entry that can be wrong; the termbase's
 SHA-256 before and after; the record against what was sent; and the figures of two runs against values worked out by hand,
 with `with`, `without` and another `wrong` condition as the baseline, and the places that still have the right term, one of
-them found as another word.
+them found as another word.  The forbidden terms (`ForbiddenTermsTests` too): the paragraph and the message of
+`with` less exactly `doNotUse` and the sentence about it, for a deprecated and a superseded term; the entries and places
+counted, with a segment that has two entries; a text without a forbidden term or without any entry; the record; and the
+figures, the test by entry and the places of two runs against values worked out by hand, with `with`, `without` and
+`noforbidden` as the baseline, an inflected form, an untranslated segment and a place with both terms.
 
 ### Figures across the runs (`lab/Checks/RunsCheck.cs`, `RunsReport.cs`, `Statistics.cs`; tool `compare_runs`) (#52)
 
@@ -796,6 +810,18 @@ its `run.json`.
   it.  The answer has the first five, the report all, with the texts.  The line of the right term's share ends with these
   forms as well, as gpt-5.5 passed on the share and left the list out.  With two `wrong` conditions, the entries are those of the larger share.  An entry can have its right term from
   a longer one of another entry, and a place both terms or neither.
+- **Entries with a forbidden term** (`RunsComparison.Forbidden`, `ForbiddenUse`, #96): when one of the two conditions has
+  `forbidden` in `run.json`, for the entries listed there.  Over their places translated on both sides: the share with a
+  forbidden term of the entry, and the share with its preferred term.  "With a forbidden term" has every place in it, so
+  for a text where a third of them can have one, a difference is a third of its size there.  The change in the first
+  share is tested by entry as the preferred term's is (`EntryEffect`).  That is a test of its own, outside Holm's
+  correction, which is for the preferred term's share in all the comparisons.  The places with a forbidden term are listed with
+  the runs of each side and the forms found, the largest difference first: five in the answer, all in the report.  As for
+  the wrong entries, the share's line ends with the forms that were found only inflected.  When the other condition is
+  `with` and has none, the line ends with a note that leaving them out can only do the same or worse.  Of several
+  comparisons, the list at the top has the shares with a forbidden term and the note too, and the tool's description asks
+  for it: the Assistant left it out when only the description or only the line further down had it.  With all three, it
+  gave the result (no better and no worse), but not that the run couldn't show a benefit.
 - **Warnings**: a run without both files or with nothing translated in one (left out), untranslated segments, a run
   not finished, a termbase whose SHA-256 isn't the record's, and more than one model name returned.
 - **Beside a reference** (`RunsComparison.Reference`): section 4's table for all the runs, when one is given.
