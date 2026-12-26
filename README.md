@@ -137,7 +137,8 @@ en-GB file against a termbase whose English is EN-US), and the result notes when
 another script isn't matched: the tools refuse a zh-TW file against a termbase whose Chinese is ZH-CN.
 
 **Results.**  The Assistant gets the headline figures, and the full reports and review workbooks go to
-`%LOCALAPPDATA%\vocabulaLab\reports\`.  Translation runs go in `runs\` under it.
+`%LOCALAPPDATA%\vocabulaLab\reports\`.  Translation runs go in `runs\` under it.  `compare_runs` also gives a short answer
+for you, which the Lab writes itself: vocabula 0.1.9 and later shows it in a frame, word for word.
 
 **What leaves your computer.**  `run_translations` sends the source text and the terms for it to the service you name,
 which costs money.  The Assistant's own model sees what you ask and the figures the tools return.  The Lab sends nothing

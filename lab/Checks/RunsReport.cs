@@ -19,6 +19,8 @@ public static partial class Report
 
     private const string PairsTestNote = "It counts every pair as separate evidence, also the pairs of one entry; the figures by entry don't.";
 
+    private const string OneRunNote = "With one run there is no confidence interval and no run to run variation: make at least three.";
+
     /// <summary>Saves the runs' Markdown report, named runs_ and the run's ID and the time; returns its path.</summary>
     public static string Write(RunsResult r, string? folder = null, DateTime? now = null) =>
         Save("runs_" + Path.GetFileName(Path.TrimEndingDirectorySeparator(r.Folder)) + ".x", Markdown(r), folder, now);
@@ -33,7 +35,7 @@ public static partial class Report
         {
             sb.Append(Invariant, $"\nThe {r.Comparisons.Count} comparisons, by the preferred term's share (the mean of the runs) and the test by entry:\n");
             foreach (var c in r.Comparisons)
-                sb.Append(Invariant, $"- {Title(c)}: {SideBySide((c.Baseline, c.Condition), Rate(c.Figures[0].First?.Mean), Rate(c.Figures[0].Second?.Mean))}; change {Points(c.Figures[0].Change)}; entries changed {c.ByEntry.Changed.Count}; {TestText(c.ByEntry)}: {Verdict(c.ByEntry)}{ForbiddenShares(c)}\n");
+                sb.Append(Invariant, $"- {Title(c)}: {SideBySide((c.Baseline, c.Condition), Rate(c.Figures[0].First?.Mean), Rate(c.Figures[0].Second?.Mean))}; change {Points(c.Figures[0].Change)}; entries changed {c.ByEntry.Changed.Count}; {TestText(c.ByEntry)}: {Verdict(c.ByEntry)}\n");
             sb.Append("- ").Append(SeveralNote).Append('\n');
             foreach (var c in r.Comparisons)
             {
@@ -185,7 +187,7 @@ public static partial class Report
     private static void RunsCompared(StringBuilder sb, RunsResult r, RunsComparison c, string end)
     {
         sb.Append(Invariant, $"Runs compared: {c.Runs.Count} of {r.RunsAsked}.{end}");
-        if (c.Runs.Count == 1) sb.Append(Invariant, $"With one run there is no confidence interval and no run to run variation: make at least three.{end}");
+        if (c.Runs.Count == 1) sb.Append(Invariant, $"{OneRunNote}{end}");
     }
 
     private static IEnumerable<(string, Variation)> VariationRows(RunsComparison r, Sides sides) =>

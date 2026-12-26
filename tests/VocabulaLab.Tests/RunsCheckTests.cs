@@ -1,6 +1,9 @@
+using System.Reflection;
 using System.Text.Json.Nodes;
 using Microsoft.Data.Sqlite;
 using ModelContextProtocol;
+using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
 using Vocabula.Terminology.Definition;
 using Vocabula.Terminology.Model;
 using Vocabula.Terminology.Storage;
@@ -415,6 +418,150 @@ public sealed class RunsCheckTests : IDisposable
 
         Assert.Contains("There is no run.json", Assert.Throws<McpException>(() => CompareTools.CompareRuns("no-such-run", cancellationToken: Cancel)).Message);
         Assert.Contains("There is no termbase", Assert.Throws<McpException>(() => CompareTools.CompareRuns("three", Path.Combine(_folder, "none.ttb"), cancellationToken: Cancel)).Message);
+    }
+
+    [Fact]
+    public void The_short_answer_has_the_figures_of_each_comparison_and_the_path()
+    {
+        var folder = ThreeWithAThird();
+        Assert.Equal("""
+            **'with' against 'without'** (3 runs)
+            - Preferred term: 'without' 33.3%, 'with' 88.9%; change +55.6 points.  By entry: 2 changed, too few to tell.
+            - Forbidden term: 'without' 33.3%, 'with' 0.0%.
+            - Terms the source doesn't have, in a run: added 'without' 0.0, 'with' 0.0; extra 'without' 0.0, 'with' 0.0.
+            - Beside the reference, preferred term: 'without' 33.3%, 'with' 88.9%, the reference 66.7%.  Higher than the reference isn't necessarily better.
+            - Terms the source doesn't have, in the reference: added 0; extra 0.
+
+            **'noforbidden' against 'with'** (3 runs)
+            - Preferred term: 'with' 88.9%, 'noforbidden' 55.6%; change -33.3 points.  By entry: 2 changed, too few to tell.
+            - Forbidden term: 'with' 0.0%, 'noforbidden' 0.0%.
+            - Terms the source doesn't have, in a run: added 'with' 0.0, 'noforbidden' 0.0; extra 'with' 0.0, 'noforbidden' 0.0.
+            - Beside the reference, preferred term: 'with' 88.9%, 'noforbidden' 55.6%, the reference 66.7%.  Higher than the reference isn't necessarily better.
+            - Terms the source doesn't have, in the reference: added 0; extra 0.
+
+            The full report: C:\reports\runs.md
+
+            """.ReplaceLineEndings("\n"),
+            Report.ShortAnswer(RunsCheck.Run(folder, referencePath: Reference("Drucker", "Stromkabel", "Drucker"), cancel: Cancel), @"C:\reports\runs.md"));
+
+        // The added and extra terms: 1 in 3 runs without and 2 in 3 with; none and 1 in 3.  The reference has one extra, and not the first segment.
+        var added = Report.ShortAnswer(RunsCheck.Run(ThreeWithAddedTerms(), referencePath: Reference(null, "Netzkabel", "Drucker neben dem Drucker"), cancel: Cancel), null);
+        Assert.Contains("; no change.  By entry: none changed.\n", added);
+        Assert.Contains("\n- Terms the source doesn't have, in a run: added 'without' 0.3, 'with' 0.7; extra 'without' 0.0, 'with' 0.3.\n", added);
+        // As high as the reference isn't higher.
+        Assert.Contains("\n- Beside the reference, preferred term: 'without' 100.0%, 'with' 100.0%, the reference 100.0%.\n", added);
+        Assert.EndsWith("\n- Terms the source doesn't have, in the reference: added 0; extra 1, in 3 of the 4 segments.\n", added);
+    }
+
+    [Fact]
+    public void The_short_answer_has_the_warnings_and_the_runs_compared()
+    {
+        var r = RunsCheck.Run(ThreeWithAThird(without: "run2-noforbidden.tmx"), cancel: Cancel);
+        var text = Report.ShortAnswer(r, null);
+        Assert.Contains("**'with' against 'without'** (3 runs)\n", text);
+        Assert.Contains("\n\n**'noforbidden' against 'with'** (2 of 3 runs)\n", text);
+        Assert.EndsWith("\n\n**Warnings**\n- 'noforbidden' against 'with': run 2 is left out: there is no run2-noforbidden.tmx.\n", text);
+
+        var folder = Path.Combine(_folder, "one");
+        Directory.CreateDirectory(folder);
+        Tmx(folder, 1, false, "Printer", "Stromkabel", "Drucker");
+        Tmx(folder, 1, true, "Drucker", "Netzkabel", "Drucker");
+        Record(folder, 1);
+        text = Report.ShortAnswer(RunsCheck.Run(folder, cancel: Cancel), null);
+        Assert.StartsWith("**'with' against 'without'** (1 run)\n", text);
+        Assert.EndsWith("\n\n**Warnings**\n- With one run there is no confidence interval and no run to run variation: make at least three.\n", text);
+        Assert.DoesNotContain("Warnings", Report.ShortAnswer(RunsCheck.Run(ThreeRuns(), cancel: Cancel), null));
+    }
+
+    [Fact]
+    public void The_short_answer_tells_when_no_entry_can_be_compared()
+    {
+        var other = Path.Combine(_folder, "Other.ttb");
+        var def = new TermbaseDefinition { Name = "Other" };
+        def.Languages.Add(new IndexDefinition("English", "EN-GB"));
+        def.Languages.Add(new IndexDefinition("German", "DE-DE"));
+        def.Fields.Add(new FieldDefinition { Name = "Status", Type = FieldType.Picklist });
+        using (var tb = TtbTermbase.Create(other, def)) Add(tb, "toner", ("Toner", "preferred"));
+
+        var text = Report.ShortAnswer(RunsCheck.Run(ThreeRuns(), other, cancel: Cancel), null);
+        Assert.Contains("** (3 runs)\n- No entry of the termbase is in the segments translated on both sides, so there are no shares to compare.\n- Terms the source doesn't have,", text);
+        Assert.DoesNotContain("n/a", text);
+        Assert.Contains("\n- The termbase has changed since the translations were made", text);
+    }
+
+    /// <summary>
+    /// Against 'with', which has the printer in 5 of 6 places and the cable in all 3, 'whole' has the printer in one more and
+    /// the cable in none.  Of the two entries drawn again, a quarter are the cable twice, -100 points, and a quarter the
+    /// printer twice, +1 of 6.
+    /// </summary>
+    [Fact]
+    public void The_short_answer_of_the_whole_termbase_has_the_interval_and_what_it_doesnt_prove()
+    {
+        const string Unproven = "**This doesn't prove that 'whole' does as well as 'with': other terms could show a difference.**\n";
+        var folder = ThreeRuns();
+        foreach (var run in new[] { 1, 2, 3 }) Tmx(folder, run, "whole", ["Drucker", "Stromkabel", "Drucker"]);
+        Record(folder, 3, [("without", null), ("with", "without"), ("whole", "with")]);
+        var r = RunsCheck.Run(folder, cancel: Cancel);
+        var text = Report.ShortAnswer(r, null);
+        Assert.Contains("- Preferred term: 'with' 88.9%, 'whole' 66.7%; change -22.2 points.  By entry: 2 changed, too few to tell.\n", text);
+        Assert.EndsWith("\n- By entry, the change can be anything from -100.0 to +16.7 points (95% interval).  " + Unproven, text);
+
+        // The other way round it is the same question.  Not for the termbase against none, or once a change is shown.
+        Assert.Contains("from -16.7 to +100.0 points (95% interval).  " + Unproven, Report.ShortAnswer(RunsCheck.Run(folder, baseline: "whole", cancel: Cancel), null));
+        Assert.DoesNotContain("prove", Report.ShortAnswer(RunsCheck.Run(folder, baseline: "without", cancel: Cancel), null));
+        var shown = r.Comparisons[1] with { ByEntry = Changed(6, 0) };
+        Assert.DoesNotContain("prove", Report.ShortAnswer(r with { Comparisons = [shown] }, null));
+        // Without any change there is no interval, and nothing is proved either.
+        var same = r.Comparisons[1] with { ByEntry = Changed(0, 0) };
+        Assert.EndsWith("\n- " + Unproven, Report.ShortAnswer(r with { Comparisons = [same] }, null));
+    }
+
+    /// <summary>The change by entry with this many entries better in one place and this many worse, and one that is the same.</summary>
+    private static EntryEffect Changed(int better, int worse) => EntryEffect.Of([.. Enumerable.Repeat(1, better).Concat(Enumerable.Repeat(-1, worse)).Append(0)
+        .Select((net, i) => new EntryChange(i + 1, [$"term {i + 1}"], 1, net))], runs: 3);
+
+    [Theory] // Six better: 2 of 64 sign patterns.  Seven of eight better: 18 of 256.
+    [InlineData(0, 0, 1, "none changed.")]
+    [InlineData(5, 0, 1, "5 changed, too few to tell.")]
+    [InlineData(6, 0, 1, "6 changed, and the change is shown (p = 0.0313).")]
+    [InlineData(7, 1, 1, "8 changed, and the change isn't shown (p = 0.0703), which doesn't prove that there is none.")]
+    [InlineData(7, 0, 2, "7 changed, and the change is shown (corrected p = 0.0313).")]
+    [InlineData(6, 0, 2, "6 changed, and the change isn't shown once corrected for 2 comparisons (p = 0.0313, corrected p = 0.0625).")]
+    [InlineData(7, 1, 2, "8 changed, and the change isn't shown (corrected p = 0.1406), which doesn't prove that there is none.")]
+    [InlineData(20, 0, 1, "20 changed, and the change is shown (p < 0.0001).")]
+    public void The_short_answer_has_the_result_by_entry_and_the_p_that_decides(int better, int worse, int comparisons, string expected)
+    {
+        var r = RunsCheck.Run(ThreeRuns(), cancel: Cancel);
+        var effect = Changed(better, worse);
+        effect = effect with { Comparisons = comparisons, CorrectedP = effect.P * comparisons };
+        Assert.Contains($"  By entry: {expected}\n- Forbidden term:", Report.ShortAnswer(r with { Comparisons = [r.Comparisons[0] with { ByEntry = effect }] }, null));
+    }
+
+    [Fact]
+    public void The_tool_marks_the_short_answer_for_the_person_and_nothing_else()
+    {
+        var folder = ThreeRuns();
+        DocumentTools.ReportFolder = _folder;
+        var result = CompareTools.CompareRunsForPerson(folder, cancellationToken: Cancel);
+        var report = Assert.Single(Directory.GetFiles(_folder, "runs_three_*.md"));
+        var parts = result.Content.Cast<TextContentBlock>().ToList();
+        Assert.Equal(2, parts.Count);
+        Assert.Equal([Role.User, Role.Assistant], parts[0].Annotations!.Audience!);
+        Assert.Null(parts[1].Annotations);
+        Assert.NotEqual(true, result.IsError);
+
+        var runs = RunsCheck.Run(folder, cancel: Cancel);
+        Assert.Equal(Report.ShortAnswer(runs, report), parts[0].Text);
+        Assert.Equal(Report.Summary(runs, report), parts[1].Text);
+        // Both are of one report, which hasn't the short answer.
+        Assert.EndsWith($"\nThe full report: {report}\n", parts[0].Text);
+        Assert.DoesNotContain("too few to tell", File.ReadAllText(report));
+
+        // It is the tool that clients call.
+        Assert.Equal("compare_runs", typeof(CompareTools).GetMethod(nameof(CompareTools.CompareRunsForPerson))!.GetCustomAttribute<McpServerToolAttribute>()!.Name);
+        Assert.Null(typeof(CompareTools).GetMethod(nameof(CompareTools.CompareRuns))!.GetCustomAttribute<McpServerToolAttribute>());
+        // An error is thrown as before, so it has no mark.
+        Assert.Contains("There is no run.json", Assert.Throws<McpException>(() => CompareTools.CompareRunsForPerson("no-such-run", cancellationToken: Cancel)).Message);
     }
 
     /// <summary>A person's translation of the runs' text: the terms, or a null for an untranslated segment.</summary>

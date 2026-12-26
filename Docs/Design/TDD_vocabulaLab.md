@@ -314,8 +314,9 @@ translated segment, as a termbase can also make a model use its terms where they
 - **Places to look at, not errors**: another word of the source can have the same translation, a term can stand for a
   pronoun, and a person's translation has such places too (4, 12 and 15 in the three December texts).  The summary, the report
   and the descriptions of both tools ask the reader to go by the change.  There is no p and no interval: the places are few.
-  The descriptions ask the model to give the counts, with the reference's, whenever it gives the change in the preferred
-  term's share, as for the result by entry.  When `compare_runs` was tried in vocabula's Assistant without that, gpt-5.5
+  The description of `compare_translations` asks the model to give the counts, with the reference's, whenever it gives the
+  change in the preferred term's share, as for the result by entry.  The short answer of `compare_runs` has them
+  (section 7).  When `compare_runs` was tried in vocabula's Assistant without that, gpt-5.5
   left out the reference's counts in one conversation and all of them in another.  With it, the reference's were still
   left out, so the lines with the two counts in the answer end with the reference's (`Report.ReferenceHas`), and with
   the number of segments it covers when that is fewer.
@@ -818,10 +819,7 @@ its `run.json`.
   correction, which is for the preferred term's share in all the comparisons.  The places with a forbidden term are listed with
   the runs of each side and the forms found, the largest difference first: five in the answer, all in the report.  As for
   the wrong entries, the share's line ends with the forms that were found only inflected.  When the other condition is
-  `with` and has none, the line ends with a note that leaving them out can only do the same or worse.  Of several
-  comparisons, the list at the top has the shares with a forbidden term and the note too, and the tool's description asks
-  for it: the Assistant left it out when only the description or only the line further down had it.  With all three, it
-  gave the result (no better and no worse), but not that the run couldn't show a benefit.
+  `with` and has none, the line ends with a note that the run can't show whether leaving them out helps.
 - **Warnings**: a run without both files or with nothing translated in one (left out), untranslated segments, a run
   not finished, a termbase whose SHA-256 isn't the record's, and more than one model name returned.
 - **Beside a reference** (`RunsComparison.Reference`): section 4's table for all the runs, when one is given.
@@ -833,14 +831,34 @@ its `run.json`.
   baseline first, and gpt-5.5 passed on "unrelated vs with: 1.5 / 1.0" without the heading that gives their order.  With
   one comparison the answer is as it was, and the report's tables have the names in their columns.
 
+- **The short answer** (`Report.ShortAnswer`, `ShortAnswer.cs`, #109): the tool's result has two parts.  The first is
+  written for the person and marked for them (`annotations.audience`: user and assistant); vocabula 0.1.9 and later
+  shows it word for word under the tool's step.  The second is the full text, not marked, for the model.
+  - Each comparison has the preferred term's shares, change and result by entry, the share with a forbidden term, and
+    the terms the source doesn't have.  Then come its condition's own lines: the unrelated terms used; for `whole`
+    against `with`, unless a change is shown, the interval by entry and that the run doesn't prove it does as well; the
+    three shares of the wrong entries; or the entries with a forbidden term, in place of the share over all the places,
+    and what the run can't show.  A reference's shares and terms follow.  The warnings and the report's path come last.
+  - The reason: the Assistant is told to reply briefly and chose from about 90 lines.  It left out figures that the
+    description asked for, and not the same ones each time.  With `noforbidden`, the note on what the run can't show was
+    put in the description, on the figure's line and in the list at the top, and it was still left out or given in part.
+    So the description has one rule in place of those: give the short answer word for word, unless the person has
+    already seen it.  A program that doesn't show marked parts depends on that rule.
+  - The report on disk doesn't have it, as it has every figure.  An error is one part without a mark, as for the other
+    tools.  `compare_translations` has no short answer.
+  - In the code, `CompareTools.CompareRunsForPerson` is the tool, and `CompareRuns` gives the full text by itself.
+
 It measures terminology only.  The blind review (section 5) is of one run's pair, chosen before the figures are read.
 
-**Tests** (`RunsCheckTests`, `TranslationTests`): three runs against figures worked out by hand, run to run and between
-the conditions; the change by entry over the runs; Student's t against published tables; untranslated segments, a
-missing file, a failed condition, a changed model, termbase and state; one run; a run made by `run_translations`; the
-tool by ID and by folder; three conditions against figures worked out by hand, the report with two comparisons, another
-baseline, a partner or a file that is missing, and one condition only.  The December 2026 runs give the answers and
-reports they gave before #91, and a new run sends the requests it sent.
+**Tests** (`RunsCheckTests`, `TranslationTests`): the short answer word for word for two comparisons with a reference,
+and each condition's own lines against values worked out by hand (also in `UnrelatedTermsTests`, `WrongTermsTests` and
+`ForbiddenTermsTests`), its warnings, the results by entry, no entry to compare, the mark and an error; three runs
+against figures worked out by hand, run to run and between the conditions; the change by entry over the runs; Student's
+t against published tables; untranslated segments, a missing file, a failed condition, a changed model, termbase and
+state; one run; a run made by `run_translations`; the tool by ID and by folder; three conditions against figures worked
+out by hand, the report with two comparisons, another baseline, a partner or a file that is missing, and one condition
+only.  The December 2026 runs give the answers and reports they gave before #91, and a new run sends the requests it
+sent.
 
 ### Planning an experiment (`lab/Checks/PlanCheck.cs`, `PlanReport.cs`; tool `plan_experiment`) (#90)
 

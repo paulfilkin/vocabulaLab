@@ -347,6 +347,8 @@ public sealed class WrongTermsTests : IDisposable
         // The line of the share has it too, and only where there is such a form.
         Assert.Matches(@"\n- Wrong entries, with the right term: 'with' [^\n]+ points \([^)]+\); in 'wrong50' found only as another form in 1 of 3 places, which can be another word: Drucken\n", answer);
         Assert.Matches(@"\n- Wrong entries, with the right term: 'with' [^\n]+'wrong10' [^\n]+ points \([^)]+\)\n", answer);
+        Assert.Contains("\n- Wrong entries (2 in a run) with the right term: 'with' 100.0%, 'wrong50' 58.3%; in 'wrong50' found only as another form in 1 of 3 places, which can be another word: Drucken.\n",
+            Report.ShortAnswer(RunsCheck.Run(folder, cancel: cancel), null));
         // The printer in run 1, in two segments, and the cable in run 2.
         Assert.Contains("\n- Places where 'wrong10' still has the right term of a wrong entry (3): printer, segment 1, 1 run; printer, segment 2, 1 run; power cable, segment 2, 1 run.\n", answer);
         var report = File.ReadAllText(Assert.Single(Directory.GetFiles(_folder, "runs_two_*.md")));
@@ -372,6 +374,11 @@ public sealed class WrongTermsTests : IDisposable
             Assert.Contains(note, text);
         }
         Assert.Equal(3, report.Split("\n### Wrong entries\n").Length);
+        var brief = Report.ShortAnswer(RunsCheck.Run(folder, cancel: cancel), null);
+        Assert.Contains("\n- Wrong entries (2 in a run) with the right term: 'with' 100.0%, 'wrong50' 41.7%.\n- Wrong entries with the wrong term: 'with' 25.0%, 'wrong50' 66.7%.\n"
+            + "- Other entries with the preferred term: 'with' 100.0%, 'wrong50' 75.0%.\n", brief);
+        Assert.Contains("\n- Wrong entries (1 in a run) with the right term: 'with' 100.0%, 'wrong10' 100.0%.\n", brief);
+        Assert.Equal(3, brief.Split("\n- Wrong entries (").Length);
 
         answer = CompareTools.CompareRuns(folder, baseline: "wrong10", cancellationToken: cancel);
         Assert.Contains("\n- 'wrong10' was sent the wrong terms of some of these entries too.  Every run has another set", answer);
