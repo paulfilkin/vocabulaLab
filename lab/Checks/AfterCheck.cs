@@ -190,10 +190,10 @@ public static class AfterCheck
             var found = new List<string>();
             foreach (var spellings in DocumentCheck.Spellings(terms, sourceCulture))
             {
-                var (exact, inflected) = DocumentCheck.Find(spellings[0], sources, postings, sourceCulture, sourceStemmer);
-                if (exact.Count + inflected.Count == 0) continue;
+                var places = DocumentCheck.Places(spellings, sources, postings, sourceCulture, sourceStemmer);
+                if (places.Count == 0) continue;
                 found.Add(spellings[0]);
-                foreach (var i in exact.Concat(inflected)) termIn.TryAdd(i, spellings[0]);
+                foreach (var p in places) termIn.TryAdd(p.Segment, p.Spelling);
             }
             var item = TranslationCheck.Item(entry, source.Name, target.Name, status, null);
             // Also an entry whose source term is in no segment: a target can have its term all the same.

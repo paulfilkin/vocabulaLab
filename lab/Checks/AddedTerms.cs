@@ -82,21 +82,22 @@ internal static class AddedTerms
         var inSegment = entries.SelectMany(e => e.Segments.Select(i => (i, e))).ToLookup(x => x.i, x => x.e);
 
         var places = new List<(int Segment, int Order, AddedPlace Place)>();
-        var terms = entries.SelectMany(e => e.Item.Preferred).DistinctBy(t => DocumentCheck.WordsKey(t, targetCulture), StringComparer.Ordinal).ToList();
+        var terms = DocumentCheck.Spellings(entries.SelectMany(e => e.Item.Preferred).Distinct(StringComparer.Ordinal).ToList(), targetCulture);
         for (var order = 0; order < terms.Count; order++)
         {
             cancel.ThrowIfCancellationRequested();
-            var key = DocumentCheck.WordsKey(terms[order], targetCulture);
-            var (exact, inflected) = DocumentCheck.Find(terms[order], targets, postings, targetCulture, targetStemmer);
-            if (exact.Count + inflected.Count == 0) continue;
+            var spellings = terms[order];
+            var key = DocumentCheck.WordsKey(spellings[0], targetCulture);
+            var at = DocumentCheck.Places(spellings, targets, postings, targetCulture, targetStemmer);
+            if (at.Count == 0) continue;
             var shared = owners[key];
-            var term = new AddedTerm(key, terms[order], shared.Select(e => e.Item.Entry).ToList(), shared.SelectMany(e => e.SourceTerms).Distinct(StringComparer.Ordinal).ToList());
-            foreach (var i in exact.Concat(inflected))
+            var term = new AddedTerm(key, spellings[0], shared.Select(e => e.Item.Entry).ToList(), shared.SelectMany(e => e.SourceTerms).Distinct(StringComparer.Ordinal).ToList());
+            foreach (var i in at.Select(p => p.Segment))
             {
                 var (place, source, target) = segments[i];
                 // The search of the source has been made already: only a segment it found the term in has any to count.
                 var inSource = shared.Any(e => e.Segments.Contains(i)) ? Spans(source, term.SourceTerms, sourceCulture, sourceStemmer).Count : 0;
-                var found = Spans(target, [term.Term], targetCulture, targetStemmer);
+                var found = Spans(target, spellings, targetCulture, targetStemmer);
                 if (found.Count <= inSource) continue;
                 var others = inSegment[i].Where(e => !shared.Contains(e)).SelectMany(e => Spans(target, e.Approved, targetCulture, targetStemmer)).ToList();
                 var free = found.Where(f => !others.Any(o => o.Start <= f.Start && o.End >= f.End)).ToList();

@@ -17,7 +17,7 @@ public enum TermStatus
     Forbidden,
 }
 
-/// <summary>One of an entry's terms found in the translation, with its other spellings, its status and its segments.</summary>
+/// <summary>One of an entry's terms found in the translation, with its spellings found there, its status and its segments.</summary>
 public sealed record TargetTermHit(string Term, IReadOnlyList<string> Spellings, TermStatus Status, int Segments, int Exact, int Inflected);
 
 /// <summary>An entry whose terms the translation uses: the terms found and the segments any of them is in.</summary>
@@ -105,26 +105,31 @@ public static class TargetOnlyCheck
             var statuses = Statuses(entry, target.Name, status);
             if (statuses.Count == 0) continue;
 
+            var statusOf = statuses.ToDictionary(s => s.Term, s => s.Status, StringComparer.Ordinal);
             var hits = new List<TargetTermHit>();
             var inEntry = new HashSet<int>();
             var forbiddenIn = new HashSet<int>();
             foreach (var spellings in DocumentCheck.Spellings(statuses.Select(s => s.Term).ToList(), culture))
             {
-                var (exact, inflected) = DocumentCheck.Find(spellings[0], texts, postings, culture, stemmer);
-                if (exact.Count + inflected.Count == 0) continue;
-                // Spellings of one term with different statuses: forbidden wins, then preferred.
-                var group = statuses.Where(s => spellings.Contains(s.Term)).Select(s => s.Status).ToList();
-                var termStatus = group.Contains(TermStatus.Forbidden) ? TermStatus.Forbidden
-                    : group.Contains(TermStatus.Preferred) ? TermStatus.Preferred : TermStatus.Admitted;
-                hits.Add(new TargetTermHit(spellings[0], spellings, termStatus, exact.Count + inflected.Count, exact.Count, inflected.Count));
-                inEntry.UnionWith(exact);
-                inEntry.UnionWith(inflected);
-                foreach (var i in exact.Concat(inflected)) byStatus[i, (int)termStatus]++;
-                if (termStatus != TermStatus.Forbidden) continue;
-                foreach (var i in exact.Concat(inflected))
+                // Spellings of one term with different statuses: at each place, of those found there, forbidden wins, then
+                // preferred.  One in capitals isn't found where the others are, so Aids isn't forbidden because AIDS is.
+                var places = spellings.SelectMany(s => DocumentCheck.Places([s], texts, postings, culture, stemmer)).GroupBy(p => p.Segment)
+                    .Select(g => (Segment: g.Key, Found: g.ToList(), Status: Strongest([.. g.Select(p => statusOf[p.Spelling])]))).ToList();
+                foreach (var same in places.GroupBy(p => p.Status).OrderBy(g => g.Min(p => p.Segment)))
                 {
-                    forbiddenIn.Add(i);
-                    forbidden.Add((i, new ForbiddenFinding(segments[i].Location, segments[i].Text, id, spellings[0], segments[i].File)));
+                    var found = spellings.Where(s => same.Any(p => p.Found.Any(f => f.Spelling == s))).ToList();
+                    // Named by the first spelling with the status, as another one can be there too.
+                    var term = found.First(s => statusOf[s] == same.Key);
+                    var exact = same.Count(p => p.Found.Any(f => f.AsItIs));
+                    hits.Add(new TargetTermHit(term, found, same.Key, same.Count(), exact, same.Count() - exact));
+                    foreach (var i in same.Select(p => p.Segment))
+                    {
+                        inEntry.Add(i);
+                        byStatus[i, (int)same.Key]++;
+                        if (same.Key != TermStatus.Forbidden) continue;
+                        forbiddenIn.Add(i);
+                        forbidden.Add((i, new ForbiddenFinding(segments[i].Location, segments[i].Text, id, term, segments[i].File)));
+                    }
                 }
             }
             if (hits.Count == 0) continue;
@@ -146,6 +151,10 @@ public static class TargetOnlyCheck
             forbidden.OrderBy(f => f.Segment).ThenBy(f => f.Finding.Entry).Select(f => f.Finding).ToList(), readiness, project, files)
         { Regions = Inputs.Regions(null, fileLanguage, null, target), FormWarnings = WordForms.Of(WordForms.Alone(target)) };
     }
+
+    /// <summary>The status that counts where spellings with different ones are at one place: forbidden, then preferred.</summary>
+    private static TermStatus Strongest(IReadOnlyList<TermStatus> found) => found.Contains(TermStatus.Forbidden) ? TermStatus.Forbidden
+        : found.Contains(TermStatus.Preferred) ? TermStatus.Preferred : TermStatus.Admitted;
 
     /// <summary>
     /// An entry's terms in a language with their status, as vocabula's translation check reads them
