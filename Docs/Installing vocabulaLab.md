@@ -7,7 +7,7 @@ translation against a termbase.  This guide installs a release and connects it.
 
 - Windows x64.
 - vocabula 0.1.2 or later.  From 0.1.9, it also shows the short answers that the Lab writes itself when you compare
-  translations or runs.
+  translations or runs, or check a termbase against your texts.
 - The .NET 10 Runtime for Windows x64.  The .NET Desktop Runtime 10 includes it.  If you aren't sure, install it from
   Microsoft's .NET download page; installing it again does no harm.
 - Access to the vocabulaLab repository on GitHub.  The repository's owner sends the invitation; accept it from the
@@ -39,7 +39,7 @@ If there is no Unblock box in Properties, the zip isn't marked and there is noth
    the key.  vocabula keeps the values encrypted.  You can add a key later; switch the server off and on after.
 6. Make sure "On: connect and offer its tools" is ticked, and save.
 
-The server's status should read "Connected, 11 tools".
+The server's status should read "Connected, 12 tools".
 
 ## 4. Check it works
 
@@ -58,6 +58,8 @@ The other checks, in your own words:
 - **After translation**: a translated `.sdlxliff` or `.tmx`, with the source and target languages.  This also writes
   an Excel review workbook.
 - **Target only**: a translation without its source, with its language.
+- **A termbase against your texts**: which entries your files, folders and Studio projects use in one language, and which
+  they never use.  This also writes an Excel workbook with a row for every entry.
 - **Compare two translations** of the same source, for example without and with the termbase.  This also writes a blind
   review workbook, in which the reviewer can't see which translation is which.  Give a person's translation as the
   reference to set its figures beside them.
@@ -90,14 +92,14 @@ terminology improves its translation.
 ## 5. Where the results go
 
 Reports (Markdown) and review workbooks (Excel) go to `%LOCALAPPDATA%\vocabulaLab\reports\`, named after what they
-are and the time (section 10 of the help).  Translation runs go in `runs\` under it, a folder for each.  Paste that path
+are and the time (section 11 of the help).  Translation runs go in `runs\` under it, a folder for each.  Paste that path
 into File Explorer's address bar to open the folder.
 
 ## 6. Updating
 
 1. In vocabula, switch the server off: untick "On" in its settings.
 2. Download the new release, unblock it as in section 2, and unpack it over the old files.
-3. Tick "On" again.  The status should read "Connected, 11 tools".  Fewer means that vocabula still starts an older
+3. Tick "On" again.  The status should read "Connected, 12 tools".  Fewer means that vocabula still starts an older
    copy: check the path in Command.
 
 Your settings, keys and earlier reports stay as they are.  The PDFs in the zip belong to the release they came with, so

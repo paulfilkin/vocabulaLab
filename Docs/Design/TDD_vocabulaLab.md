@@ -1014,7 +1014,7 @@ its `run.json`.
     So the description has one rule in place of those: give the short answer word for word, unless the person has
     already seen it.  A program that doesn't show marked parts depends on that rule.
   - The report on disk doesn't have it, as it has every figure.  An error is one part without a mark, as for the other
-    tools.  `compare_translations` has a short answer too (section 4).
+    tools.  `compare_translations` (section 4) and `check_termbase` (section 9) have a short answer too.
   - In the code, `CompareTools.CompareRunsForPerson` is the tool, and `CompareRuns` gives the full text by itself.
 
 It measures terminology only.  The blind review (section 5) is of one run's pair, chosen before the figures are read.
@@ -1111,7 +1111,81 @@ three conditions, with their corrected tests and another baseline.
 The COMET file in the tests is made by them, in the format in COMET's own source.  By hand, `comet-score` was run on the
 December 2026 translations and its file read back.
 
-## 9. Not built yet
+## 9. A termbase against texts (`lab/Checks/Texts.cs`, `TermbaseCheck.cs`, `TermbaseReport.cs`, `TermbaseWorkbook.cs`, `ShortAnswer.cs`; tool `check_termbase`) (#122)
+
+`check_termbase(termbase, texts, language)` shows which entries a collection of texts uses in one of the termbase's
+languages, how often, and which it never uses.  It is a tool of its own and not a mode of `check_document`: it takes many
+texts and one language, and its results are about the termbase.  It calls no service.
+
+**The texts** (`Texts`): files, folders with their subfolders, and Studio projects and packages, in any mix.  They are read
+one at a time, so that only one is in memory.
+
+- **The side**: a bilingual file or project is read on the side whose locale is the language's, then on the side of the
+  language whatever the region, the source before a target.  A project with two targets of the language, neither its
+  locale, isn't read, and is named.  Segments without a translation are left out and counted.
+- **A project** is read from its `.sdlproj`: the newest version of each file it lists.  In a folder that has one, the
+  files in its language folders and in `Reports` aren't read by themselves.  For the source side, each file is read once,
+  from the first target language that has it, as Studio segments the source text there.
+- **Each document once**: the order is projects, SDLXLIFF files, then the other files.  A file isn't read when an earlier
+  bilingual file has the same document name (a.docx for a.docx.sdlxliff) and at least 80% of a sample of up to 200 of its
+  segments, by characters, are in the file, white space left out.  Not all of them, as a document can be edited after it
+  was converted.  A document with the text of the bilingual file's other side is left out too: it is its original or its
+  translation, in the other language, and a document doesn't name its own language.  Documents aren't compared with each
+  other, nor the files of one project, so two different files called index.html are both read.
+- **What isn't read**: a file that its reader refuses for any reason, one without text in the language, a path that isn't
+  there and a file that a project lists but isn't there are named with the reason, and the check goes on.  Files of other
+  kinds in a folder are counted by extension.  With no text at all, the check is refused, with the first five reasons.
+
+**The counts** (`TermbaseCheck`):
+
+- A term is found as `check_document` finds it (`DocumentCheck.Places`: words, capitals, separators, the stemmer), and
+  then every occurrence in the segment counts (`DocumentCheck.Occurrences`), as it is or in another form.  Repeated
+  segments count each time, as they are in the texts, and the answer gives how many there are.
+- **One place counts once for an entry.**  Where one of its terms is inside a longer one, the place is the longer one's: a
+  text with "printing ink" doesn't use the forbidden "ink".  Another entry's "ink" is found there.
+- **Spellings** that differ only in case or separators are one term, as in section 3.  A forbidden spelling is a term of
+  its own beside the others.  A place found for both goes to the spelling the text has, then to that spelling whatever its
+  case, then to the forbidden one.  `target_only` (section 3) always takes the forbidden one.
+- **Statuses** are those of `TargetOnlyCheck.Statuses`.
+- **By entry and by term**: occurrences as they are and in another form, segments, texts and the first place.
+- **Over the termbase**: the entries by how often they are found (never, once, 2 to 9, 10 to 99, 100 or more), those found
+  only in another form, those found only by a forbidden term, and the forbidden terms in use with how often the entry's
+  preferred terms are.  An entry without a term in the language isn't counted.
+- **Rare** is the limit of [Warburton 2014](https://aclanthology.org/L14-1394/), by term: at most 10 occurrences in 4
+  million words, in proportion to the texts' words (`TermKey.Words`).  Below 400,000 words one occurrence is above the
+  limit, so only the share never found is given, with the reason.  The words of Chinese, Japanese, Thai, Lao, Khmer and
+  Burmese can't be counted, so it isn't given for them either.
+- **What unused entries have in common**: the share never found by the words in the entry's shortest term and by its number
+  of terms; for the entries whose every term has a capital, a digit, or a bracket, slash or comma, beside all the others;
+  and by the values of the part of speech, subject field and term type fields (`DataCategories.OfField`), at any level of
+  the entry.  An entry with several values is in each of their groups.
+- The Lab can't recognise words of the general language, so the answer has the most frequent entries for the person to
+  look through.
+
+**Speed**: the entries are read and made ready once, on several threads.  For each text, `DocumentCheck.Index` gives its
+words, and an index from word to entries gives the entries it can have, which are then looked for on several threads.  An
+entry is on one thread at a time, so its counts need no lock.  Measured on 27 December 2026 with 37,759 English entries of
+an IATE termbase and 51,107 segments (1.1 million words), report and workbook included: 12 seconds for one TMX file and 23
+for the same text as 2,000 files.  On battery, where the computer ran at 60% of its clock speed, the one file took 49.
+
+**Results**: the tool's result has two parts, as for `compare_runs` (section 7): `Report.ShortAnswer`, marked for the
+person, and `Report.Summary` for the model.  The report (`termbase_<termbase>_<yyyyMMdd-HHmmss>.md`) has all the figures,
+every forbidden term in use with its first segment, the 50 most frequent entries and every text.  The entries never found
+can be tens of thousands, so they are only in the workbook beside it (`TermbaseWorkbook`, the same name and `.xlsx`): a
+row for every entry, the most frequent first, and a sheet that explains the columns.  Its rows are written one at a time
+(`OpenXmlWriter`).  `TermbaseTools.CheckTermbaseForPerson` is the tool, and `CheckTermbase` gives the full text by itself.
+
+**Tests** (`TermbaseCheckTests`, on a termbase and texts made there, with counts worked out by hand): occurrences as they
+are, in another form, twice in a segment, of several terms of an entry and never; a term inside a longer one; a forbidden
+spelling; terms in capitals; the groups; the forbidden terms; repeated segments; the limit for rare at 399,999, 400,000,
+800,000 and 4 million words; Chinese and Polish; the same text in one file and in many; SDLXLIFF and TMX on either side; a
+project, a package and a folder with a project; another region; a document that is there as SDLXLIFF or in a project too,
+and files with one name and different texts; what isn't read; the refusals; the short answer word for word, the summary,
+the report, and the workbook with the SDK's validator.  Checked on the IATE termbase and the TMX above: the segments of
+each entry are those of `check_document` for all 5,490 entries found, and the occurrences of 120 terms are those of a
+separate count.
+
+## 10. Not built yet
 
 - Comparing two Studio projects, and suggested categories for the person to confirm.
 - Comparing two scored after check workbooks.  The blind review (section 5) gives both translations' MQM figures side by

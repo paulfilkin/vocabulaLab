@@ -75,7 +75,7 @@ public static class CompareTools
     }
 
     /// <summary>A tool's result in two parts: the short answer, marked as meant for the person, and the full text for the model.</summary>
-    private static CallToolResult ForPerson((string ForPerson, string Full) answer) => new()
+    internal static CallToolResult ForPerson((string ForPerson, string Full) answer) => new()
     {
         Content =
         [

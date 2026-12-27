@@ -28,7 +28,7 @@ around it.  Never draw a conclusion about quality from the first alone.
 ## 2. What you need
 
 - vocabula with vocabulaLab connected (`Installing vocabulaLab.pdf`).  The server's status should read "Connected,
-  11 tools".  With fewer, your copy is older than this guide, and some of the tools it uses are missing.
+  12 tools".  With fewer, your copy is older than this guide, and some of the tools it uses are missing.
 - A key for an LLM service: Anthropic, OpenAI, or a service that takes OpenAI's requests.  Put it in the server's
   Environment in vocabula, never in the chat (the help, section 8).
 - Three files, described in section 3: a source text, a termbase and a reference translation.
@@ -233,7 +233,7 @@ Read, in this order:
 
 1. **The warnings.**  A changed model name or termbase means that the runs aren't comparable: start again.  A warning that
    inflected terms can't be recognised in the target language means that the shares can be too low: go by the blind review
-   (the help, section 12).
+   (the help, section 13).
 2. **Preferred term, change.**  How many percentage points the termbase added, with the 95% confidence interval over the
    runs.  When the interval leaves out 0, the model's own variation is an unlikely explanation: it would do the same
    again on this text.
@@ -471,7 +471,7 @@ terminology to improve.
 
 | What you see | What to do |
 |---|---|
-| The server shows fewer than 11 tools | Install the newest release of the Lab. |
+| The server shows fewer than 12 tools | Install the newest release of the Lab. |
 | Many segments fail, or replies are cut off | Ask for smaller batches.  With Ollama, the default context is small: set the environment variable `OLLAMA_CONTEXT_LENGTH` to 8192 or more and start Ollama again. |
 | A model on your own computer takes minutes for each batch | It may be a model that reasons before it answers.  Use one that doesn't, or turn reasoning off in the model. |
 | "More than one model name" | The service changed the model during the run.  Name a dated version of the model if the service has one, and start again. |
@@ -479,6 +479,6 @@ terminology to improve.
 | The effect is close to 0 and the share without the termbase is high | The model already knows these terms.  Choose a text and terms it gets wrong. |
 | Segments without a reference | The reference's source text differs from the source.  Make both from the same file. |
 
-The help, section 13, has the other messages.
+The help, section 14, has the other messages.
 
 © multifarious

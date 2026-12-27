@@ -201,6 +201,12 @@ public static class DocumentCheck
     internal static void MustExist(string documentPath, string termbasePath)
     {
         if (!File.Exists(documentPath)) throw new CheckException($"There is no document at {documentPath}.");
+        TermbaseMustExist(termbasePath);
+    }
+
+    /// <summary>Refuses a termbase that isn't there or isn't a .ttb.</summary>
+    internal static void TermbaseMustExist(string termbasePath)
+    {
         if (!File.Exists(termbasePath)) throw new CheckException($"There is no termbase at {termbasePath}.");
         if (!string.Equals(Path.GetExtension(termbasePath), ".ttb", StringComparison.OrdinalIgnoreCase))
             throw new CheckException("Only .ttb termbases can be checked; save an .sdltb as .ttb in vocabula first.");

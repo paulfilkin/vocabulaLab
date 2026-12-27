@@ -4,10 +4,11 @@ using VocabulaLab.Translation;
 namespace VocabulaLab.Checks;
 
 /// <summary>
-/// The short answer to a comparison over the runs (#109) and of two translations (#111): the figures a person needs of each
-/// comparison, each with the name of the condition or translation it is of, what the run can't show, the warnings and the
-/// report's path, in Markdown.  compare_runs and compare_translations mark it as meant for the person, as a model that
-/// passes the summary on leaves out some of them, and not the same ones each time.
+/// The short answer to a comparison over the runs (#109), of two translations (#111) and to a termbase checked against
+/// texts (#122): the figures a person needs, for a comparison each with the name of the condition or translation it is of,
+/// what the run can't show, the warnings and the report's path, in Markdown.  compare_runs, compare_translations and
+/// check_termbase mark it as meant for the person, as a model that passes the summary on leaves out some of them, and not
+/// the same ones each time.
 /// </summary>
 public static partial class Report
 {
@@ -49,6 +50,27 @@ public static partial class Report
         // A reviewer who has seen the figures can be influenced by them, and the report names the translations.
         if (workbookPath is not null && toReview > 0)
             sb.Append(Invariant, $"\nThe review workbook: {workbookPath}.  **Give the reviewer the workbook only, not this answer or the report.**\n");
+        if (reportPath is not null) sb.Append(Invariant, $"\nThe full report: {reportPath}\n");
+        return sb.ToString();
+    }
+
+    public static string ShortAnswer(TermbaseCheckResult r, string? reportPath, string? workbookPath = null)
+    {
+        const int filesNamed = 5;
+        var sb = new StringBuilder();
+        sb.Append(Invariant, $"**'{Path.GetFileName(r.Termbase)}' against {Many(r.Texts.Count, "text")}, {r.Language}** ({Size(r)})\n");
+        foreach (var line in TermbaseFigures(r)) sb.Append("- ").Append(line).Append('\n');
+        if (r.MostFrequent is { Count: > 0 } most)
+            sb.Append(Invariant, $"- Most frequent entries: {string.Join("; ", most.Take(5).Select(e => $"{FoundNames(e)} {Times(e.Occurrences)}{(e.OtherForm == 0 ? "" : $" ({Thousands(e.AsItIs)} as it is)")}"))}.  {GeneralNote}\n");
+        sb.Append("- ").Append(RepeatedLine(r)).Append('\n');
+        if (r.Untranslated > 0) sb.Append("- ").Append(UntranslatedLine(r)).Append('\n');
+        if (r.LeftOut.Count > 0) sb.Append(Invariant, $"- {LeftOutTitle}: {Many(r.LeftOut.Count, "file")}.\n");
+        sb.Append("- ").Append(NotFoundNote).Append('\n');
+
+        var notRead = r.NotRead.Take(filesNamed).Select(f => $"Not read: {f.Name}.  {f.Reason}")
+            .Concat(r.NotRead.Count > filesNamed ? [$"{Many(r.NotRead.Count - filesNamed, "more file")} not read.  The report lists them."] : Array.Empty<string>());
+        ShortWarnings(sb, r.FormWarnings.Concat(notRead).ToList());
+        if (workbookPath is not null) sb.Append(Invariant, $"\nThe workbook, with a row for every entry: {workbookPath}\n");
         if (reportPath is not null) sb.Append(Invariant, $"\nThe full report: {reportPath}\n");
         return sb.ToString();
     }
