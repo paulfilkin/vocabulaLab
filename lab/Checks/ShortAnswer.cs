@@ -94,6 +94,8 @@ public static partial class Report
         }
         if (c.Inflection is { } forms)
             foreach (var line in ShortInflection(forms, c)) yield return line;
+        if (c.Repair is { } repair)
+            foreach (var line in ShortRepair(repair, c)) yield return line;
         foreach (var line in ShortReference((c.Baseline, c.Condition), c.Reference)) yield return line;
     }
 

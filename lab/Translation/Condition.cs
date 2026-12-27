@@ -24,6 +24,9 @@ public sealed record Condition(string Name, string? ComparedWith, string? Paragr
     /// <summary>Whether it sends a person's examples of terms fitted into sentences, which the run then needs (<see cref="InflectionExamples"/>).</summary>
     public bool SendsExamples { get; init; }
 
+    /// <summary>Whether it corrects the translation of <see cref="Without"/> in the same run, sending only the segments that need it (<see cref="DraftCheck"/>).</summary>
+    public bool Repairs { get; init; }
+
     public static Condition Without { get; } = new("without", null, null, _ => []);
 
     public static Condition With { get; } = new("with", Without.Name,
@@ -81,6 +84,17 @@ public sealed record Condition(string Name, string? ComparedWith, string? Paragr
         With.Paragraph + "  The examples between <examples> and </examples> show how terms are fitted into sentences: give each term the form its sentence needs, as they do.  Don't translate the examples, and don't use their terms unless a segment's own \"terms\" have them.",
         With.Terms) { SendsExamples = true };
 
+    /// <summary>
+    /// The translation of <see cref="Without"/> corrected (#99): only the segments where an entry's preferred term is missing
+    /// are sent, each with all its terms and that translation, so it shows whether correcting changes less than translating
+    /// with the terms.  It is compared with <see cref="With"/>, as a second try at the failures alone does better than
+    /// <see cref="Without"/> even without any terms.
+    /// </summary>
+    public static Condition Repair { get; } = new("repair", With.Name,
+        """
+        Each segment already has a "translation", which lacks some of the approved terminology from the client's termbase under "terms".  Correct it: for each term, use one of its "preferred" target terms, inflected as the sentence needs.  Use an "admitted" term only where no preferred term fits.  Never use a term listed under "doNotUse".  Change only what the terms need, such as the articles and endings around them, and keep the rest of the translation as it is.
+        """, With.Terms) { Repairs = true };
+
     /// <summary>What a run has when no condition is named.</summary>
     public static IReadOnlyList<Condition> Default { get; } = [Without, With];
 
@@ -92,7 +106,7 @@ public sealed record Condition(string Name, string? ComparedWith, string? Paragr
     {
         var asked = (names ?? []).Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n.Trim()).ToList();
         if (asked.Count == 0) return Default;
-        IReadOnlyList<Condition> known = [.. Default, Unrelated, Whole, .. Wrong, NoForbidden, Definitions, Inflected, .. Added];
+        IReadOnlyList<Condition> known = [.. Default, Unrelated, Whole, .. Wrong, NoForbidden, Definitions, Inflected, Repair, .. Added];
         var found = asked.Select(n => known.FirstOrDefault(c => string.Equals(c.Name, n, StringComparison.OrdinalIgnoreCase))
             ?? throw new CheckException($"There is no condition '{n}'.  The conditions are: {string.Join(", ", known.Select(c => c.Name))}.")).ToList();
         if (found.GroupBy(c => c.Name).FirstOrDefault(g => g.Count() > 1) is { } twice)

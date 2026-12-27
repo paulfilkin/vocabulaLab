@@ -15,6 +15,9 @@ public sealed record SourceUnit(int Number, string Location, string Source, IRea
 {
     /// <summary>As many entries that have nothing to do with the segment (<see cref="UnrelatedTerms"/>); empty in a run without that condition.</summary>
     public IReadOnlyList<SegmentTerm> Unrelated { get; init; } = [];
+
+    /// <summary>The translation to correct, which only <see cref="Condition.Repair"/> sends; null for a segment to translate.</summary>
+    public string? Draft { get; init; }
 }
 
 /// <summary>
@@ -52,6 +55,7 @@ public static class Prompt
         foreach (var unit in batch)
         {
             var segment = new JsonObject { ["id"] = unit.Number.ToString(global::System.Globalization.CultureInfo.InvariantCulture), ["text"] = unit.Source };
+            if (unit.Draft is { } draft) segment["translation"] = draft;
             if (condition.Terms(unit) is { Count: > 0 } sent)
                 segment["terms"] = new JsonArray(sent.Select(t => (JsonNode)Term(t, t.Source, condition.SendsDefinitions ? t.Text : null)).ToArray());
             segments.Add(segment);

@@ -654,9 +654,10 @@ and a record.
   superseded target terms.  Errors here are refused at once, before anything runs.
 - **The conditions** (`Condition.cs`, #91): a condition is one way of translating the source.  It has a name, the
   condition it is compared with (none for a baseline), its paragraph of the system prompt and the terms it sends with a
-  segment.  There are ten: `without`, the baseline, with neither paragraph nor terms; `with`, compared with `without`,
-  with each segment's terms; and `unrelated`, `whole`, `wrong10`, `wrong25`, `wrong50`, `noforbidden`, `definitions` and
-  `inflected`, all compared with `with`, with other terms, fewer or more about them (below).  A run makes those named in
+  segment.  There are eleven: `without`, the baseline, with neither paragraph nor terms; `with`, compared with `without`,
+  with each segment's terms; and `unrelated`, `whole`, `wrong10`, `wrong25`, `wrong50`, `noforbidden`, `definitions`,
+  `inflected` and `repair`, all compared with `with`, with other terms, fewer, more about them or a translation to correct
+  (below).  A run makes those named in
   `conditions`, or `without` and `with` when none is.  A name that isn't known or is given twice is refused.  A new
   condition is one more entry in that list: the run, its record, the comparisons and the scores take any number.
 - **Unrelated entries** (`UnrelatedTerms.cs`, #93): a control that shows whether a gain comes from the right terms or
@@ -761,15 +762,42 @@ and a record.
     with it, over the places where both have the term.  So sending the terms in their dictionary form didn't bring in more
     dictionary forms.  qwen3 8B had 38.7% and 36.5% on one text.  The WMT 2026 terminology task found only slight trends towards
     dictionary forms, in Basque and Polish.
+- **Correcting a translation** (`DraftCheck.cs`, `Condition.Repair`, `Condition.Repairs`, #99): whether the terms can be put in
+  with less change to the rest.  `repair` starts from the same run's translation of `without`, the draft, and sends only the
+  segments that lack a preferred term again.  The others stay as they are.
+  - **Which segments**: the after check (section 3) reads the draft's file, and a segment is sent when an entry in it is
+    Admitted or Not used.  So one with only an admitted term is sent too, as the main figure counts the preferred term and
+    `with` is told to prefer it.  A forbidden term beside the preferred one doesn't send it; there was none in December.
+    The file is finished by then, and the check takes 0.1 to 0.2 seconds.
+  - **What is sent**: the source text, the draft (`translation`) and all the terms of the segment, not only those missing, so
+    that a correction doesn't lose another one.  The paragraph asks for only the changes the terms need.  The segments round
+    one in a request are the others that are sent, not its neighbours in the text, so it has less context than in `with`.
+  - **Once**: a correction is kept, also when it still lacks the term or has lost another one.  A second round would hide how
+    often that happens.  A reply that can't be read is asked for again, as in every condition.
+  - **After `without`**: in a run where its turn would come before that, it is made right after it (`TranslationRun.Order`).
+  - **Nothing to correct**: a segment without a draft is left untranslated and listed, and so is one whose correction doesn't come
+    back.  When all of `without` failed, so has `repair` in that run.
+  - **Refused**: a run without `without`, and a text without a term.  A termbase that can't be read any more when the draft
+    is checked stops the run, with the reason in the record.
+  - **Counted before it runs**: how many segments fail isn't known then, so the answer gives the most there can be, the segments
+    with a term.  `run.json` has those sent, with the entries missing in each (`sentAgain`).
+  - **Compared with `with`, not `without`**: only the failures get a second try, so `repair` does better than `without` even if
+    the terms do nothing.  In the December 2026 runs of gpt-5.5, 14%, 26% and 46% of the places without the preferred term had
+    it in another run of `without`, and 3% in those of qwen3 8B.
+  - **A language without a stemmer** (section 3): a right term in another form counts as missing, so its segment is sent for
+    nothing and can get worse.  The answer has a warning.
+  - **What to expect**: in those runs, 18%, 28% and 38% of the segments would have been sent for gpt-5.5, and 80% for qwen3 8B.
+    `with` left at most 2 places in a run without the preferred term for gpt-5.5, so `repair` can hardly use more terms there.
+    `with` changed the text of 60% to 78% of the segments that had all their terms already; `repair` can't.
 - **The prompt** (`Prompt.cs`): the system prompt is the same in every condition (translate from and into the termbase's
   language names, the whole segment and only it, numbers, product names and placeholders kept, the segments in order as
   context, the reply a JSON object from id to translation), plus the condition's paragraph, for `inflected` the examples,
   plus the person's instructions in all of them.  The user message is the batch as JSON: each segment's id and text and, where the
   condition sends terms, its terms (`source`, `preferred`, `admitted`, `doNotUse`, and for `definitions` also
-  `definition` and `notes`).  A reply is read from its first `{` to its last `}` and must have exactly the batch's ids,
+  `definition` and `notes`), and for `repair` the draft (`translation`).  A reply is read from its first `{` to its last `}` and must have exactly the batch's ids,
   each with text.
 - **Running** (`TranslationRun.Execute`): the runs in order, every condition in each.  The conditions keep their order and
-  take turns at going first: run 1 starts with the first, run 2 with the second, and so on.  Batches of consecutive
+  take turns at going first: run 1 starts with the first, run 2 with the second, and so on, but `repair` always comes after `without`.  Batches of consecutive
   segments (10 by default).  A reply that isn't right is asked again once; a batch wrong twice goes one segment at a
   time, each asked twice.  A batch that still gets a retried status or a timeout after 5 tries is left untranslated.
   Each condition is written when it finishes as `run<n>-<condition>.tmx`, so `run1-without.tmx` and `run1-with.tmx`
@@ -783,7 +811,8 @@ and a record.
   those drawn for each segment; for `whole`, `whole`: the entries sent, those in the text and the terms as sent; for the
   `wrong` conditions, `wrong`: the seed, the share, the entries in the text, those wrong in each run, those missing,
   whose terms each one was given, and the entries of each run; for `noforbidden`, `forbidden`, for `definitions`,
-  `definitions`, and for `inflected`, `examples`, all above), and per file the run, condition, translated and failed segments, requests, tokens,
+  `definitions`, for `inflected`, `examples`, and for `repair`, `corrects`: the condition it starts from), and per file the run, condition,
+  translated and failed segments, those sent again (`sentAgain`, for `repair`), requests, tokens,
   seconds, the model names returned with how many responses each, fingerprints, stop reasons and the failures (segment,
   location, source, why).  A record from before #91 has the two prompts as `systemPromptWithout` and `systemPromptWith`
   and no `conditions`: it is read as a run of `without` and `with`.
@@ -791,7 +820,7 @@ and a record.
   targetLanguage, runs, batchSize, temperature, seed, instructions, address, keyVariable, conditions, drawSeed, maxEntries,
   examples)` prepares the run,
   starts it on a task of its own (`TranslationJobs`) and returns at once with the run ID (date, time and model), the
-  segments, those with terms, the translations and requests to come over all the conditions, and the folder
+  segments, those with terms, the translations and requests to come over all the conditions ("at most" with `repair`), and the folder
   (`reports\runs\<run ID>`).  It is marked as writing and reaching outside services, so vocabula asks before each call.
   `translation_status(runId)` gives the state, the segments done and each file's figures and returned models from
   `run.json`; without an ID it lists the runs this server started.  A run whose server stopped keeps its finished files,
@@ -833,7 +862,13 @@ without either; the record; and the figures and the test by entry of two runs ag
 the refusals, for a missing, an empty, a long, a Latin-1 and a UTF-16 file; the prompt of `with` plus exactly the sentence and
 the examples, and every other prompt and message unchanged; the entries of the text named by a source or a target term, also
 inflected; the record; and the figures and the test by entry of two runs against values worked out by hand, with `with`,
-`without` and `inflected` as the baseline, with no place to compare, and in Polish, which has none.
+`without` and `inflected` as the baseline, with no place to compare, and in Polish, which has none.  The corrections
+(`RepairTests` too): a segment that passes, one repaired, one with only an admitted term, one that still fails, one that
+loses another term, one without a term and one without a draft; exactly what is sent for each; the paragraph in place of that of
+`with`, and the other messages unchanged; the order in four sets of conditions; two runs that each correct their own
+draft; a run whose `without` failed, a correction that doesn't come back, no segment to send, a termbase that is gone, and
+Polish; the refusals; the record; and the figures of two runs against values worked out by hand, with `with`, `without` and
+`repair` as the baseline, and with an untranslated segment.
 
 ### Figures across the runs (`lab/Checks/RunsCheck.cs`, `RunsReport.cs`, `Statistics.cs`; tool `compare_runs`) (#52)
 
@@ -914,6 +949,16 @@ its `run.json`.
   - It shows whether the forms changed, not whether they are right: the blind review does, and the short answer has that in bold.
   - In a language without a stemmer (section 3) other forms aren't found, so there is no share.  The answers to `run_translations`
     and `compare_runs` have a sentence about it.
+- **The segments sent again** (`RunsComparison.Repair`, `RepairUse`, #99): when one of the two conditions has `corrects` in
+  `run.json`.  Its draft, the run's file of the condition named there, is checked too, and each of the two conditions is counted
+  against it (only one of them when the other is the draft).  In a run, as mean, lowest and highest:
+  - the segments sent again, and the places without their preferred term in the draft;
+  - of those places, the ones with it now and still without it, and the places that had it and lost it;
+  - the segments whose text changed, and how close the segments sent again stay to the draft (chrF, section 8, from the counts of
+    those segments together).
+  - The places and segments are those translated in all three, so both conditions are counted over the same ones.
+  - A translation that changes less isn't necessarily better: the blind review shows which is, and the short answer has that in
+    bold.  Against `without`, it has the head start (section 7, "Correcting a translation") in bold in its place.
 - **Warnings**: a run without both files or with nothing translated in one (left out), untranslated segments, a run
   not finished, a termbase whose SHA-256 isn't the record's, and more than one model name returned.
 - **Beside a reference** (`RunsComparison.Reference`): section 4's table for all the runs, when one is given.
@@ -932,8 +977,9 @@ its `run.json`.
     against `with`, unless a change is shown, the interval by entry and that the run doesn't prove it does as well; the
     three shares of the wrong entries; the entries with a forbidden term, in place of the share over all the places, and
     what the run can't show; the entries with a definition or a note, that such entries can share a source term, and,
-    when an entry has its preferred term less often with them, why that isn't necessarily worse; or how often the
-    preferred term is in another form, and that this doesn't show whether the form is right.  A reference's shares
+    when an entry has its preferred term less often with them, why that isn't necessarily worse; how often the
+    preferred term is in another form, and that this doesn't show whether the form is right; or the segments sent again,
+    what became of their terms and how much of the text changed, and that fewer changes aren't necessarily better.  A reference's shares
     and terms follow.  The warnings and the report's path come last.
   - The reason: the Assistant is told to reply briefly and chose from about 90 lines.  It left out figures that the
     description asked for, and not the same ones each time.  With `noforbidden`, the note on what the run can't show was
@@ -948,7 +994,7 @@ It measures terminology only.  The blind review (section 5) is of one run's pair
 
 **Tests** (`RunsCheckTests`, `TranslationTests`): the short answer word for word for two comparisons with a reference,
 and each condition's own lines against values worked out by hand (also in `UnrelatedTermsTests`, `WrongTermsTests`,
-`ForbiddenTermsTests`, `DefinitionsTests` and `InflectionTests`), its warnings, the results by entry, no entry to compare, the mark and an
+`ForbiddenTermsTests`, `DefinitionsTests`, `InflectionTests` and `RepairTests`), its warnings, the results by entry, no entry to compare, the mark and an
 error; three runs against figures worked out by hand, run to run and between the conditions; the change by entry over
 the runs; Student's t against published tables; untranslated segments, a missing file, a failed condition, a changed
 model, termbase and state; one run; a run made by `run_translations`; the tool by ID and by folder; three conditions
@@ -1042,7 +1088,6 @@ December 2026 translations and its file read back.
 - Comparing two Studio projects, and suggested categories for the person to confirm.
 - Comparing two scored after check workbooks.  The blind review (section 5) gives both translations' MQM figures side by
   side, for whole segments.
-- Other conditions (such as sending the segments that fail the check a second time).
 - The quality score and the errors by dimension over several blind reviews: `combine_reviews` gives the penalties.
 - Missing terms after translation or target only, found by the model, or with the person's stop words.
 - Trados Cloud and `.sdltb`.

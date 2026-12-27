@@ -64,6 +64,9 @@ public sealed record RunsComparison(
     /// <summary>What sending examples of inflected terms did, when one of the two conditions was sent some; null otherwise.</summary>
     public InflectionUse? Inflection { get; init; }
 
+    /// <summary>What correcting the translation without the termbase did to it, when one of the two conditions does that; null otherwise.</summary>
+    public RepairUse? Repair { get; init; }
+
     /// <summary>The runs whose share with the preferred term was higher, lower and the same in the condition as in its baseline.</summary>
     public (int Higher, int Lower, int Same) Direction
     {
@@ -133,7 +136,11 @@ public static class RunsCheck
         if (compared.Count == 0)
             throw new CheckException($"No run in {folder} has both of its files translated, so there is nothing to compare.  {string.Join("  ", warnings)}");
 
-        var comparisons = compared.Select(c => Compared(c.Pair, c.Results, record, warnings)).ToList();
+        // A draft is checked once for all the comparisons, and only when one of them has the condition that corrects it.
+        var drafts = new Dictionary<string, AfterCheckResult>(StringComparer.Ordinal);
+        AfterCheckResult Draft(string file) => drafts.TryGetValue(file, out var known) ? known
+            : drafts[file] = AfterCheck.Run(Path.Combine(folder, file), termbase, source, target, cancel);
+        var comparisons = compared.Select(c => Compared(c.Pair, c.Results, record, warnings) with { Repair = Repaired(c.Pair, c.Results, record, Draft) }).ToList();
         var corrected = Statistics.Holm(comparisons.Select(c => c.ByEntry.P).ToList());
         comparisons = comparisons.Select((c, i) => c with { ByEntry = c.ByEntry with { Comparisons = comparisons.Count, CorrectedP = corrected[i] } }).ToList();
         var any = compared[0].Results[0].Result;
@@ -210,6 +217,20 @@ public static class RunsCheck
             Definitions = new[] { pair.Condition, pair.Baseline }.Select(name => DescribedEntries.Of(name, Recorded(record, name))).FirstOrDefault(d => d is not null) is { } sent ? DefinitionUse.Of(sent, results, baseline: sent.Condition == pair.Baseline) : null,
             Inflection = new[] { pair.Condition, pair.Baseline }.Select(name => InflectionUse.Sent(Recorded(record, name)) is { } examples ? InflectionUse.Of(name, examples, results) : null).FirstOrDefault(u => u is not null),
         };
+    }
+
+    /// <summary>What the condition that corrects did to its draft, when the pair has it; the runs are those compared, which have its file and so the draft's.</summary>
+    private static RepairUse? Repaired(Pair pair, List<(int Run, CompareResult Result)> compared, JsonNode record, Func<string, AfterCheckResult> draft)
+    {
+        foreach (var name in new[] { pair.Condition, pair.Baseline })
+            if (RepairUse.DraftOf(Recorded(record, name)) is { } corrected)
+                return RepairUse.Of(name, corrected, (pair.Baseline, pair.Condition), compared.Select(c =>
+                {
+                    var file = TranslationRun.FileName(c.Run, name);
+                    var recorded = record["files"]?.AsArray().FirstOrDefault(f => f?["file"]?.GetValue<string>() == file);
+                    return new RepairUse.Run(draft(TranslationRun.FileName(c.Run, corrected)), RepairUse.SentIn(recorded), c.Result);
+                }).ToList());
+        return null;
     }
 
     /// <summary>The entries a condition's record has as drawn, by the segment's number; null for one that drew none.</summary>
@@ -329,7 +350,7 @@ public static class RunsCheck
     }
 
     /// <summary>A language's index name from the record's "English (EN-GB)".</summary>
-    private static string IndexName(string language) => language.LastIndexOf(" (", StringComparison.Ordinal) is var i and > 0 ? language[..i] : language;
+    internal static string IndexName(string language) => language.LastIndexOf(" (", StringComparison.Ordinal) is var i and > 0 ? language[..i] : language;
 
     private static CheckException Lost(string folder, string what) =>
         new($"The record in {folder} has lost its '{what}': use {TranslationRun.RecordName} as run_translations wrote it.");
