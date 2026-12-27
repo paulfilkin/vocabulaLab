@@ -53,6 +53,9 @@ public sealed record PreparedRun(RunSettings Settings, string? Key, string Sourc
     /// <summary>The forbidden terms <see cref="Condition.NoForbidden"/> leaves out; null in a run without it.</summary>
     public ForbiddenTerms? Forbidden { get; init; }
 
+    /// <summary>The definitions and notes <see cref="Condition.Definitions"/> sends; null in a run without it.</summary>
+    public EntryTexts? Definitions { get; init; }
+
     /// <summary>The segments with the terms a condition has in one run: with those of the wrong entries replaced, for a condition that has some.</summary>
     internal IReadOnlyList<SourceUnit> UnitsFor(Condition condition, int number)
     {
@@ -92,6 +95,9 @@ public sealed record ConditionRecord(string Name, string? ComparedWith, string S
 
     /// <summary>The entries whose forbidden terms it leaves out; null for a condition that sends them.</summary>
     public ForbiddenTerms? Forbidden { get; init; }
+
+    /// <summary>The definitions and notes it sends; null for a condition that sends none.</summary>
+    public EntryTexts? Definitions { get; init; }
 }
 
 /// <summary>What <c>run.json</c> records about a run: everything sent and returned except the key and the texts.</summary>
@@ -151,8 +157,8 @@ public static partial class TranslationRun
     /// one's terms: the entries whose source term the checks' matching finds in it and that have a preferred target
     /// term, with their preferred, admitted and deprecated or superseded target terms.  Draws the entries of
     /// <see cref="Condition.Unrelated"/> and <see cref="Condition.Wrong"/> and takes the whole termbase for
-    /// <see cref="Condition.Whole"/> when the run has them, and counts the forbidden terms <see cref="Condition.NoForbidden"/>
-    /// leaves out.
+    /// <see cref="Condition.Whole"/> when the run has them, counts the forbidden terms <see cref="Condition.NoForbidden"/>
+    /// leaves out, and reads the definitions and notes for <see cref="Condition.Definitions"/>.
     /// </summary>
     public static PreparedRun Prepare(string sourcePath, string termbasePath, string? sourceLanguage, string? targetLanguage,
         RunSettings settings, Func<string, string?>? environment = null, CancellationToken cancel = default)
@@ -213,6 +219,9 @@ public static partial class TranslationRun
         var terms = sources.Select(_ => new List<SegmentTerm>()).ToList();
         var candidates = new List<UnrelatedTerms.Candidate>();
         var entries = new List<WholeEntry>();
+        var definitions = settings.Conditions.Any(c => c.SendsDefinitions);
+        // The entries found in the text by a source term, spellings that differ only in case or separators as one.
+        var bySource = new Dictionary<string, HashSet<int>>(StringComparer.Ordinal);
         foreach (var id in termbase.EntryIds())
         {
             cancel.ThrowIfCancellationRequested();
@@ -225,8 +234,16 @@ public static partial class TranslationRun
             {
                 var (exact, inflected) = DocumentCheck.Find(spellings[0], sources, postings, sourceCulture, stemmer);
                 foreach (var i in exact.Concat(inflected)) termIn.TryAdd(i, spellings[0]);
+                if (!definitions || exact.Count + inflected.Count == 0) continue;
+                var words = DocumentCheck.WordsKey(spellings[0], sourceCulture);
+                if (!bySource.TryGetValue(words, out var found)) bySource[words] = found = [];
+                found.Add(id);
             }
-            foreach (var (i, term) in termIn) terms[i].Add(new SegmentTerm(id, term, item.Preferred, item.Admitted, item.Forbidden));
+            foreach (var (i, term) in termIn)
+            {
+                var found = new SegmentTerm(id, term, item.Preferred, item.Admitted, item.Forbidden);
+                terms[i].Add(definitions ? found with { Text = EntryText.Of(entry, source.Name, target.Name, found) } : found);
+            }
             var sent = new SegmentTerm(id, sourceTerms[0], item.Preferred, item.Admitted, item.Forbidden);
             candidates.Add(new(sent, termIn.Keys.ToHashSet()));
             entries.Add(new(sourceTerms, sent));
@@ -271,8 +288,15 @@ public static partial class TranslationRun
             if (forbidden.Entries.Count == 0)
                 throw new CheckException($"No entry found in {Path.GetFileName(sourcePath)} has a deprecated or superseded target term, so the condition '{Condition.NoForbidden.Name}' would be the same as '{Condition.With.Name}': leave it out.");
         }
+        EntryTexts? texts = null;
+        if (definitions)
+        {
+            texts = EntryTexts.Of(units, bySource.Values.Where(e => e.Count > 1).SelectMany(e => e).Distinct().Count());
+            if (texts.WithEither == 0)
+                throw new CheckException($"No entry found in {Path.GetFileName(sourcePath)} has a definition or a note, so the condition '{Condition.Definitions.Name}' would send the same terms as '{Condition.With.Name}': leave it out.  They are read from the fields named Definition, and Note, Comment or Remark.");
+        }
         return new PreparedRun(settings, key, sourcePath, termbasePath, DocumentCheck.Name(source), DocumentCheck.Name(target),
-            sourceCulture.Name, targetCulture.Name, units) { Drawn = drawn, Whole = whole, Wrong = wrong, Forbidden = forbidden };
+            sourceCulture.Name, targetCulture.Name, units) { Drawn = drawn, Whole = whole, Wrong = wrong, Forbidden = forbidden, Definitions = texts };
     }
 
     /// <summary>The address a provider is reached at: the one given (ending in a slash), or the provider's own.</summary>
@@ -331,6 +355,7 @@ public static partial class TranslationRun
                 Whole = c.SendsWhole && run.Whole is { } whole ? new WholeRecord(whole.Entries.Count, whole.InText, Prompt.Terms(whole)) : null,
                 Wrong = c.WrongShare is { } share ? run.Wrong?.Record(share) : null,
                 Forbidden = c.LeavesOutForbidden ? run.Forbidden : null,
+                Definitions = c.SendsDefinitions ? run.Definitions : null,
             }).ToList(),
         };
         var done = 0;

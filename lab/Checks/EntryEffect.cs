@@ -56,12 +56,12 @@ public sealed record EntryEffect(IReadOnlyList<EntryChange> Entries, int Runs, (
     internal static EntryEffect Of(IReadOnlyList<EntryChange> entries, int runs) => new(entries, runs,
         Statistics.BootstrapEntries(entries.Select(e => (e.Pairs, e.Net)).ToList()), Statistics.SignFlip(entries.Select(e => e.Net)));
 
-    /// <summary>One comparison, or a run's comparisons added together.</summary>
-    internal static EntryEffect Of(IReadOnlyList<CompareResult> results)
+    /// <summary>One comparison, or a run's comparisons added together; for the entries <paramref name="among"/>, all of them when null.</summary>
+    internal static EntryEffect Of(IReadOnlyList<CompareResult> results, IReadOnlySet<int>? among = null)
     {
         var terms = results.SelectMany(r => r.Entries).GroupBy(e => e.Entry).ToDictionary(g => g.Key, g => g.First().SourceTerms);
         // In entry order, so the same translations give the same resamples.
-        return Of(results.SelectMany(r => r.TranslatedOnBoth()).GroupBy(f => f.Entry).OrderBy(g => g.Key)
+        return Of(results.SelectMany(r => r.TranslatedOnBoth()).Where(f => among?.Contains(f.Entry) ?? true).GroupBy(f => f.Entry).OrderBy(g => g.Key)
             .Select(g => new EntryChange(g.Key, terms[g.Key], g.Count(), g.Count(f => f.Second.Rank == 3) - g.Count(f => f.First.Rank == 3))).ToList(), results.Count);
     }
 }

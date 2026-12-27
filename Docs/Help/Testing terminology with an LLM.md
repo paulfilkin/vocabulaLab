@@ -202,6 +202,11 @@ condition "noforbidden" too.  It is `with` without the deprecated and superseded
 example's 46 entries, 6 have such a term, in 98 of its 274 places, so the test by entry needs all six to change the same
 way.  The help has more (section 8, "Leaving out the forbidden terms").
 
+**Optional: with definitions and notes.**  To see whether they help the model to choose the right sense of a word, name the
+condition "definitions" too.  It is `with`, and each entry also has its definition and notes, which go to the service as they
+are.  It needs a termbase that has some, and a text with words that have several senses.  The example's termbase has none,
+so the run would be refused.  The help has more (section 8, "Sending definitions and notes").
+
 ### Step 4: does the model use the terms?
 
 If you will also review the translations, let someone else do this step, or do it after step 6.  Its figures can
@@ -263,6 +268,11 @@ that many mistakes is still better than none, ask for the comparison again with 
 forbidden term.  A higher share with that term in `noforbidden` means that naming it helps; a lower one, that naming it
 suggests it.  When neither has any, the terms made no difference here.  That is likely with a large model: in our tests gpt-5.5
 used none once it had the termbase.
+
+"'definitions' against 'with'" shows whether the definitions and notes change which terms the model uses, not whether it
+chose the right sense.  A lower share can be right, as the model may leave out an entry that doesn't fit, and the share stays
+the same when one of two entries for the same word takes the place of the other.  Look at how many entries changed, and
+review the pair `with` and `definitions` in steps 5 and 6.
 
 When the interval over the runs leaves out 0 and the change isn't shown by entry, the model follows the termbase on this
 text, but the change may come from a few terms.  More runs don't help then; a text with more different terms does.

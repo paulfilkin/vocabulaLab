@@ -71,6 +71,7 @@ public static partial class Report
         if (r.ByEntry.Changed.Count > 0) sb.Append("- ").Append(TwoIntervalsNote).Append('\n');
         WrongSummary(sb, r);
         ForbiddenSummary(sb, r);
+        DefinitionSummary(sb, r);
         AddedSummary(sb, r, sides, names);
         ReferenceSummary(sb, r.Reference, sides.First, sides.Second, names);
         sb.Append(Invariant, $"\nEach run, preferred term {sides.Both}, with the exact sign test on the pairs gained and lost.  ").Append(PairsTestNote).Append('\n');
@@ -124,6 +125,7 @@ public static partial class Report
         ByEntryMarkdown(sb, r.ByEntry, level, TwoIntervalsNote);
         WrongMarkdown(sb, r, level);
         ForbiddenMarkdown(sb, r, level);
+        DefinitionMarkdown(sb, r, level);
         AddedMarkdown(sb, r, sides, level);
         ReferenceMarkdown(sb, r.Reference, sides.First, sides.Second, level);
 

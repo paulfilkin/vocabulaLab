@@ -58,6 +58,9 @@ public sealed record RunsComparison(
     /// <summary>What leaving out the forbidden terms did, when one of the two conditions does; null otherwise.</summary>
     public ForbiddenUse? Forbidden { get; init; }
 
+    /// <summary>What sending the definitions and notes did, when one of the two conditions was sent them; null otherwise.</summary>
+    public DefinitionUse? Definitions { get; init; }
+
     /// <summary>The runs whose share with the preferred term was higher, lower and the same in the condition as in its baseline.</summary>
     public (int Higher, int Lower, int Same) Direction
     {
@@ -199,6 +202,7 @@ public static class RunsCheck
             Unrelated = new[] { pair.Condition, pair.Baseline }.Select(name => Drawn(record, name) is { } drawn ? UnrelatedUse.Of(name, drawn, results) : null).FirstOrDefault(u => u is not null),
             Wrong = wrong is [var most, ..] ? WrongUse.Of(most, compared, baseline: most.Condition == pair.Baseline) with { InBoth = wrong.Count > 1 } : null,
             Forbidden = new[] { pair.Condition, pair.Baseline }.Select(name => ForbiddenEntries.Of(name, Recorded(record, name))).FirstOrDefault(f => f is not null) is { } left ? ForbiddenUse.Of(left, results) : null,
+            Definitions = new[] { pair.Condition, pair.Baseline }.Select(name => DescribedEntries.Of(name, Recorded(record, name))).FirstOrDefault(d => d is not null) is { } sent ? DefinitionUse.Of(sent, results, baseline: sent.Condition == pair.Baseline) : null,
         };
     }
 
