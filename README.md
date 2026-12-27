@@ -49,8 +49,8 @@ what it finds.
   reviewers agree.
 - **Plans an experiment.**  Whether a text and a termbase can show an effect, before any translation is paid for.
 - **Translates with an LLM.**  Anthropic, OpenAI or an OpenAI-compatible service, without and with the termbase, as many
-  times as you ask, with unrelated entries as a control, with the whole termbase in every request, and with some of the
-  entries wrong.
+  times as you ask.  Nine other conditions give the terms in another way, such as unrelated ones as a control, the whole
+  termbase, some wrong entries, definitions, or a second pass over the segments that lack a term.
 - **Separates the effect from chance.**  Confidence intervals over the runs, sign tests, and how much the model varies by
   itself.
 - **Scores against a person's translation.**  chrF, and COMET from a file made outside the Lab.
@@ -144,14 +144,14 @@ word for word.
 
 **What leaves your computer.**  `run_translations` sends the source text and the terms for it to the service you name,
 which costs money.  With the condition `definitions`, it also sends the entries' definitions and notes, and with
-`inflected` the examples in the file you name.  With `repair`, it sends the translations to correct back to that service.  The Assistant's own model sees what you ask and the figures the tools
-return.  The Lab sends nothing else.
+`inflected` the examples in the file you name.  With `repair`, it sends the translations to correct back to that
+service.  The Assistant's own model sees what you ask and the figures the tools return.  The Lab sends nothing else.
 
 ## Getting started
 
-You need Windows x64, [vocabula](https://github.com/paulfilkin/vocabula) 0.1.2 or later, and the
-[.NET 10 Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) for Windows x64 (the .NET Desktop Runtime 10
-includes it).
+You need Windows x64, [vocabula](https://github.com/paulfilkin/vocabula) 0.1.2 or later (0.1.9 to see the Lab's short
+answers), and the [.NET 10 Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) for Windows x64 (the .NET Desktop
+Runtime 10 includes it).
 
 1. Download the zip from the [latest release](https://github.com/paulfilkin/vocabulaLab/releases/latest), unblock it in
    its Properties and unpack it to a folder of your own.

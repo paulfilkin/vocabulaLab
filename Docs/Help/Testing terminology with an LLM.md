@@ -168,8 +168,8 @@ Keep vocabula open until it is done.  Three runs of the example used about
 76,000 input and 38,000 output tokens; the terms make the input larger.  Five runs use two thirds more.  Multiply by your service's prices to see the cost before a large
 run.
 
-If segments fail, the status lists them.  A few do no harm, as they are left out of both sides.  If many do, start
-again with smaller batches ("in batches of 5").
+If segments fail, the status gives how many in each file, and `run.json` lists them.  A few do no harm, as they are left
+out of both sides.  If many do, start again with smaller batches ("in batches of 5").
 
 **Optional: a control.**  To show that a gain comes from the right terms and not from having any glossary in the
 instructions, ask for a third condition in the same run:
@@ -231,7 +231,9 @@ figures of each comparison, what the run can't show, and the warnings.  Ask the 
 
 Read, in this order:
 
-1. **The warnings.**  A changed model name or termbase means that the runs aren't comparable: start again.
+1. **The warnings.**  A changed model name or termbase means that the runs aren't comparable: start again.  A warning that
+   inflected terms can't be recognised in the target language means that the shares can be too low: go by the blind review
+   (the help, section 12).
 2. **Preferred term, change.**  How many percentage points the termbase added, with the 95% confidence interval over the
    runs.  When the interval leaves out 0, the model's own variation is an unlikely explanation: it would do the same
    again on this text.
@@ -462,7 +464,7 @@ text.  In the machinery text the official German has no preferred term in 21 pla
 (21 places in five runs).  That follows the termbase more closely than the translator did, but doesn't show that the
 German is better.  In this text the difference is one or two places in a run, too few to mean anything.
 
-So check the share without the termbase first (step 4): when it is already high, there is little left for the
+So check the share without the termbase first (step 1): when it is already high, there is little left for the
 terminology to improve.
 
 ## 8. When something goes wrong
