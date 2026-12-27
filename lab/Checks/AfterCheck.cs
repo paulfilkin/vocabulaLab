@@ -95,6 +95,9 @@ public sealed record AfterCheckResult(
     /// <summary>Where the input's locales differ by region from the termbase's, the line saying so (<see cref="Inputs.Regions"/>).</summary>
     public string? Regions { get; init; }
 
+    /// <summary>The warnings for a language whose inflected terms can't be recognised (<see cref="WordForms"/>); empty when there are none.</summary>
+    public IReadOnlyList<string> FormWarnings { get; init; } = [];
+
     /// <summary>The source language's culture.</summary>
     public CultureInfo SourceCulture { get; init; } = CultureInfo.InvariantCulture;
 
@@ -231,6 +234,7 @@ public static class AfterCheck
             pairs.Select(s => new SegmentPair(s.Location, s.Source, !string.IsNullOrWhiteSpace(s.Target), s.Document, s.Target)).ToList(), project)
         {
             Regions = regions, SourceCulture = sourceCulture, TargetCulture = targetCulture,
+            FormWarnings = WordForms.Of(WordForms.InSource(source), WordForms.InTarget(target)),
             AddedWhenAsked = new(() => AddedTerms.Find(checkable, translated.Select((s, i) => (pairOf[i], s.Source, s.Target!)).ToList(),
                 sourceCulture, sourceStemmer, targetCulture, targetStemmer, cancel)),
         };

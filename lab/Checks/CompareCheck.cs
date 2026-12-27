@@ -130,6 +130,9 @@ public sealed record CompareResult(
     /// <summary>The culture the target terms were found with.</summary>
     internal CultureInfo TargetCulture { get; init; } = CultureInfo.InvariantCulture;
 
+    /// <summary>The warnings for a language whose inflected terms can't be recognised (<see cref="WordForms"/>); empty when there are none.</summary>
+    public IReadOnlyList<string> FormWarnings { get; init; } = [];
+
     public SideCounts FirstTotals => SideCounts.Of(Findings.Select(f => f.First));
     public SideCounts SecondTotals => SideCounts.Of(Findings.Select(f => f.Second));
 
@@ -263,6 +266,7 @@ public static class CompareCheck
         {
             Added = added,
             TargetCulture = a.TargetCulture,
+            FormWarnings = a.FormWarnings,
             Reference = reference?.Beside(a.Pairs, inOrder.Select(p => (p.A, p.Pair.Translated)).ToList(), placed, added, cancel),
         };
     }

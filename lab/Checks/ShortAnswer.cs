@@ -41,11 +41,11 @@ public static partial class Report
         // How many segments of each file, only the files that have any.
         string? Counted(string what, int first, int second) => first + second == 0 ? null
             : $"{what}: {string.Join(", ", new[] { (first, r.FirstLabel), (second, r.SecondLabel) }.Where(x => x.Item1 > 0).Select(x => $"{Segments(x.Item1)} in '{x.Item2}'"))}.";
-        ShortWarnings(sb, new[]
+        ShortWarnings(sb, r.FormWarnings.Concat(new[]
         {
             Counted("Not compared, as they are in one of the files only", r.OnlyInFirst.Count, r.OnlyInSecond.Count),
             Counted("Left out, as they are untranslated", r.Pairs.Count(p => string.IsNullOrWhiteSpace(p.FirstTarget)), r.Pairs.Count(p => string.IsNullOrWhiteSpace(p.SecondTarget))),
-        }.OfType<string>().ToList());
+        }.OfType<string>()).ToList());
         // A reviewer who has seen the figures can be influenced by them, and the report names the translations.
         if (workbookPath is not null && toReview > 0)
             sb.Append(Invariant, $"\nThe review workbook: {workbookPath}.  **Give the reviewer the workbook only, not this answer or the report.**\n");

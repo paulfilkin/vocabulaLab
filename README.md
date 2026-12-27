@@ -134,7 +134,8 @@ package (`.sdlrpx`), with totals and figures per file.  Termbases are vocabula `
 **Languages.**  A Studio project, package or `.sdlxliff` file names its own languages, so they can be left out for
 those; only `compare_translations` always needs them.  A file's languages match the termbase's whatever the region (an
 en-GB file against a termbase whose English is EN-US), and the result notes when the regions differ.  A language in
-another script isn't matched: the tools refuse a zh-TW file against a termbase whose Chinese is ZH-CN.
+another script isn't matched: the tools refuse a zh-TW file against a termbase whose Chinese is ZH-CN.  In some languages,
+such as Polish and Czech, inflected terms aren't recognised, and the results have a warning.
 
 **Results.**  The Assistant gets the headline figures, and the full reports and review workbooks go to
 `%LOCALAPPDATA%\vocabulaLab\reports\`.  Translation runs go in `runs\` under it.  `compare_translations` and

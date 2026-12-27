@@ -70,6 +70,12 @@ public sealed record DocumentCheckResult(
     /// <summary>Where the input's locales differ by region from the termbase's, the line saying so (<see cref="Inputs.Regions"/>).</summary>
     public string? Regions { get; init; }
 
+    /// <summary>The warnings for a language whose inflected terms can't be recognised (<see cref="WordForms"/>); empty when there are none.</summary>
+    public IReadOnlyList<string> FormWarnings { get; init; } = [];
+
+    /// <summary>The one for the target language, which this check doesn't look for terms in, for a plan (<see cref="PlanCheck"/>); null when there is none.</summary>
+    internal string? TargetFormWarning { get; init; }
+
     /// <summary>The segments read, in order.</summary>
     public IReadOnlyList<SourceSegment> Text { get; init; } = [];
 }
@@ -157,7 +163,11 @@ public static class DocumentCheck
             .Select(g => new FileFigures(g.Key, g.Count(), g.Count(x => covered.Contains(x.i)))).ToList();
         var result = new DocumentCheckResult(mode, documentPath, termbasePath, Name(source), target is null ? null : Name(target),
             segments.Count, covered.Count, ids.Count, entries.OrderByDescending(e => e.Segments).ThenBy(e => e.Entry).ToList(), readiness,
-            project, files) { Regions = regions, Text = read };
+            project, files)
+        {
+            Regions = regions, Text = read, FormWarnings = WordForms.Of(WordForms.InSource(source)),
+            TargetFormWarning = target is null ? null : WordForms.InTarget(target),
+        };
         return candidates == 0 ? result : Candidates(result, read, termbase, source, culture, candidates, cancel);
     }
 

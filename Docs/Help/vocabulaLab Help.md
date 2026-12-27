@@ -893,7 +893,8 @@ the findings to review with their source and target text, the mixed entries, and
 
 - **Matching is by words.**  Case, accents, widths and dashes are folded as vocabula's search folds them.  A term
   counts when its words are in the segment in order, whatever separates them (a space or a hyphen), or in another
-  form by the language's stemmer.  "Netz-Kabel" isn't "Netzkabel": one is two words, the other one.
+  form by the language's stemmer.  "Netz-Kabel" isn't "Netzkabel": one is two words, the other one.  Some languages
+  have no stemmer (section 12).
 - **A segment counts once per entry**, however often the term is in it.
 - **Not used is not an error.**  It means the term wasn't found.  A synonym, a pronoun or a rephrasing all give Not
   used.  A person decides, in the review workbook.
@@ -935,6 +936,26 @@ the findings to review with their source and target text, the mixed entries, and
 - When the termbase has the file's own locale, that one is used.  When it has two of the language and neither is the
   file's (an en-AU file against EN-GB and EN-US), the check stops and names the termbase's languages: give the one to
   use.
+
+### Languages whose inflected terms aren't recognised
+
+The Lab recognises a term in another form, such as "Druckers" for "Drucker", in Danish, Dutch, English, Finnish, French,
+German, Italian, Norwegian, Portuguese, Russian, Spanish and Swedish.
+
+In other languages with inflected words, such as Polish or Czech, a term counts only in the form the termbase has.
+"Wyłącz drukarkę." is right, and counts as not using "drukarka".  The answer and the report then have a warning:
+
+- **As the target language**, correct terms count as not used and forbidden ones aren't found.  Don't go by the shares, and
+  don't compare two translations by them: the one that inflects its terms can look worse.  Use the blind review
+  (section 7).
+- **As the source language**, a term in another form isn't found, so entries are missing.  A translation run doesn't send
+  the model the terms of such a place.
+
+There is no warning for Chinese, Japanese, Korean, Thai and Lao, whose terms are found anywhere in a segment, or for
+Vietnamese and Khmer, whose words have no other forms.
+
+In the languages listed first, the Lab can still miss a form whose stem changes, such as Finnish "tulostimen" for
+"tulostin".  Section 5 shows how to measure how often the check is wrong.
 
 ## 13. When something goes wrong
 

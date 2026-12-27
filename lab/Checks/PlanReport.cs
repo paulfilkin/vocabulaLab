@@ -92,6 +92,7 @@ public static partial class Report
         sb.Append(Invariant, $"Termbase: {r.Termbase}{end}");
         sb.Append(Invariant, $"Source language: {r.SourceLanguage}; target language: {r.TargetLanguage}{end}");
         if (r.Regions is not null) sb.Append(r.Regions).Append(end);
+        WordFormLines(sb, r.FormWarnings, end);
         sb.Append(r.Baseline is { } b
             ? string.Create(Invariant, $"Translations made without the termbase: {string.Join("; ", b.Translations.Select(t => t.Path))}{end}")
             : $"Translations made without the termbase: none given{end}");
