@@ -1044,6 +1044,19 @@ Vietnamese and Khmer, whose words have no other forms.
 In the languages listed first, the Lab can still miss a form whose stem changes, such as Finnish "tulostimen" for
 "tulostin".  Section 5 shows how to measure how often the check is wrong.
 
+### Terms in capitals
+
+An abbreviation often has the letters of another word, such as "IT" and "it", or "AIDS" and "aid".  So a word of a term
+that is all in capitals counts only where the text has the same capitals.  An ending in small letters can follow:
+"LEDs" counts for "LED".  This holds in every check, and for the terms a translation run sends to the model.
+
+- **A text that has the abbreviation in small letters**, such as "pdf" for "PDF", doesn't count.  Add that spelling to
+  the entry as a term.
+- **In a heading all in capitals**, the check can't tell the two apart: "HOW IT WORKS" counts for "IT".
+- **Other terms count whatever the case**: "aid" counts where the text has "AIDS".  So do words with a digit, such as
+  "SO2", words with capitals and small letters, such as "MistJet", and terms of several words all in capitals.
+- **Some plurals aren't recognised**: in English, "PCs", "DVDs" and "NGOs" don't count for "PC", "DVD" and "NGO".
+
 ## 13. When something goes wrong
 
 The Lab stops with a message that explains what to do.  The Assistant passes it on.

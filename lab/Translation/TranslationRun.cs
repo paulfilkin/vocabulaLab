@@ -268,9 +268,9 @@ public static partial class TranslationRun
             var termIn = new SortedDictionary<int, string>();
             foreach (var spellings in DocumentCheck.Spellings(sourceTerms, sourceCulture))
             {
-                var (exact, inflected) = DocumentCheck.Find(spellings[0], sources, postings, sourceCulture, stemmer);
-                foreach (var i in exact.Concat(inflected)) termIn.TryAdd(i, spellings[0]);
-                if (!definitions || exact.Count + inflected.Count == 0) continue;
+                var places = DocumentCheck.Places(spellings, sources, postings, sourceCulture, stemmer);
+                foreach (var p in places) termIn.TryAdd(p.Segment, p.Spelling);
+                if (!definitions || places.Count == 0) continue;
                 var words = DocumentCheck.WordsKey(spellings[0], sourceCulture);
                 if (!bySource.TryGetValue(words, out var found)) bySource[words] = found = [];
                 found.Add(id);

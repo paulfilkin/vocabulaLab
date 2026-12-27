@@ -146,11 +146,11 @@ public static class DocumentCheck
             var inEntry = new HashSet<int>();
             foreach (var spellings in Spellings(terms, culture))
             {
-                var (exact, inflected) = Find(spellings[0], segments, postings, culture, stemmer);
-                if (exact.Count + inflected.Count == 0) continue;
-                hits.Add(new TermHit(spellings[0], spellings, exact.Count + inflected.Count, exact.Count, inflected.Count));
-                inEntry.UnionWith(exact);
-                inEntry.UnionWith(inflected);
+                var places = Places(spellings, segments, postings, culture, stemmer);
+                if (places.Count == 0) continue;
+                var exact = places.Count(p => p.AsItIs);
+                hits.Add(new TermHit(spellings[0], spellings, places.Count, exact, places.Count - exact));
+                inEntry.UnionWith(places.Select(p => p.Segment));
             }
             if (hits.Count == 0) continue;
             covered.UnionWith(inEntry);
@@ -336,7 +336,7 @@ public static class DocumentCheck
 
     /// <summary>
     /// An entry's terms grouped by their words after folding, in the entry's order: spellings that differ only in
-    /// case, widths or what separates the words are one group, searched once.
+    /// case, widths or what separates the words are one group, one term with several spellings (<see cref="Places"/>).
     /// </summary>
     internal static List<List<string>> Spellings(IReadOnlyList<string> terms, CultureInfo culture)
     {
@@ -400,6 +400,28 @@ public static class DocumentCheck
             else if (stemmer is not null && TranslationCheck.Contains(segments[i], term, culture, stemmer) is not null) inflected.Add(i);
         }
         return (exact, inflected);
+    }
+
+    /// <summary>A segment a term is in: the spelling found there, and whether it is there as it is, not only inflected.</summary>
+    internal readonly record struct TermPlace(int Segment, string Spelling, bool AsItIs);
+
+    /// <summary>
+    /// The segments any of a term's spellings is in, in order.  Each spelling is searched (#126): one in capitals is found
+    /// only in capitals (<see cref="TranslationCheck.Contains"/>), so AIDS isn't found where Aids is.  A segment with more
+    /// than one of them has the first that is there as it is, otherwise the first inflected.
+    /// </summary>
+    internal static List<TermPlace> Places(IReadOnlyList<string> spellings, IReadOnlyList<string> segments,
+        Dictionary<string, HashSet<int>> postings, CultureInfo culture, Stemmer? stemmer)
+    {
+        var places = new SortedDictionary<int, TermPlace>();
+        foreach (var spelling in spellings)
+        {
+            var (exact, inflected) = Find(spelling, segments, postings, culture, stemmer);
+            foreach (var i in exact)
+                if (!places.TryGetValue(i, out var place) || !place.AsItIs) places[i] = new TermPlace(i, spelling, true);
+            foreach (var i in inflected) places.TryAdd(i, new TermPlace(i, spelling, false));
+        }
+        return [.. places.Values];
     }
 
     /// <summary>The words of a text that a term is found as: as it is, otherwise inflected; null when it isn't in the text.</summary>

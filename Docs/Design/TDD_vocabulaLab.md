@@ -79,8 +79,19 @@ input in another script is left out, as one the termbase lacks is.
   In a hyphenated German compound only the last part inflects (`Stemmer.OnlyLastPartInflects`): a part followed by a
   hyphen has to be the same word, so Kryptowert-Whitepaper isn't a form of Kryptowerte-Whitepaper, and
   Kryptowerte-Whitepapers is.  In other languages every part can inflect.
+- **Terms in capitals** (#126): vocabula's rule, in the same method, so every search for a term has it, on both sides
+  and for the terms sent to a model.  A word of the term with two or more letters, all capitals, is found only where the
+  text has the same capitals, and an ending in small letters can follow: AIDS isn't found in "aid", nor IT services in
+  "its services", and LED is found in "LEDs".  A term of one capital letter follows it too.  Words with a digit (SO2),
+  words with capitals and small letters (MistJet) and terms of several words all in capitals (PAPER TRAY) are found
+  whatever the case, as any other term is, so "aid" is still found in "AIDS".  "pdf" isn't found for PDF, and in text
+  all in capitals "IT" can be the pronoun.  On an extract of IATE and an English-Spanish TMX of 1.1 million words, the
+  before check had 39,706 fewer places (658,544 to 618,838), and the after check 7,475 fewer findings, 7,399 of them
+  Not used.  The checks and comparisons of the December 2026 runs came out the same.
 - **Spellings**: an entry's source terms with the same words after folding (MistJet and Mistjet, photo printer and
-  photo-printer) are one term, searched once and reported with all its spellings (`TermHit.Spellings`).
+  photo-printer) are one term, reported with all its spellings (`TermHit.Spellings`).  Each spelling is searched
+  (`Places`), as one in capitals isn't found where the others are (AIDS and Aids).  A segment has the first spelling
+  that is there as it is, otherwise the first inflected; the findings and the terms sent to a model name that one.
 - **Per entry** used: each source term found with its segments (exact, inflected), the segments any of its terms is in,
   and with a target language its preferred terms as the translation check takes them (`TranslationCheck.Item`: by the
   status field's meaning; without a status field the first target term), or a note: no target term, or none marked
@@ -106,7 +117,7 @@ input in another script is left out, as one the termbase lacks is.
   TMX's two languages are found as before (`TmxLanguage`).
 - **Segments**: pairs with a source; those without target text are counted as untranslated and left out.  A file with
   no target text is refused.
-- **Source side**: as before (index, spellings, `Find`); a segment counts an entry once.
+- **Source side**: as before (index, spellings, `Places`); a segment counts an entry once.
 - **Target side**, per segment and entry, by `TranslationCheck.Item`'s target terms (the status field's preferred,
   admitted, and deprecated or superseded), in the target language's culture and stemmer, in this order: **Used** (a
   preferred term's words in order, whatever separates them), **Inflected** (a preferred term only by the stemmer),
@@ -139,7 +150,9 @@ input in another script is left out, as one the termbase lacks is.
 - **Statuses**: each entry's terms in that language, as vocabula's translation check reads them (`Statuses`): the
   status field's preferred; deprecated or superseded as forbidden; anything else admitted, a term without a status
   included.  Without a status field, or with no term's status set, the first term is preferred and the rest admitted.
-  Entries without a source term count too.  Spellings with different statuses take forbidden, then preferred.
+  Entries without a source term count too.  Spellings with different statuses: a segment takes the status of those found
+  there, forbidden first, then preferred, and the term is named by a spelling with that status.  So with Laser preferred
+  and LASER forbidden, "Laser" is preferred and "LASER" is forbidden, each a term of its own in the result.
 - **Matching**: as before, in the target language (index, spellings, words as they are, its stemmer).
 - **Result**: segments read (and left out), segments with a term, entries used with each term found (status, segments
   as it is and inflected), the forbidden findings (location, text, entry, term, file), entries found with more than one of
@@ -185,6 +198,9 @@ an entry in one segment, spellings of one term, and the index.
 (`TargetOnlyCheckTests`): each status and inflected forms, a term without a status, an entry without a source term, a
 termbase without a status field, forbidden terms and mixed terms, a forbidden compound whose first part differs,
 SDLXLIFF targets and TMX, the refusals, the report, and the tool without a source language.
+(`CapitalsTests`): terms in capitals in every mode, in the terms sent to a model and in the added terms: another word, a
+heading, an ending, a term later in the segment, an ordinary term in any case; an entry with two spellings, one in
+capitals, and one with each spelling's own status.
 (`ScriptTests`): the same language needs the same script; a translation, a source and a TMX in another script refused;
 the same script in another region; a termbase with both scripts.
 (`WordFormsTests`): the languages with a warning and without; a correct Polish term counted as not used; the warning in
@@ -330,7 +346,8 @@ translated segment, as a termbase can also make a model use its terms where they
   terms is in the segment.  **Extra**: the source has them, but less often than the target has the term.  A term counts
   once in a segment, however often it is there.  Entries whose source term is nowhere in the document count too.
 - **Entries that share a target term** (`AddedTerm`) are taken together, with all their source terms: preferred in one
-  and admitted in the other is shared too.  The key is the term's words (`DocumentCheck.WordsKey`).
+  and admitted in the other is shared too.  The key is the term's words (`DocumentCheck.WordsKey`), and each of its
+  spellings is searched.
 - **Inside another term**: a term that is inside an approved term of another entry, whose source term is in the segment,
   belongs to that entry and isn't counted.  Without this rule and the one above, counting entry by entry gave 30 false
   places in the December 2026 runs.
