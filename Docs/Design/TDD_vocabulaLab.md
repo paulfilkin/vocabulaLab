@@ -654,9 +654,9 @@ and a record.
   superseded target terms.  Errors here are refused at once, before anything runs.
 - **The conditions** (`Condition.cs`, #91): a condition is one way of translating the source.  It has a name, the
   condition it is compared with (none for a baseline), its paragraph of the system prompt and the terms it sends with a
-  segment.  There are nine: `without`, the baseline, with neither paragraph nor terms; `with`, compared with `without`,
-  with each segment's terms; and `unrelated`, `whole`, `wrong10`, `wrong25`, `wrong50`, `noforbidden` and `definitions`,
-  all compared with `with`, with other terms, fewer or more about them (below).  A run makes those named in
+  segment.  There are ten: `without`, the baseline, with neither paragraph nor terms; `with`, compared with `without`,
+  with each segment's terms; and `unrelated`, `whole`, `wrong10`, `wrong25`, `wrong50`, `noforbidden`, `definitions` and
+  `inflected`, all compared with `with`, with other terms, fewer or more about them (below).  A run makes those named in
   `conditions`, or `without` and `with` when none is.  A name that isn't known or is given twice is refused.  A new
   condition is one more entry in that list: the run, its record, the comparisons and the scores take any number.
 - **Unrelated entries** (`UnrelatedTerms.cs`, #93): a control that shows whether a gain comes from the right terms or
@@ -741,10 +741,30 @@ and a record.
     in the text has either, as for the December 2026 termbases.
   - **The service gets the texts as they are**, and notes can be internal comments.  The tool's description asks the model
     to tell the person before it starts such a run, and the help has it too.
+- **Examples of inflected terms** (`InflectionExamples.cs`, `Condition.Inflected`, `Condition.SendsExamples`, #98): whether they
+  change the forms the model gives the terms.  `inflected` is `with`, and its prompt also has a few examples of terms fitted into
+  sentences, for languages with many forms.
+  - **They come from a text file** whose path the person gives (`examples`), as they depend on the language and have to be right.
+    Taken from a file, they reach the service word for word, and the same ones can go to another model.  As a parameter, the
+    client's model could reword them or make them up.
+  - **Sent as they are**, between `<examples>` and `</examples>` after the condition's paragraph.  Only the line ends, the blank
+    lines round the text and a byte order mark are changed.  They have no set form: a blank line ends an example, for the count.
+  - **One more sentence** in the paragraph: give each term the form its sentence needs, as the examples do, don't translate them,
+    and don't use their terms unless the segment has them.  `with` already asks for terms "inflected as the sentence needs".
+  - **Refused**: the condition without examples, examples without the condition, and a file that is empty, longer than 4,000
+    characters or not UTF-8.  The limit is there as the examples go with every request.
+  - **Counted before it runs**: the answer has how many there are, and names the entries of the text that are also in them, by a
+    source or a preferred or admitted target term (`DocumentCheck.Find`, so inflected too).  For those the run partly tests the
+    examples themselves.  `run.json` has the same (`examples`), with the text sent.
+  - **What to expect**: little from a large model into German.  In the December 2026 runs, gpt-5.5 had the preferred term in
+    another form than the termbase's in 46.2%, 73.9% and 46.6% of the places without the termbase and 45.3%, 70.7% and 50.6%
+    with it, over the places where both have the term.  So sending the terms in their dictionary form didn't bring in more
+    dictionary forms.  qwen3 8B had 38.7% and 36.5% on one text.  The WMT 2026 terminology task found only slight trends towards
+    dictionary forms, in Basque and Polish.
 - **The prompt** (`Prompt.cs`): the system prompt is the same in every condition (translate from and into the termbase's
   language names, the whole segment and only it, numbers, product names and placeholders kept, the segments in order as
-  context, the reply a JSON object from id to translation), plus the condition's paragraph, plus the person's
-  instructions in all of them.  The user message is the batch as JSON: each segment's id and text and, where the
+  context, the reply a JSON object from id to translation), plus the condition's paragraph, for `inflected` the examples,
+  plus the person's instructions in all of them.  The user message is the batch as JSON: each segment's id and text and, where the
   condition sends terms, its terms (`source`, `preferred`, `admitted`, `doNotUse`, and for `definitions` also
   `definition` and `notes`).  A reply is read from its first `{` to its last `}` and must have exactly the batch's ids,
   each with text.
@@ -762,13 +782,14 @@ and a record.
   for `unrelated`, `drawn`: the seed, the entries needed, those missing and in how many segments, and the numbers of
   those drawn for each segment; for `whole`, `whole`: the entries sent, those in the text and the terms as sent; for the
   `wrong` conditions, `wrong`: the seed, the share, the entries in the text, those wrong in each run, those missing,
-  whose terms each one was given, and the entries of each run; for `noforbidden`, `forbidden`, and for `definitions`,
-  `definitions`, both above), and per file the run, condition, translated and failed segments, requests, tokens,
+  whose terms each one was given, and the entries of each run; for `noforbidden`, `forbidden`, for `definitions`,
+  `definitions`, and for `inflected`, `examples`, all above), and per file the run, condition, translated and failed segments, requests, tokens,
   seconds, the model names returned with how many responses each, fingerprints, stop reasons and the failures (segment,
   location, source, why).  A record from before #91 has the two prompts as `systemPromptWithout` and `systemPromptWith`
   and no `conditions`: it is read as a run of `without` and `with`.
 - **Tools** (`lab/Tools/TranslateTools.cs`): `run_translations(source, termbase, provider, model, sourceLanguage,
-  targetLanguage, runs, batchSize, temperature, seed, instructions, address, keyVariable, conditions, drawSeed, maxEntries)` prepares the run,
+  targetLanguage, runs, batchSize, temperature, seed, instructions, address, keyVariable, conditions, drawSeed, maxEntries,
+  examples)` prepares the run,
   starts it on a task of its own (`TranslationJobs`) and returns at once with the run ID (date, time and model), the
   segments, those with terms, the translations and requests to come over all the conditions, and the folder
   (`reports\runs\<run ID>`).  It is marked as writing and reaching outside services, so vocabula asks before each call.
@@ -808,7 +829,11 @@ and notes (`DefinitionsTests` too): which are sent for an entry with some at eve
 or neither, and a field that isn't recognised; the paragraph and the message of `with` plus exactly those texts and the
 sentence about them, and `with` itself unchanged; the entries, places, shared source terms and characters counted; a text
 without either; the record; and the figures and the test by entry of two runs against values worked out by hand, with
-`with`, `without` and `definitions` as the baseline.
+`with`, `without` and `definitions` as the baseline.  The examples (`InflectionTests` too): how the file is read and counted;
+the refusals, for a missing, an empty, a long, a Latin-1 and a UTF-16 file; the prompt of `with` plus exactly the sentence and
+the examples, and every other prompt and message unchanged; the entries of the text named by a source or a target term, also
+inflected; the record; and the figures and the test by entry of two runs against values worked out by hand, with `with`,
+`without` and `inflected` as the baseline, with no place to compare, and in Polish, which has none.
 
 ### Figures across the runs (`lab/Checks/RunsCheck.cs`, `RunsReport.cs`, `Statistics.cs`; tool `compare_runs`) (#52)
 
@@ -880,6 +905,15 @@ its `run.json`.
     the share as it was: one entry gains and the other loses.  The number of entries that changed shows it, and the blind
     review shows which choice is right.  The short answer has this in bold: on a made-up text with two senses of "cover" and
     of "key", gpt-5.5 chose the right one every time, and the share was 56.3%, the most that is possible there.
+- **The forms of the preferred terms** (`RunsComparison.Inflection`, `InflectionUse`, #98): when one of the two conditions has
+  `examples` in `run.json`.  A term in another form already counts as used, so the preferred term's share can't show what the
+  examples do.  Over the places where both translations have the preferred term, it gives how often it is in another form than
+  the termbase's (`TermOutcome.Inflected`), and the change by entry with a test of its own.
+  - Only those places are compared, so that a term that is used more or less often doesn't change the share.
+  - A segment with the term in both forms counts as having the termbase's, as in the after check.
+  - It shows whether the forms changed, not whether they are right: the blind review does, and the short answer has that in bold.
+  - In a language without a stemmer (section 3) other forms aren't found, so there is no share.  The answers to `run_translations`
+    and `compare_runs` have a sentence about it.
 - **Warnings**: a run without both files or with nothing translated in one (left out), untranslated segments, a run
   not finished, a termbase whose SHA-256 isn't the record's, and more than one model name returned.
 - **Beside a reference** (`RunsComparison.Reference`): section 4's table for all the runs, when one is given.
@@ -897,8 +931,9 @@ its `run.json`.
     the terms the source doesn't have.  Then come its condition's own lines: the unrelated terms used; for `whole`
     against `with`, unless a change is shown, the interval by entry and that the run doesn't prove it does as well; the
     three shares of the wrong entries; the entries with a forbidden term, in place of the share over all the places, and
-    what the run can't show; or the entries with a definition or a note, that such entries can share a source term, and,
-    when an entry has its preferred term less often with them, why that isn't necessarily worse.  A reference's shares
+    what the run can't show; the entries with a definition or a note, that such entries can share a source term, and,
+    when an entry has its preferred term less often with them, why that isn't necessarily worse; or how often the
+    preferred term is in another form, and that this doesn't show whether the form is right.  A reference's shares
     and terms follow.  The warnings and the report's path come last.
   - The reason: the Assistant is told to reply briefly and chose from about 90 lines.  It left out figures that the
     description asked for, and not the same ones each time.  With `noforbidden`, the note on what the run can't show was
@@ -913,7 +948,7 @@ It measures terminology only.  The blind review (section 5) is of one run's pair
 
 **Tests** (`RunsCheckTests`, `TranslationTests`): the short answer word for word for two comparisons with a reference,
 and each condition's own lines against values worked out by hand (also in `UnrelatedTermsTests`, `WrongTermsTests`,
-`ForbiddenTermsTests` and `DefinitionsTests`), its warnings, the results by entry, no entry to compare, the mark and an
+`ForbiddenTermsTests`, `DefinitionsTests` and `InflectionTests`), its warnings, the results by entry, no entry to compare, the mark and an
 error; three runs against figures worked out by hand, run to run and between the conditions; the change by entry over
 the runs; Student's t against published tables; untranslated segments, a missing file, a failed condition, a changed
 model, termbase and state; one run; a run made by `run_translations`; the tool by ID and by folder; three conditions
@@ -1007,7 +1042,7 @@ December 2026 translations and its file read back.
 - Comparing two Studio projects, and suggested categories for the person to confirm.
 - Comparing two scored after check workbooks.  The blind review (section 5) gives both translations' MQM figures side by
   side, for whole segments.
-- Other conditions (such as each segment's terms with definitions or inflection examples).
+- Other conditions (such as sending the segments that fail the check a second time).
 - The quality score and the errors by dimension over several blind reviews: `combine_reviews` gives the penalties.
 - Missing terms after translation or target only, found by the model, or with the person's stop words.
 - Trados Cloud and `.sdltb`.

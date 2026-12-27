@@ -576,13 +576,14 @@ You can also ask for:
 | Setting | What it does |
 |---|---|
 | Runs | How many times the text is translated in each condition: 1 unless you ask for more, at most 50. |
-| Conditions | `without` and `with` unless you name others.  `without` alone is for planning (above).  `unrelated` is a control, `whole` sends the whole termbase, `wrong10`, `wrong25` and `wrong50` send some wrong entries, `noforbidden` leaves out the forbidden terms, and `definitions` also sends the definitions and notes (all below).  A run with one condition can't be compared. |
+| Conditions | `without` and `with` unless you name others.  `without` alone is for planning (above).  `unrelated` is a control, `whole` sends the whole termbase, `wrong10`, `wrong25` and `wrong50` send some wrong entries, `noforbidden` leaves out the forbidden terms, `definitions` also sends the definitions and notes, and `inflected` also sends your examples of inflected terms (all below).  A run with one condition can't be compared. |
 | Batch size | Segments in a request: 10 unless you ask for another number, at most 50.  Use fewer when replies are cut off. |
 | Instructions | Text added to the instructions of every condition, such as the audience or the style. |
 | Temperature | From 0 to 2, not for Anthropic.  Left to the service when you don't give one. |
 | Seed | Not for Anthropic.  Leave it out of an experiment: with the same seed, a service may repeat the same translation. |
 | Draw seed | Only for `unrelated` and the `wrong` conditions: the number that draws the same entries again, such as for another model. |
 | Most entries | Only for `whole`: the most entries it may send with each request, 500 unless you ask for more. |
+| Examples | Only for `inflected`, which needs it: the text file with your examples. |
 
 The run works in the background.  The Assistant answers at once with the run's ID, how many segments and requests it
 will take, and its folder.  Ask how it is going:
@@ -726,6 +727,46 @@ right:**
 The short answer has a sentence in bold about each of these when it applies.  So look at the number of entries that
 changed, and have the blind review done (section 7).  Its reviewer sees which sense is right.
 
+### Examples of inflected terms
+
+A termbase has each term in its dictionary form, and a sentence often needs another one: "Schalter" is "des Schalters" or
+"den Schaltern".  The condition `inflected` shows whether a few examples change the forms the model uses:
+
+> Translate C:\\Work\\guide.txt into German with Anthropic's claude-opus-5-6 and C:\\Work\\Company.ttb, five runs, with the
+> conditions "without", "with" and "inflected".  The examples are in C:\\Work\\examples.txt.
+
+It is `with`, and the instructions also have your examples.  Write them in a text file, with a blank line between them:
+
+```
+switch = Schalter
+Check the position of the switch.
+Prüfen Sie die Stellung des Schalters.
+
+switch = Schalter
+The labels are on the switches.
+Die Beschriftungen befinden sich auf den Schaltern.
+
+fan = Lüfter
+The speed of the fan is too low.
+Die Drehzahl des Lüfters ist zu niedrig.
+```
+
+- **Someone who knows the target language writes them.**  A mistake in them can get into the translations.  Don't let the
+  Assistant write them.
+- **Use terms that aren't in the text**, otherwise the run partly tests the examples themselves.  The answer names the entries
+  of the text that are also in them.
+- **They go to the service as they are**, with every request of this condition.  The file is plain text, saved as UTF-8, and has
+  at most 4,000 characters.  You can write the examples in another way: only the blank lines between them count.
+- **Expect little with a large model into German.**  In December 2026, gpt-5.5 used other forms than the termbase's about as often
+  with the termbase as without it.  A smaller model, or a language with more forms, may change more.
+
+`compare_runs` compares `inflected` with `with`.  A term in another form counts as used, so the share of the preferred term
+can't show what the examples do.  Look at how often the term is in another form than the termbase's.  **It shows whether the
+forms changed, not whether they are right.**  The blind review does (section 7): a wrong form is an error of grammar.
+
+In a language whose inflected terms aren't recognised, such as Polish (section 12), that share can't be counted either.  Only
+the blind review can then show a difference.
+
 ### The figures over all the runs
 
 > Compare all the runs of that translation run.
@@ -768,6 +809,9 @@ come last.  For more, ask the Assistant.
 - **Entries that have a definition or a note**, in a run with `definitions`: in how many of their places the translation has
   the preferred term, in both conditions, and the change by entry, with a test of its own.  A lower share isn't
   necessarily worse (see "Sending definitions and notes" above).
+- **The forms of the preferred terms**, in a run with `inflected`: where both translations have the preferred term, how often
+  it is in another form than the termbase's, in both conditions, and the change by entry, with a test of its own.  It doesn't
+  show whether the forms are right (see "Examples of inflected terms" above).
 - **Beside the reference**, when you name a person's translation in the question: its shares beside the means over the
   runs, as in section 7.
 - **Run to run**: how many segments two runs of the same condition translate differently, and how many term outcomes
@@ -826,7 +870,7 @@ To score two files of your own, name them in place of the run and give the langu
 repeated: the provider, the model asked for and **the model name each response gave**, the address, the settings, the
 exact instructions of each condition, the entries drawn for `unrelated` and their seed, the terms sent for `whole`, the
 wrong entries of each run and whose terms they were given, the definitions and notes sent for `definitions`, the
-source's and termbase's SHA-256 (which show whether a file changed between runs), the tokens used, the time taken and
+examples sent for `inflected`, the source's and termbase's SHA-256 (which show whether a file changed between runs), the tokens used, the time taken and
 the segments that failed.  If the model name returned changes between runs, the service changed models during the
 experiment.
 

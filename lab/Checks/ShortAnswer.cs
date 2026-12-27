@@ -92,6 +92,8 @@ public static partial class Report
             if (sent.SharingSource > 0) yield return SharingNote(sent);
             if (sent.SomeLower) yield return LowerNote(sent);
         }
+        if (c.Inflection is { } forms)
+            foreach (var line in ShortInflection(forms, c)) yield return line;
         foreach (var line in ShortReference((c.Baseline, c.Condition), c.Reference)) yield return line;
     }
 

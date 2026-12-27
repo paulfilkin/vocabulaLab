@@ -21,6 +21,9 @@ public sealed record Condition(string Name, string? ComparedWith, string? Paragr
     /// <summary>Whether it sends the entries' definitions and notes, so that it needs entries that have some (<see cref="EntryText"/>).</summary>
     public bool SendsDefinitions { get; init; }
 
+    /// <summary>Whether it sends a person's examples of terms fitted into sentences, which the run then needs (<see cref="InflectionExamples"/>).</summary>
+    public bool SendsExamples { get; init; }
+
     public static Condition Without { get; } = new("without", null, null, _ => []);
 
     public static Condition With { get; } = new("with", Without.Name,
@@ -69,6 +72,15 @@ public sealed record Condition(string Name, string? ComparedWith, string? Paragr
         With.Paragraph + "  Where one has a \"definition\" or \"notes\", they show the sense it is meant in: don't use its terms where the segment has the word in another sense.",
         With.Terms) { SendsDefinitions = true };
 
+    /// <summary>
+    /// <see cref="With"/> and a person's examples of terms fitted into sentences, after this paragraph (#98), so it shows
+    /// whether they change the forms the model gives the terms.  <see cref="With"/> already asks for terms inflected as the
+    /// sentence needs.
+    /// </summary>
+    public static Condition Inflected { get; } = new("inflected", With.Name,
+        With.Paragraph + "  The examples between <examples> and </examples> show how terms are fitted into sentences: give each term the form its sentence needs, as they do.  Don't translate the examples, and don't use their terms unless a segment's own \"terms\" have them.",
+        With.Terms) { SendsExamples = true };
+
     /// <summary>What a run has when no condition is named.</summary>
     public static IReadOnlyList<Condition> Default { get; } = [Without, With];
 
@@ -80,7 +92,7 @@ public sealed record Condition(string Name, string? ComparedWith, string? Paragr
     {
         var asked = (names ?? []).Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n.Trim()).ToList();
         if (asked.Count == 0) return Default;
-        IReadOnlyList<Condition> known = [.. Default, Unrelated, Whole, .. Wrong, NoForbidden, Definitions, .. Added];
+        IReadOnlyList<Condition> known = [.. Default, Unrelated, Whole, .. Wrong, NoForbidden, Definitions, Inflected, .. Added];
         var found = asked.Select(n => known.FirstOrDefault(c => string.Equals(c.Name, n, StringComparison.OrdinalIgnoreCase))
             ?? throw new CheckException($"There is no condition '{n}'.  The conditions are: {string.Join(", ", known.Select(c => c.Name))}.")).ToList();
         if (found.GroupBy(c => c.Name).FirstOrDefault(g => g.Count() > 1) is { } twice)

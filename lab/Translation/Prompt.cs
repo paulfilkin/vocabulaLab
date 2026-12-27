@@ -19,8 +19,9 @@ public sealed record SourceUnit(int Number, string Location, string Source, IRea
 
 /// <summary>
 /// What the model is sent.  The system prompt is the same for every condition except for its paragraph on the
-/// terminology (<see cref="Condition.Paragraph"/>); the user message is the batch as JSON, with the terms the condition
-/// sends with each segment, or once for all of them.  The reply must be a JSON object from segment number to translation.
+/// terminology (<see cref="Condition.Paragraph"/>), with the examples for the condition that sends some; the user
+/// message is the batch as JSON, with the terms the condition sends with each segment, or once for all of them.  The reply
+/// must be a JSON object from segment number to translation.
 /// </summary>
 public static class Prompt
 {
@@ -30,7 +31,7 @@ public static class Prompt
         Encoder = global::System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
-    public static string System(string source, string target, Condition condition, string? instructions)
+    public static string System(string source, string target, Condition condition, string? instructions, InflectionExamples? examples = null)
     {
         var text = $$"""
             You are a professional translator.  Translate each segment from {{source}} into {{target}}.
@@ -39,6 +40,7 @@ public static class Prompt
             Reply with a JSON object only, with no other text: each key is a segment's id, as a string, and its value is that segment's translation.  For example: {"1": "...", "2": "..."}.  Give one translation for every id.
             """;
         if (condition.Paragraph is { } paragraph) text += "\n" + paragraph;
+        if (condition.SendsExamples && examples is not null) text += $"\n<examples>\n{examples.Text}\n</examples>";
         if (!string.IsNullOrWhiteSpace(instructions)) text += "\n" + instructions.Trim();
         return text;
     }
