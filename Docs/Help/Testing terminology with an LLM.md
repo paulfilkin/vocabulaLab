@@ -212,6 +212,12 @@ the condition "inflected" too, and give the path of a text file with the example
 those examples.  Someone who knows the target language writes them, with terms that aren't in the text.  It matters most in a
 language with many forms.  The help has more, with an example of the file (section 8, "Examples of inflected terms").
 
+**Optional: correcting only the segments that need it.**  To see whether the terms can be put in with fewer changes to the
+text, name the condition "repair" too.  It takes the translation of `without` from the same run and sends only the segments
+that lack a preferred term again, with their terms and that translation.  In our runs of the example, that would have been
+about 13 of the 75 segments with gpt-5.5, and 60 with a small model.  The help has more (section 8, "Correcting only the
+segments that need it").
+
 ### Step 4: does the model use the terms?
 
 If you will also review the translations, let someone else do this step, or do it after step 6.  Its figures can
@@ -282,6 +288,11 @@ review the pair `with` and `definitions` in steps 5 and 6.
 "'inflected' against 'with'" shows whether the examples change the forms of the terms.  Look at how often the preferred term is
 in another form than the termbase's: the share of the preferred term itself counts every form.  Neither shows whether a form is
 right, so review the pair `with` and `inflected` in steps 5 and 6.
+
+"'repair' against 'with'" shows whether correcting a translation does as well as translating with the terms.  Read two things
+together: how many of the places without their preferred term have it now, and how many segments have another text than in
+`without`.  A large model can hardly do better on the first.  Fewer changed segments mean less to read again, not a better
+translation, so review the pair `with` and `repair` in steps 5 and 6.
 
 When the interval over the runs leaves out 0 and the change isn't shown by entry, the model follows the termbase on this
 text, but the change may come from a few terms.  More runs don't help then; a text with more different terms does.
@@ -382,7 +393,8 @@ source's SHA-256 (all in `run.json`), who reviewed, and the COMET model if you u
 - **Other texts, languages and models.**  The intervals cover this model on this text; the one by entry also covers other
   terms like these.  Repeat the experiment on other texts before drawing a general conclusion.
 - **Other ways of giving terminology.**  `with` sends each segment's own terms as they are in the termbase.  What the whole
-  termbase, definitions and notes, or examples of inflected terms do is shown only by a run with those conditions (step 3).
+  termbase, definitions and notes, examples of inflected terms or a second request do is shown only by a run with those
+  conditions (step 3).
 - **Mistakes that are hard to see.**  The wrong entries have the term for something else.  An outdated or a nearly right
   term is harder for a model to notice, and may do more harm.
 - **A reviewer can guess.**  The workbook hides which translation is which, but it lists each segment's approved terms,

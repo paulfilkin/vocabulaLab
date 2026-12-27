@@ -576,7 +576,7 @@ You can also ask for:
 | Setting | What it does |
 |---|---|
 | Runs | How many times the text is translated in each condition: 1 unless you ask for more, at most 50. |
-| Conditions | `without` and `with` unless you name others.  `without` alone is for planning (above).  `unrelated` is a control, `whole` sends the whole termbase, `wrong10`, `wrong25` and `wrong50` send some wrong entries, `noforbidden` leaves out the forbidden terms, `definitions` also sends the definitions and notes, and `inflected` also sends your examples of inflected terms (all below).  A run with one condition can't be compared. |
+| Conditions | `without` and `with` unless you name others.  `without` alone is for planning (above).  `unrelated` is a control, `whole` sends the whole termbase, `wrong10`, `wrong25` and `wrong50` send some wrong entries, `noforbidden` leaves out the forbidden terms, `definitions` also sends the definitions and notes, `inflected` also sends your examples of inflected terms, and `repair` corrects the translation of `without` (all below).  A run with one condition can't be compared. |
 | Batch size | Segments in a request: 10 unless you ask for another number, at most 50.  Use fewer when replies are cut off. |
 | Instructions | Text added to the instructions of every condition, such as the audience or the style. |
 | Temperature | From 0 to 2, not for Anthropic.  Left to the service when you don't give one. |
@@ -767,6 +767,34 @@ forms changed, not whether they are right.**  The blind review does (section 7):
 In a language whose inflected terms aren't recognised, such as Polish (section 12), that share can't be counted either.  Only
 the blind review can then show a difference.
 
+### Correcting only the segments that need it
+
+With the termbase, the model translates every segment again, and often words it differently where no term needed it.  The
+condition `repair` shows whether the terms can be put in with fewer changes:
+
+> Translate C:\\Work\\guide.txt into German with Anthropic's claude-opus-5-6 and C:\\Work\\Company.ttb, five runs, with the
+> conditions "without", "with" and "repair".
+
+It takes the translation of `without` from the same run and checks it, as in section 4.  Each segment where an entry doesn't
+have its preferred term goes to the model again, with its terms and that translation, to be corrected.  The other segments
+stay as they are.
+
+- **It needs `without` in the same run**, and a run that doesn't have it is refused.
+- **An admitted term isn't enough**: such a segment is sent again too, as `with` is also told to prefer the preferred term.
+- **Each segment is corrected once.**  The correction is kept, even if it still lacks the term or has lost another one, and
+  the figures show how often that happens.
+- **The number of segments isn't known before the run.**  The answer gives the most there can be.  In our tests in
+  December 2026, gpt-5.5 left out a preferred term in 18% to 38% of the segments, and a small model in 80%.  With that many,
+  `repair` can cost as much as `with`.
+- **Expect few extra terms from a large model**, as it uses nearly all of them in `with`.  Look at how much of the text
+  stays the same.
+- **Don't use it for a language whose inflected terms aren't recognised**, such as Polish (section 12).  A right term in
+  another form counts as missing there, so its segment is sent again for nothing.  The answer has a warning.
+
+`compare_runs` compares `repair` with `with`.  You can name `without` as the baseline, but only the segments without a
+preferred term get a second try, so some of the gain can be the model's own variation.  **Fewer changes aren't necessarily
+better.**  The blind review shows which translation is (section 7), also whether the corrected sentences are still right.
+
 ### The figures over all the runs
 
 > Compare all the runs of that translation run.
@@ -812,6 +840,10 @@ come last.  For more, ask the Assistant.
 - **The forms of the preferred terms**, in a run with `inflected`: where both translations have the preferred term, how often
   it is in another form than the termbase's, in both conditions, and the change by entry, with a test of its own.  It doesn't
   show whether the forms are right (see "Examples of inflected terms" above).
+- **The segments sent again**, in a run with `repair`: how many there were, and how many places were without their preferred
+  term in `without`.  Then, for `with` and `repair`, how many of those places have it now, how many places lost theirs, how many
+  segments have another text than in `without`, and how close the segments sent again stay to it.  That last figure is chrF
+  (below), where 100 is the same text.
 - **Beside the reference**, when you name a person's translation in the question: its shares beside the means over the
   runs, as in section 7.
 - **Run to run**: how many segments two runs of the same condition translate differently, and how many term outcomes
@@ -870,7 +902,7 @@ To score two files of your own, name them in place of the run and give the langu
 repeated: the provider, the model asked for and **the model name each response gave**, the address, the settings, the
 exact instructions of each condition, the entries drawn for `unrelated` and their seed, the terms sent for `whole`, the
 wrong entries of each run and whose terms they were given, the definitions and notes sent for `definitions`, the
-examples sent for `inflected`, the source's and termbase's SHA-256 (which show whether a file changed between runs), the tokens used, the time taken and
+examples sent for `inflected`, the segments sent again for `repair` and the entries missing in them, the source's and termbase's SHA-256 (which show whether a file changed between runs), the tokens used, the time taken and
 the segments that failed.  If the model name returned changes between runs, the service changed models during the
 experiment.
 

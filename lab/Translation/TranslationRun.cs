@@ -73,11 +73,16 @@ public sealed record PreparedRun(RunSettings Settings, string? Key, string Sourc
         return Units.Select(u => u with { Terms = Wrong.Replace(u.Terms, wrong) }).ToList();
     }
 
-    /// <summary>Segments to translate in all: each segment, in every condition, in each run.</summary>
+    /// <summary>Segments to translate in all: each segment, in every condition, in each run.  <see cref="Condition.Repair"/> takes most of its segments as they are.</summary>
     public int Total => Units.Count * Settings.Conditions.Count * Settings.Runs;
 
+    /// <summary>The most segments that are sent: all of them, but for <see cref="Condition.Repair"/> at most those with a term.</summary>
+    public int MostSent => Settings.Runs * Settings.Conditions.Sum(MostIn);
+
     /// <summary>The requests that takes when every reply is right the first time.</summary>
-    public int Requests => Settings.RequestsFor(Units.Count) * Settings.Conditions.Count;
+    public int Requests => Settings.Conditions.Sum(c => Settings.RequestsFor(MostIn(c)));
+
+    private int MostIn(Condition condition) => condition.Repairs ? WithTerms : Units.Count;
 
     public override string ToString() => $"{Settings.Provider} {Settings.Model}";
 }
@@ -88,7 +93,11 @@ public sealed record Failure(int Segment, string Location, string Source, string
 /// <summary>One run in one condition: its file, the figures, the model names the responses gave (with how many responses each), and the segments that failed.</summary>
 public sealed record RunFile(int Run, string Condition, string File, int Translated, int Failed, int Requests, long InputTokens,
     long OutputTokens, double Seconds, IReadOnlyDictionary<string, int> ModelsReturned, IReadOnlyList<string> Fingerprints,
-    IReadOnlyList<string> StopReasons, IReadOnlyList<Failure> Failures);
+    IReadOnlyList<string> StopReasons, IReadOnlyList<Failure> Failures)
+{
+    /// <summary>The segments sent again to be corrected; null for a condition that translates them all.</summary>
+    public IReadOnlyList<SentAgain>? SentAgain { get; init; }
+}
 
 /// <summary>A condition as <c>run.json</c> has it: its name, the condition it is compared with, null for one that is only a baseline, and its exact system prompt.</summary>
 public sealed record ConditionRecord(string Name, string? ComparedWith, string SystemPrompt)
@@ -110,6 +119,9 @@ public sealed record ConditionRecord(string Name, string? ComparedWith, string S
 
     /// <summary>The examples it sends; null for a condition that sends none.</summary>
     public InflectionExamples? Examples { get; init; }
+
+    /// <summary>The condition whose translation it corrects; null for one that translates the source.</summary>
+    public string? Corrects { get; init; }
 }
 
 /// <summary>What <c>run.json</c> records about a run: everything sent and returned except the key and the texts.</summary>
@@ -195,6 +207,9 @@ public static partial class TranslationRun
         if (!sendsExamples && !string.IsNullOrWhiteSpace(settings.Examples))
             throw new CheckException($"The examples are only sent in the condition '{Condition.Inflected.Name}', which this run doesn't have: name it in conditions beside '{Condition.With.Name}', or leave the examples out.");
         var examples = sendsExamples ? InflectionExamples.Read(settings.Examples!) : null;
+        var repairs = settings.Conditions.Any(c => c.Repairs);
+        if (repairs && !settings.Conditions.Contains(Condition.Without))
+            throw new CheckException($"The condition '{Condition.Repair.Name}' corrects the translation of '{Condition.Without.Name}' in the same run, and this run doesn't have it: name '{Condition.Without.Name}' in conditions too, and '{Condition.With.Name}' to compare it with.");
         if (!settings.Address.IsAbsoluteUri || settings.Address.Scheme is not ("http" or "https"))
             throw new CheckException($"The address must be a full http or https address, not {settings.Address}.");
 
@@ -272,6 +287,8 @@ public static partial class TranslationRun
         }
 
         var units = read.Select((s, i) => new SourceUnit(i + 1, s.Location, s.Source, terms[i])).ToList();
+        if (repairs && units.All(u => u.Terms.Count == 0))
+            throw new CheckException($"No segment of {Path.GetFileName(sourcePath)} has a termbase term, so the condition '{Condition.Repair.Name}' has nothing to correct: leave it out.");
         WholeTermbase? whole = null;
         if (settings.Conditions.Any(c => c.SendsWhole))
         {
@@ -344,10 +361,10 @@ public static partial class TranslationRun
     }
 
     /// <summary>
-    /// Makes the runs into <paramref name="folder"/>.  The conditions keep their order and take turns at going first: run 1
-    /// starts with the first, run 2 with the second, and so on.  <paramref name="progress"/> gets the segments done so far.
-    /// A service that refuses the key, the model or the address stops the run, with the error in the record; the files
-    /// written so far stay.
+    /// Makes the runs into <paramref name="folder"/>, the conditions of each in the order of <see cref="Order"/>.
+    /// <paramref name="progress"/> gets the segments done so far.  A service that refuses the key, the model or the address
+    /// stops the run, with the error in the record, and so does a translation that can't be checked to be corrected; the
+    /// files written so far stay.
     /// </summary>
     public static async Task<RunRecord> Execute(PreparedRun run, ModelClient client, string folder, Action<int>? progress = null,
         CancellationToken cancel = default)
@@ -384,6 +401,7 @@ public static partial class TranslationRun
                 Forbidden = c.LeavesOutForbidden ? run.Forbidden : null,
                 Definitions = c.SendsDefinitions ? run.Definitions : null,
                 Examples = c.SendsExamples ? run.Examples : null,
+                Corrects = c.Repairs ? Condition.Without.Name : null,
             }).ToList(),
         };
         var done = 0;
@@ -391,19 +409,27 @@ public static partial class TranslationRun
         try
         {
             for (var r = 1; r <= s.Runs; r++)
-                for (var turn = 0; turn < s.Conditions.Count; turn++)
+            {
+                IReadOnlyDictionary<int, string> draft = new Dictionary<int, string>();
+                foreach (var condition in Order(s.Conditions, r))
                 {
-                    var condition = s.Conditions[(r - 1 + turn) % s.Conditions.Count];
-                    var file = await Make(run, client, folder, r, condition, n => progress?.Invoke(done += n), cancel).ConfigureAwait(false);
+                    var (file, texts) = await Make(run, client, folder, r, condition, draft, n => progress?.Invoke(done += n), cancel).ConfigureAwait(false);
+                    if (condition == Condition.Without) draft = texts;
                     record.Files.Add(file);
                     Save(record, folder);
                 }
+            }
             record.State = "done";
         }
-        catch (ModelException ex)
+        catch (Exception ex) when (ex is ModelException or CheckException)
         {
             record.State = "failed";
             record.Error = ex.Message;
+        }
+        catch (Exception ex) when (ex is TermbaseException or SourceException)
+        {
+            record.State = "failed";
+            record.Error = $"The translation of '{Condition.Without.Name}' can't be checked to be corrected: {ex.Message}";
         }
         catch (OperationCanceledException)
         {
@@ -415,6 +441,22 @@ public static partial class TranslationRun
         return record;
     }
 
+    /// <summary>
+    /// A run's conditions in the order they are made: they keep their order and take turns at going first, so run 1 starts
+    /// with the first, run 2 with the second, and so on.  <see cref="Condition.Repair"/> comes right after
+    /// <see cref="Condition.Without"/> when its turn is before that, as it corrects its translation.
+    /// </summary>
+    internal static IReadOnlyList<Condition> Order(IReadOnlyList<Condition> conditions, int run)
+    {
+        var order = conditions.Select((_, turn) => conditions[(run - 1 + turn) % conditions.Count]).ToList();
+        var repair = order.FindIndex(c => c.Repairs);
+        var without = order.IndexOf(Condition.Without);
+        if (repair < 0 || repair > without) return order;
+        order.Insert(without + 1, order[repair]);
+        order.RemoveAt(repair);
+        return order;
+    }
+
     /// <summary>The file name of one run and condition: run1-without.tmx.</summary>
     public static string FileName(int run, string condition) => $"run{run.ToString(CultureInfo.InvariantCulture)}-{condition}.tmx";
 
@@ -424,9 +466,9 @@ public static partial class TranslationRun
     [GeneratedRegex(@"^run\d+-(.+)\.tmx$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex FileNames();
 
-    /// <summary>Makes one run in one condition and writes its file.</summary>
-    private static async Task<RunFile> Make(PreparedRun run, ModelClient client, string folder, int number, Condition condition,
-        Action<int> progress, CancellationToken cancel)
+    /// <summary>Makes one run in one condition and writes its file; <paramref name="draft"/> is what a condition that corrects starts from.</summary>
+    private static async Task<(RunFile File, IReadOnlyDictionary<int, string> Texts)> Make(PreparedRun run, ModelClient client, string folder, int number, Condition condition,
+        IReadOnlyDictionary<int, string> draft, Action<int> progress, CancellationToken cancel)
     {
         var started = DateTime.UtcNow;
         var system = Prompt.System(run.SourceLanguage, run.TargetLanguage, condition, run.Settings.Instructions, run.Examples);
@@ -460,7 +502,19 @@ public static partial class TranslationRun
         void Fail(IEnumerable<SourceUnit> units, string why) =>
             failures.AddRange(units.Select(u => new Failure(u.Number, u.Location, u.Source, why)));
 
-        foreach (var batch in run.UnitsFor(condition, number).Chunk(run.Settings.BatchSize))
+        var toSend = run.UnitsFor(condition, number);
+        IReadOnlyList<SentAgain>? again = null;
+        if (condition.Repairs)
+        {
+            // A segment that passes stays as it is, and one without a translation has nothing to correct.
+            Fail(toSend.Where(u => !draft.ContainsKey(u.Number)), $"There is no translation in {FileName(number, Condition.Without.Name)} to correct.");
+            again = draft.Count == 0 ? [] : DraftCheck.Failing(Path.Combine(folder, FileName(number, Condition.Without.Name)), run, cancel);
+            var sent = again.Select(s => s.Segment).ToHashSet();
+            foreach (var (n, t) in draft.Where(d => !sent.Contains(d.Key))) translations[n] = t;
+            toSend = toSend.Where(u => sent.Contains(u.Number)).Select(u => u with { Draft = draft[u.Number] }).ToList();
+            progress(run.Units.Count - toSend.Count);
+        }
+        foreach (var batch in toSend.Chunk(run.Settings.BatchSize))
         {
             var answer = await Ask(batch).ConfigureAwait(false);
             if (answer.Texts is null && !answer.ServiceFailed) answer = await Ask(batch).ConfigureAwait(false);
@@ -482,8 +536,8 @@ public static partial class TranslationRun
 
         var name = FileName(number, condition.Name);
         TmxWriter.Write(Path.Combine(folder, name), run.SourceLocale, run.TargetLocale, run.Units, translations, "vocabulaLab", LabVersion);
-        return new RunFile(number, condition.Name, name, translations.Count, failures.Count, requests, input, output,
-            Math.Round((DateTime.UtcNow - started).TotalSeconds, 1), models, fingerprints.ToList(), stops.ToList(), failures);
+        return (new RunFile(number, condition.Name, name, translations.Count, failures.Count, requests, input, output,
+            Math.Round((DateTime.UtcNow - started).TotalSeconds, 1), models, fingerprints.ToList(), stops.ToList(), failures) { SentAgain = again }, translations);
     }
 
     private static void Save(RunRecord record, string folder) =>
