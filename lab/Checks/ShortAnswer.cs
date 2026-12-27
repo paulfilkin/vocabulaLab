@@ -86,6 +86,12 @@ public static partial class Report
             yield return $"The same entries with the preferred term: {Shares(forbidden.Preferred)}.";
             if (NoneInWith(forbidden, c)) yield return $"**This run can't show whether leaving the forbidden terms out helps, as '{Condition.With.Name}' used none.**";
         }
+        if (c.Definitions is { } sent)
+        {
+            yield return string.Create(Invariant, $"Entries with a definition or a note ({sent.Entries}), with the preferred term: {Shares(sent.Preferred)}.  {ShortTest(sent.ByEntry)}");
+            if (sent.SharingSource > 0) yield return SharingNote(sent);
+            if (sent.SomeLower) yield return LowerNote(sent);
+        }
         foreach (var line in ShortReference((c.Baseline, c.Condition), c.Reference)) yield return line;
     }
 

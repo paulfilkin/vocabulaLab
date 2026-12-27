@@ -414,6 +414,53 @@ public sealed class TranslationTests : IDisposable
     }
 
     [Fact]
+    public async Task Definitions_and_notes_go_through_the_tools()
+    {
+        using (var tb = TtbTermbase.Open(_termbase))
+            foreach (var (de, definition) in new[] { ("Deckel", "The top of a device."), ("Augenlid", "Part of the eye.") })
+            {
+                var e = Entry.New();
+                e.AddField("Definition", definition);
+                e.AddLanguage("English", "EN-GB").AddTerm("lid");
+                e.AddLanguage("German", "DE-DE").AddTerm(de).AddField("Status", "preferred");
+                tb.AddEntry(e, "test");
+            }
+        var service = new StandIn();
+        var (answer, id) = await Started(service, 2, "without", "with", "definitions");
+        Assert.Contains("Definitions and notes: 2 of the 5 entries in the text have one (2 a definition, 0 a note), in 2 of the 5 places (a segment with an entry).  They add 36 characters to the requests of each run of 'definitions', and the service gets them as they are in the termbase.  2 entries in the text share a source term with another one.  With fewer than 6 entries that have one, the test by entry can't show a difference in how often their preferred terms are used.", answer);
+
+        var conditions = JsonNode.Parse(File.ReadAllText(Path.Combine(TranslateTools.RunsFolder, id, TranslationRun.RecordName)))!["conditions"]!.AsArray();
+        Assert.Equal("with", conditions[2]!["comparedWith"]!.GetValue<string>());
+        Assert.Null(conditions[1]!["definitions"]);
+        var texts = conditions[2]!["definitions"]!;
+        Assert.Equal((5, 5, 2, 0, 2, 2, 2, 36), (texts["inText"]!.GetValue<int>(), texts["inTextPlaces"]!.GetValue<int>(), texts["withDefinition"]!.GetValue<int>(), texts["withNotes"]!.GetValue<int>(),
+            texts["withEither"]!.GetValue<int>(), texts["places"]!.GetValue<int>(), texts["sharingSource"]!.GetValue<int>(), texts["characters"]!.GetValue<int>()));
+        Assert.Equal([("lid", "The top of a device."), ("lid", "Part of the eye.")], texts["entries"]!.AsArray().Select(e => (e!["source"]!.GetValue<string>(), e["definition"]!.GetValue<string>())));
+
+        // Only its own requests have them, one in each run.
+        var prompt = conditions[2]!["systemPrompt"]!.GetValue<string>();
+        var sent = service.Requests.Where(r => r.User.Contains("Part of the eye.", StringComparison.Ordinal)).ToList();
+        Assert.Equal(2, sent.Count);
+        Assert.All(sent, r => Assert.Equal(prompt, r.Body["system"]!.GetValue<string>()));
+        Assert.Contains("\n- Entries that have a definition or a note, with the preferred term: 'with' ", CompareTools.CompareRuns(id, cancellationToken: TestContext.Current.CancellationToken));
+
+        // Without a shared source term, the answer tells what the run can't show.
+        var source = TestFiles.Sdlxliff(_folder, "one.sdlxliff", "en-GB", "de-DE", ("The paper tray is new.", null));
+        using (var tb = TtbTermbase.Open(_termbase))
+        {
+            var e = Entry.New();
+            e.AddField("Remark", "Not a tray for food.");
+            e.AddLanguage("English", "EN-GB").AddTerm("new");
+            e.AddLanguage("German", "DE-DE").AddTerm("neu").AddField("Status", "preferred");
+            tb.AddEntry(e, "test");
+        }
+        answer = TranslateTools.RunTranslations(source, _termbase, "anthropic", "test-model", conditions: ["with", "definitions"]);
+        await TranslationJobs.Wait(TranslationJobs.Find(answer.Split(' ')[2].TrimEnd(':'))!);
+        Assert.Contains("Definitions and notes: 1 of the 2 entries in the text has one (0 a definition, 1 a note), in 1 of the 2 places", answer);
+        Assert.Contains("  No entry in the text shares its source term with another one, so the run can't show whether definitions help the model to choose between entries.", answer);
+    }
+
+    [Fact]
     public async Task Six_entries_with_a_forbidden_term_are_enough_for_the_test_by_entry()
     {
         DocumentTools.ReportFolder = _folder;
@@ -499,7 +546,7 @@ public sealed class TranslationTests : IDisposable
         string Refused(params string[] conditions) => Assert.Throws<McpException>(() =>
             TranslateTools.RunTranslations(_source, _termbase, "anthropic", "test-model", conditions: conditions)).Message;
 
-        Assert.Contains("There is no condition 'other'.  The conditions are: without, with, unrelated, whole, wrong10, wrong25, wrong50, noforbidden.", Refused("without", "other"));
+        Assert.Contains("There is no condition 'other'.  The conditions are: without, with, unrelated, whole, wrong10, wrong25, wrong50, noforbidden, definitions.", Refused("without", "other"));
         Assert.Contains("The condition 'with' is named twice", Refused("with", "without", "WITH"));
         Assert.Empty(service.Requests);
         Assert.False(Directory.Exists(TranslateTools.RunsFolder));

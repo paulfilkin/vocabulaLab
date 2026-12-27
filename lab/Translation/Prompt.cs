@@ -4,7 +4,11 @@ using System.Text.Json.Nodes;
 namespace VocabulaLab.Translation;
 
 /// <summary>An entry as it is sent with a segment: its number, which stays here, its source term, the one found in the segment where one is, and the target terms to use, to use only if no preferred one fits, and not to use.</summary>
-public sealed record SegmentTerm(int Entry, string Source, IReadOnlyList<string> Preferred, IReadOnlyList<string> Admitted, IReadOnlyList<string> DoNotUse);
+public sealed record SegmentTerm(int Entry, string Source, IReadOnlyList<string> Preferred, IReadOnlyList<string> Admitted, IReadOnlyList<string> DoNotUse)
+{
+    /// <summary>The entry's definition and notes, which only <see cref="Condition.Definitions"/> sends; null for an entry with neither, and in a run without that condition.</summary>
+    public EntryText? Text { get; init; }
+}
 
 /// <summary>A segment to translate: its number in the run (from 1), where it is, its source text and its terms in the termbase, which a condition sends or not.</summary>
 public sealed record SourceUnit(int Number, string Location, string Source, IReadOnlyList<SegmentTerm> Terms)
@@ -47,7 +51,7 @@ public static class Prompt
         {
             var segment = new JsonObject { ["id"] = unit.Number.ToString(global::System.Globalization.CultureInfo.InvariantCulture), ["text"] = unit.Source };
             if (condition.Terms(unit) is { Count: > 0 } sent)
-                segment["terms"] = new JsonArray(sent.Select(t => (JsonNode)Term(t, t.Source)).ToArray());
+                segment["terms"] = new JsonArray(sent.Select(t => (JsonNode)Term(t, t.Source, condition.SendsDefinitions ? t.Text : null)).ToArray());
             segments.Add(segment);
         }
         var message = new JsonObject();
@@ -60,11 +64,13 @@ public static class Prompt
     internal static JsonArray Terms(WholeTermbase whole) =>
         new(whole.Entries.Select(e => (JsonNode)Term(e.Term, e.Sources is [var one] ? one : Array(e.Sources))).ToArray());
 
-    private static JsonObject Term(SegmentTerm t, JsonNode source)
+    private static JsonObject Term(SegmentTerm t, JsonNode source, EntryText? text = null)
     {
         var term = new JsonObject { ["source"] = source, ["preferred"] = Array(t.Preferred) };
         if (t.Admitted.Count > 0) term["admitted"] = Array(t.Admitted);
         if (t.DoNotUse.Count > 0) term["doNotUse"] = Array(t.DoNotUse);
+        if (text?.Definition is { } definition) term["definition"] = definition;
+        if (text?.Notes is { Count: > 0 } notes) term["notes"] = Array(notes);
         return term;
     }
 

@@ -576,7 +576,7 @@ You can also ask for:
 | Setting | What it does |
 |---|---|
 | Runs | How many times the text is translated in each condition: 1 unless you ask for more, at most 50. |
-| Conditions | `without` and `with` unless you name others.  `without` alone is for planning (above).  `unrelated` is a control, `whole` sends the whole termbase, `wrong10`, `wrong25` and `wrong50` send some wrong entries, and `noforbidden` leaves out the forbidden terms (all below).  A run with one condition can't be compared. |
+| Conditions | `without` and `with` unless you name others.  `without` alone is for planning (above).  `unrelated` is a control, `whole` sends the whole termbase, `wrong10`, `wrong25` and `wrong50` send some wrong entries, `noforbidden` leaves out the forbidden terms, and `definitions` also sends the definitions and notes (all below).  A run with one condition can't be compared. |
 | Batch size | Segments in a request: 10 unless you ask for another number, at most 50.  Use fewer when replies are cut off. |
 | Instructions | Text added to the instructions of every condition, such as the audience or the style. |
 | Temperature | From 0 to 2, not for Anthropic.  Left to the service when you don't give one. |
@@ -692,13 +692,47 @@ and admitted terms are the same.
 `compare_runs` compares `noforbidden` with `with`.  When neither has a forbidden term, the model didn't need to be told
 in this text.  That doesn't show that it never does.
 
+### Sending definitions and notes
+
+A word can have several senses: a "cover" is the lid of a printer or the first page of a booklet.  The condition
+`definitions` shows whether the definitions and notes in the termbase help the model to choose:
+
+> Translate C:\\Work\\guide.txt into German with Anthropic's claude-opus-5-6 and C:\\Work\\Company.ttb, five runs, with the
+> conditions "without", "with" and "definitions".
+
+It is `with`, and each entry also has its definition and its notes.  One more sentence in the instructions tells the model not
+to use an entry's terms where the segment has the word in another sense.
+
+- **The definitions and notes go to the service**, as they are in the termbase.  Notes can be internal comments, so look at
+  yours before you start.
+- **The fields** are those named Definition, and Note, Comment or Remark.  A field with another name, such as "Usage
+  note", isn't sent.
+- **One definition for each entry**: the source language's, otherwise the one of the whole entry, otherwise the target
+  language's.  The notes are those of the entry, of the two languages and of the terms that are sent.
+- **Use a text and a termbase with such words.**  The answer gives how many of the entries in the text have a definition or
+  a note, and how many share a source term with another entry.  The run is refused when no entry has either.  With fewer
+  than six, the test by entry can't show a difference.
+- **The cost** grows with the length of the texts, as an entry's go with every segment it is in.  The answer gives how many
+  characters they add to a run.
+
+`compare_runs` compares `definitions` with `with`.  **The share of the preferred term can't show whether the sense is
+right:**
+
+- When the model leaves out an entry that doesn't fit, the share falls, and the translation can be better.
+- When two entries share a source term, the check looks for both in each segment.  When the model takes the other one,
+  one entry gains, one loses, and the share stays the same.  As only one of the two fits, the share can't reach 100%: in a
+  short text about a printer, 56.3% was the most that was possible.
+
+The short answer has a sentence in bold about each of these when it applies.  So look at the number of entries that
+changed, and have the blind review done (section 7).  Its reviewer sees which sense is right.
+
 ### The figures over all the runs
 
 > Compare all the runs of that translation run.
 
 **The short answer** is in a frame of its own, as for two translations (section 7).  For each comparison it has the preferred
 term's shares, the change and the result by entry, the forbidden terms, the terms the source doesn't have and the figures of
-that condition.  A sentence in bold under them is something the run can't show.  The warnings and the path of the report
+that condition.  A sentence in bold under them is something the figures can't show.  The warnings and the path of the report
 come last.  For more, ask the Assistant.
 
 `compare_runs` compares each run's two files and takes the runs together:
@@ -731,6 +765,9 @@ come last.  For more, ask the Assistant.
   term are listed with the form found, all of them in the report.  A form can be another word here too.  When `with` has
   no forbidden term, the run can't show whether leaving them out helps, and the short answer and the figure's line both
   have a note about it.
+- **Entries that have a definition or a note**, in a run with `definitions`: in how many of their places the translation has
+  the preferred term, in both conditions, and the change by entry, with a test of its own.  A lower share isn't
+  necessarily worse (see "Sending definitions and notes" above).
 - **Beside the reference**, when you name a person's translation in the question: its shares beside the means over the
   runs, as in section 7.
 - **Run to run**: how many segments two runs of the same condition translate differently, and how many term outcomes
@@ -787,10 +824,11 @@ To score two files of your own, name them in place of the run and give the langu
 
 `run.json`, in the run's folder, records what was sent and what came back, so the experiment can be described and
 repeated: the provider, the model asked for and **the model name each response gave**, the address, the settings, the
-exact instructions of each condition, the entries drawn for `unrelated` and their seed, the terms sent for `whole`, the wrong
-entries of each run and whose terms they were given, the source's and termbase's
-SHA-256 (which show whether a file changed between runs), the tokens used, the time taken and the segments that failed.  If the model name returned changes between runs,
-the service changed models during the experiment.
+exact instructions of each condition, the entries drawn for `unrelated` and their seed, the terms sent for `whole`, the
+wrong entries of each run and whose terms they were given, the definitions and notes sent for `definitions`, the
+source's and termbase's SHA-256 (which show whether a file changed between runs), the tokens used, the time taken and
+the segments that failed.  If the model name returned changes between runs, the service changed models during the
+experiment.
 
 If vocabula closes during a run, the run stops.  The files finished before that are complete and stay, and the status
 shows that the run stopped with the server.

@@ -18,6 +18,9 @@ public sealed record Condition(string Name, string? ComparedWith, string? Paragr
     /// <summary>Whether it leaves out the forbidden (deprecated and superseded) terms, so that it needs entries that have some (<see cref="ForbiddenTerms"/>).</summary>
     public bool LeavesOutForbidden { get; init; }
 
+    /// <summary>Whether it sends the entries' definitions and notes, so that it needs entries that have some (<see cref="EntryText"/>).</summary>
+    public bool SendsDefinitions { get; init; }
+
     public static Condition Without { get; } = new("without", null, null, _ => []);
 
     public static Condition With { get; } = new("with", Without.Name,
@@ -57,6 +60,15 @@ public sealed record Condition(string Name, string? ComparedWith, string? Paragr
         Some segments have approved terminology from the client's termbase under "terms".  For each, use one of its "preferred" target terms, inflected as the sentence needs.  Use an "admitted" term only where no preferred term fits.
         """, unit => unit.Terms.Select(t => t with { DoNotUse = [] }).ToList()) { LeavesOutForbidden = true };
 
+    /// <summary>
+    /// <see cref="With"/> and each entry's definition and notes, with a sentence on what they are for (#97), so it shows
+    /// whether they help the model to choose the right sense.  That sentence lets it leave out an entry that has another
+    /// sense, which <see cref="With"/> doesn't.
+    /// </summary>
+    public static Condition Definitions { get; } = new("definitions", With.Name,
+        With.Paragraph + "  Where one has a \"definition\" or \"notes\", they show the sense it is meant in: don't use its terms where the segment has the word in another sense.",
+        With.Terms) { SendsDefinitions = true };
+
     /// <summary>What a run has when no condition is named.</summary>
     public static IReadOnlyList<Condition> Default { get; } = [Without, With];
 
@@ -68,7 +80,7 @@ public sealed record Condition(string Name, string? ComparedWith, string? Paragr
     {
         var asked = (names ?? []).Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n.Trim()).ToList();
         if (asked.Count == 0) return Default;
-        IReadOnlyList<Condition> known = [.. Default, Unrelated, Whole, .. Wrong, NoForbidden, .. Added];
+        IReadOnlyList<Condition> known = [.. Default, Unrelated, Whole, .. Wrong, NoForbidden, Definitions, .. Added];
         var found = asked.Select(n => known.FirstOrDefault(c => string.Equals(c.Name, n, StringComparison.OrdinalIgnoreCase))
             ?? throw new CheckException($"There is no condition '{n}'.  The conditions are: {string.Join(", ", known.Select(c => c.Name))}.")).ToList();
         if (found.GroupBy(c => c.Name).FirstOrDefault(g => g.Count() > 1) is { } twice)

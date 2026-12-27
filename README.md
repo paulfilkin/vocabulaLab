@@ -122,8 +122,8 @@ step by step, from choosing the text to drawing a conclusion, so that you can te
 | `sample_term_check` | How often the term check is wrong on a translation: writes an Excel workbook with a random sample of each of its results, which a person judges without seeing what the check found.  `summarise_review` then gives the matching errors, the misses and the false alarms, each with a 95% interval. |
 | `combine_reviews` | Several filled-in blind review workbooks together, from more than one reviewer, run or text: the difference overall and for each, how far the reviewers agree, and the difference without each termbase entry. |
 | `plan_experiment` | Before an experiment: how many termbase entries in the text can be checked and, from translations made without the termbase, how many the model already gets right, the most the preferred term's share can rise, and whether that is enough to show an effect, for one comparison or several.  Calls no service. |
-| `run_translations`, `translation_status` | Translates a source with an LLM in the background, without and with the termbase, in one of the two alone, with unrelated entries as a control, with the whole termbase in every request, with 10%, 25% or 50% of the entries wrong or without the forbidden terms: a TMX file per run and condition, and a record of the settings, prompts and the models that answered. |
-| `compare_runs` | All the runs of a translation run together: each share's mean, range and 95% confidence interval, each run's figures, how much runs of the same condition differ, whether the change holds across the termbase entries, the terms used where the source doesn't have them, how many of the control's unrelated terms were used, how often the wrong entries' terms were, how often forbidden terms turn up when the model isn't told about them and, optionally, a person's translation beside them. |
+| `run_translations`, `translation_status` | Translates a source with an LLM in the background, without and with the termbase, in one of the two alone, with unrelated entries as a control, with the whole termbase in every request, with 10%, 25% or 50% of the entries wrong, without the forbidden terms or with the definitions and notes: a TMX file per run and condition, and a record of the settings, prompts and the models that answered. |
+| `compare_runs` | All the runs of a translation run together: each share's mean, range and 95% confidence interval, each run's figures, how much runs of the same condition differ, whether the change holds across the termbase entries, the terms used where the source doesn't have them, how many of the control's unrelated terms were used, how often the wrong entries' terms were, how often forbidden terms turn up when the model isn't told about them, what the definitions and notes change and, optionally, a person's translation beside them. |
 | `score_translations` | Two translations, or every run of a translation run, scored against a reference translation. |
 | `list_studio_projects` | The Trados Studio projects on this computer, so the Assistant can offer them instead of asking for a path. |
 
@@ -142,8 +142,8 @@ another script isn't matched: the tools refuse a zh-TW file against a termbase w
 word for word.
 
 **What leaves your computer.**  `run_translations` sends the source text and the terms for it to the service you name,
-which costs money.  The Assistant's own model sees what you ask and the figures the tools return.  The Lab sends nothing
-else.
+which costs money.  With the condition `definitions`, it also sends the entries' definitions and notes.  The Assistant's own
+model sees what you ask and the figures the tools return.  The Lab sends nothing else.
 
 ## Getting started
 

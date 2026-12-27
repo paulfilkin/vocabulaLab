@@ -638,9 +638,10 @@ and a record.
   superseded target terms.  Errors here are refused at once, before anything runs.
 - **The conditions** (`Condition.cs`, #91): a condition is one way of translating the source.  It has a name, the
   condition it is compared with (none for a baseline), its paragraph of the system prompt and the terms it sends with a
-  segment.  There are eight: `without`, the baseline, with neither paragraph nor terms; `with`, compared with `without`,
-  with each segment's terms; and `unrelated`, `whole`, `wrong10`, `wrong25`, `wrong50` and `noforbidden`, all compared with
-  `with`, with other terms or fewer (below).  A run makes those named in `conditions`, or `without` and `with` when none is.  A name that isn't known or is given twice is refused.  A new
+  segment.  There are nine: `without`, the baseline, with neither paragraph nor terms; `with`, compared with `without`,
+  with each segment's terms; and `unrelated`, `whole`, `wrong10`, `wrong25`, `wrong50`, `noforbidden` and `definitions`,
+  all compared with `with`, with other terms, fewer or more about them (below).  A run makes those named in
+  `conditions`, or `without` and `with` when none is.  A name that isn't known or is given twice is refused.  A new
   condition is one more entry in that list: the run, its record, the comparisons and the scores take any number.
 - **Unrelated entries** (`UnrelatedTerms.cs`, #93): a control that shows whether a gain comes from the right terms or
   from having any glossary in the prompt.  `unrelated` has the prompt of `with` and as many entries for each segment, drawn
@@ -704,12 +705,33 @@ and a record.
     A run is refused when no entry has one, as the condition would be the same as `with`.
   - **What to expect**: with the termbase, gpt-5.5 used no forbidden term in December, in 2,530 places over five runs of each
     text, so it can't do better without them.  qwen3 8B used one in 11 of 294 places on one text, all of one entry.
-- **The prompt** (`Prompt.cs`): the system prompt is the same in every condition (translate from and into the
-  termbase's language names, the whole segment and only it, numbers, product names and placeholders kept, the
-  segments in order as context, the reply a JSON object from id to translation), plus the condition's paragraph, plus
-  the person's instructions in all of them.  The user message is the batch as JSON: each segment's id and text and, where
-  the condition sends terms, its terms (`source`, `preferred`, `admitted`, `doNotUse`).  A reply is read from its first `{` to its
-  last `}` and must have exactly the batch's ids, each with text.
+- **Definitions and notes** (`EntryText.cs`, `Condition.Definitions`, `Condition.SendsDefinitions`, #97): whether they help
+  the model to choose the right sense.  `definitions` is `with`, and each term sent also has its entry's `definition` and
+  `notes`, where there are some.
+  - **The fields** are those whose name vocabula takes for the TBX categories definition and note (`DataCategories.OfField`):
+    Definition, and Note, Comment or Remark.  "Usage note" isn't one of them.  Each text is sent on one line.
+  - **One definition** for an entry: the source language's, as that is the language of the text, otherwise the entry's own,
+    otherwise the target language's, which can give away the translation.  A language's can be on one of its terms, those
+    sent first.  A third language's is never sent.
+  - **The notes** of the entry, of both languages and of the terms sent, one on a term with that term before it ("Drucker:
+    only for the device").  The Lab can't tell a useful note from another: those of vocabula's sample termbase are "Sample
+    entry".
+  - **One more sentence** in the paragraph: the definition and notes show the sense a term is meant in, and its terms aren't
+    to be used where the segment has the word in another sense.  `with` tells the model to use a preferred term for each
+    entry, so without that sentence it couldn't choose.  The run tests the texts and the sentence together.
+  - **Counted before it runs**: the answer and `run.json` (`definitions`) have the entries in the text, those with a
+    definition, with a note and with either, the places, how many entries share a source term with another one in the text,
+    and the characters added to the requests of one run.  `run.json` also has the texts sent.  A run is refused when no entry
+    in the text has either, as for the December 2026 termbases.
+  - **The service gets the texts as they are**, and notes can be internal comments.  The tool's description asks the model
+    to tell the person before it starts such a run, and the help has it too.
+- **The prompt** (`Prompt.cs`): the system prompt is the same in every condition (translate from and into the termbase's
+  language names, the whole segment and only it, numbers, product names and placeholders kept, the segments in order as
+  context, the reply a JSON object from id to translation), plus the condition's paragraph, plus the person's
+  instructions in all of them.  The user message is the batch as JSON: each segment's id and text and, where the
+  condition sends terms, its terms (`source`, `preferred`, `admitted`, `doNotUse`, and for `definitions` also
+  `definition` and `notes`).  A reply is read from its first `{` to its last `}` and must have exactly the batch's ids,
+  each with text.
 - **Running** (`TranslationRun.Execute`): the runs in order, every condition in each.  The conditions keep their order and
   take turns at going first: run 1 starts with the first, run 2 with the second, and so on.  Batches of consecutive
   segments (10 by default).  A reply that isn't right is asked again once; a batch wrong twice goes one segment at a
@@ -718,16 +740,17 @@ and a record.
   (`TmxWriter.cs`: TMX 1.4, the TMX locales from the languages asked, one unit per segment in order with its location as
   an `x-location` property, a failed segment with its source variant only), which `compare_translations` reads as it is.
 - **The record** (`run.json`, rewritten after each file and at the end): the Lab's version, start and finish, state
-  (running, done, failed, stopped) and any error, the provider, model, address, key variable (not the key),
-  temperature, seed, batch size, runs and instructions, the source and termbase with their SHA-256, the languages,
-  segments and segments with terms, `conditions` (each one's name, the condition it is compared with, its whole system
-  prompt and, for `unrelated`, `drawn`: the seed, the entries needed, those missing and in how many segments, and the
-  numbers of those drawn for each segment; for `whole`, `whole`: the entries sent, those in the text and the terms as
-  sent; for the `wrong` conditions, `wrong`: the seed, the share, the entries in the text, those wrong in each run, those
-  missing, whose terms each one was given, and the entries of each run), and per file the run, condition, translated and failed segments, requests, tokens, seconds, the model
-  names returned with how many responses each, fingerprints, stop reasons and the failures (segment, location, source,
-  why).  A record from before #91 has the two prompts as `systemPromptWithout` and `systemPromptWith` and no
-  `conditions`: it is read as a run of `without` and `with`.
+  (running, done, failed, stopped) and any error, the provider, model, address, key variable (not the key), temperature,
+  seed, batch size, runs and instructions, the source and termbase with their SHA-256, the languages, segments and
+  segments with terms, `conditions` (each one's name, the condition it is compared with, its whole system prompt and,
+  for `unrelated`, `drawn`: the seed, the entries needed, those missing and in how many segments, and the numbers of
+  those drawn for each segment; for `whole`, `whole`: the entries sent, those in the text and the terms as sent; for the
+  `wrong` conditions, `wrong`: the seed, the share, the entries in the text, those wrong in each run, those missing,
+  whose terms each one was given, and the entries of each run; for `noforbidden`, `forbidden`, and for `definitions`,
+  `definitions`, both above), and per file the run, condition, translated and failed segments, requests, tokens,
+  seconds, the model names returned with how many responses each, fingerprints, stop reasons and the failures (segment,
+  location, source, why).  A record from before #91 has the two prompts as `systemPromptWithout` and `systemPromptWith`
+  and no `conditions`: it is read as a run of `without` and `with`.
 - **Tools** (`lab/Tools/TranslateTools.cs`): `run_translations(source, termbase, provider, model, sourceLanguage,
   targetLanguage, runs, batchSize, temperature, seed, instructions, address, keyVariable, conditions, drawSeed, maxEntries)` prepares the run,
   starts it on a task of its own (`TranslationJobs`) and returns at once with the run ID (date, time and model), the
@@ -764,7 +787,12 @@ them found as another word.  The forbidden terms (`ForbiddenTermsTests` too): th
 `with` less exactly `doNotUse` and the sentence about it, for a deprecated and a superseded term; the entries and places
 counted, with a segment that has two entries; a text without a forbidden term or without any entry; the record; and the
 figures, the test by entry and the places of two runs against values worked out by hand, with `with`, `without` and
-`noforbidden` as the baseline, an inflected form, an untranslated segment and a place with both terms.
+`noforbidden` as the baseline, an inflected form, an untranslated segment and a place with both terms.  The definitions
+and notes (`DefinitionsTests` too): which are sent for an entry with some at every level and in a third language, with one
+or neither, and a field that isn't recognised; the paragraph and the message of `with` plus exactly those texts and the
+sentence about them, and `with` itself unchanged; the entries, places, shared source terms and characters counted; a text
+without either; the record; and the figures and the test by entry of two runs against values worked out by hand, with
+`with`, `without` and `definitions` as the baseline.
 
 ### Figures across the runs (`lab/Checks/RunsCheck.cs`, `RunsReport.cs`, `Statistics.cs`; tool `compare_runs`) (#52)
 
@@ -828,6 +856,14 @@ its `run.json`.
   the runs of each side and the forms found, the largest difference first: five in the answer, all in the report.  As for
   the wrong entries, the share's line ends with the forms that were found only inflected.  When the other condition is
   `with` and has none, the line ends with a note that the run can't show whether leaving them out helps.
+- **Entries with a definition or a note** (`RunsComparison.Definitions`, `DefinitionUse`, #97): when one of the two
+  conditions has `definitions` in `run.json`, for the entries listed there: the share of their places with the preferred
+  term, and the change by entry with a test of its own, as for the forbidden terms.  A note explains the figure's limits:
+  - An entry left out because its sense doesn't fit counts as without its preferred term, so a lower share can be right.
+  - Two entries for one source term are both counted in each place, where usually one fits.  Choosing the other one leaves
+    the share as it was: one entry gains and the other loses.  The number of entries that changed shows it, and the blind
+    review shows which choice is right.  The short answer has this in bold: on a made-up text with two senses of "cover" and
+    of "key", gpt-5.5 chose the right one every time, and the share was 56.3%, the most that is possible there.
 - **Warnings**: a run without both files or with nothing translated in one (left out), untranslated segments, a run
   not finished, a termbase whose SHA-256 isn't the record's, and more than one model name returned.
 - **Beside a reference** (`RunsComparison.Reference`): section 4's table for all the runs, when one is given.
@@ -844,8 +880,10 @@ its `run.json`.
   - Each comparison has the preferred term's shares, change and result by entry, the share with a forbidden term, and
     the terms the source doesn't have.  Then come its condition's own lines: the unrelated terms used; for `whole`
     against `with`, unless a change is shown, the interval by entry and that the run doesn't prove it does as well; the
-    three shares of the wrong entries; or the entries with a forbidden term, in place of the share over all the places,
-    and what the run can't show.  A reference's shares and terms follow.  The warnings and the report's path come last.
+    three shares of the wrong entries; the entries with a forbidden term, in place of the share over all the places, and
+    what the run can't show; or the entries with a definition or a note, that such entries can share a source term, and,
+    when an entry has its preferred term less often with them, why that isn't necessarily worse.  A reference's shares
+    and terms follow.  The warnings and the report's path come last.
   - The reason: the Assistant is told to reply briefly and chose from about 90 lines.  It left out figures that the
     description asked for, and not the same ones each time.  With `noforbidden`, the note on what the run can't show was
     put in the description, on the figure's line and in the list at the top, and it was still left out or given in part.
@@ -858,14 +896,14 @@ its `run.json`.
 It measures terminology only.  The blind review (section 5) is of one run's pair, chosen before the figures are read.
 
 **Tests** (`RunsCheckTests`, `TranslationTests`): the short answer word for word for two comparisons with a reference,
-and each condition's own lines against values worked out by hand (also in `UnrelatedTermsTests`, `WrongTermsTests` and
-`ForbiddenTermsTests`), its warnings, the results by entry, no entry to compare, the mark and an error; three runs
-against figures worked out by hand, run to run and between the conditions; the change by entry over the runs; Student's
-t against published tables; untranslated segments, a missing file, a failed condition, a changed model, termbase and
-state; one run; a run made by `run_translations`; the tool by ID and by folder; three conditions against figures worked
-out by hand, the report with two comparisons, another baseline, a partner or a file that is missing, and one condition
-only.  The December 2026 runs give the answers and reports they gave before #91, and a new run sends the requests it
-sent.
+and each condition's own lines against values worked out by hand (also in `UnrelatedTermsTests`, `WrongTermsTests`,
+`ForbiddenTermsTests` and `DefinitionsTests`), its warnings, the results by entry, no entry to compare, the mark and an
+error; three runs against figures worked out by hand, run to run and between the conditions; the change by entry over
+the runs; Student's t against published tables; untranslated segments, a missing file, a failed condition, a changed
+model, termbase and state; one run; a run made by `run_translations`; the tool by ID and by folder; three conditions
+against figures worked out by hand, the report with two comparisons, another baseline, a partner or a file that is
+missing, and one condition only.  The December 2026 runs give the answers and reports they gave before #91, and a new
+run sends the requests it sent.
 
 ### Planning an experiment (`lab/Checks/PlanCheck.cs`, `PlanReport.cs`; tool `plan_experiment`) (#90)
 
