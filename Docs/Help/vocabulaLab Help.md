@@ -24,7 +24,8 @@ of the term check (section 5), which translation is A in a blind review workbook
 `unrelated` and the `wrong` conditions (section 8).  The sample and the entries can be drawn again with their seed.  The
 model only chooses the tool, passes your paths and languages, and puts the answer into words.  When the model's summary
 and the report differ, the report is right.  Comparing two translations (section 7) or the runs of an experiment
-(section 8) also gives a short answer that the Lab has written itself.
+(section 8), and checking a termbase against your texts (section 10), also give a short answer that the Lab has written
+itself.
 
 The Lab only reads.  It opens termbases read-only, changes no document, project or termbase, and writes its reports to a
 folder of its own.  The one exception is translating (section 8): it sends the source text and the terms for it to the
@@ -38,6 +39,7 @@ as definitions and notes.
 | `check_document`, mode **before** | A document being prepared for translation: which termbase terms it uses, how often, and which frequent terms the termbase lacks. |
 | `check_document`, mode **after** | A translation: whether each segment used the termbase's preferred target term.  Also writes an Excel review workbook. |
 | `check_document`, mode **target only** | A translation without its source: which of the termbase's terms it uses, by status. |
+| `check_termbase` | A termbase against your texts in one language, however many: which entries they use and how often, which they never use, and which forbidden terms are still in use.  Also writes an Excel workbook with a row for every entry. |
 | `compare_translations` | Two translations of the same source, side by side: for example with and without the termbase, or human and machine, with the termbase's effect in percentage points and, if you have one, a person's translation beside them.  Also writes a blind review workbook. |
 | `list_studio_projects` | The Trados Studio projects on this computer, so you can pick one instead of typing a path. |
 | `summarise_review` | A review workbook a person has filled in: the counts, the penalties and the MQM quality score.  For a blind comparison, both translations and the difference. |
@@ -62,7 +64,8 @@ A check needs three things:
 
 Name a language the way the termbase does (English), by its locale (EN-GB) or by a language code (en).  A Studio
 project, package or `.sdlxliff` file names its own languages, so you can leave them out for those.  The target is
-taken from the file only when it has one target language.  Comparing two translations always needs both languages.
+taken from the file only when it has one target language.  Comparing two translations always needs both languages, and
+checking a termbase against your texts always needs the one to check.
 
 When you leave out a path, the Assistant asks for it.  When you want a Studio project and don't have the path, ask the
 Assistant to list your projects.
@@ -273,7 +276,7 @@ translation made with and without it, give the one made without the termbase fir
 tool's step, before the Assistant's reply.  The Lab writes what is in it, so no figure depends on what the model chooses
 to pass on.  It has the preferred term's share in both translations, the change and the result by entry, the forbidden
 terms and the terms the source doesn't have.  With a reference, it also has the reference's share and its added and
-extra terms.  Then come the warnings: inflected terms that can't be recognised in the language (section 12), and
+extra terms.  Then come the warnings: inflected terms that can't be recognised in the language (section 13), and
 segments that couldn't be compared.  The review workbook and the report come last.  The picture above is from an earlier
 version of the Lab, without the frame.  In an earlier version of vocabula, and in another program that doesn't show such
 a frame, the Assistant is asked to give you the short answer word for word.
@@ -393,7 +396,7 @@ When the review is done, ask for a summary as for the after check's workbook:
 
 > The review of that comparison's workbook is done.  Summarise it.
 
-The comparison's answer gives the workbook's path, in the reports folder (section 10), if you need it later.
+The comparison's answer gives the workbook's path, in the reports folder (section 11), if you need it later.
 
 `summarise_review` reveals which translation each A and B was, and gives for each translation the errors by dimension
 and severity, the penalty, the penalty per 1,000 words and the MQM quality score.  Then the second translation against
@@ -769,7 +772,7 @@ Die Drehzahl des Lüfters ist zu niedrig.
 can't show what the examples do.  Look at how often the term is in another form than the termbase's.  **It shows whether the
 forms changed, not whether they are right.**  The blind review does (section 7): a wrong form is an error of grammar.
 
-In a language whose inflected terms aren't recognised, such as Polish (section 12), that share can't be counted either.  Only
+In a language whose inflected terms aren't recognised, such as Polish (section 13), that share can't be counted either.  Only
 the blind review can then show a difference.
 
 ### Correcting only the segments that need it
@@ -793,7 +796,7 @@ stay as they are.
   `repair` can cost as much as `with`.
 - **Expect few extra terms from a large model**, as it uses nearly all of them in `with`.  Look at how much of the text
   stays the same.
-- **Don't use it for a language whose inflected terms aren't recognised**, such as Polish (section 12).  A right term in
+- **Don't use it for a language whose inflected terms aren't recognised**, such as Polish (section 13).  A right term in
   another form counts as missing there, so its segment is sent again for nothing.  The answer has a warning.
 
 `compare_runs` compares `repair` with `with`.  You can name `without` as the baseline, but only the segments without a
@@ -856,7 +859,7 @@ the Assistant.
   differ, beside the same figures between the two conditions.  When the conditions differ no more than two runs of the
   same condition do, the difference is the model's own variation.  Two runs with wrong entries also differ because each
   has another set of them.
-- **Warnings**: a language whose inflected terms aren't recognised (section 12), a run that isn't finished, a model name
+- **Warnings**: a language whose inflected terms aren't recognised (section 13), a run that isn't finished, a model name
   that changed between runs, a termbase changed since the translations were made, a condition without the one it is
   compared with, runs left out and segments left untranslated.  With one run, the short answer has a warning about that too.
 
@@ -932,7 +935,59 @@ To search a folder instead:
 
 > List the Studio projects under D:\\Projects\\2026.
 
-## 10. Reports
+## 10. A termbase against your texts
+
+Use it to see which entries of a termbase your texts use, how often, and which they never use.  The before check
+(section 3) starts from one document.  This starts from the termbase, and takes as many texts as you have.
+
+> Check the termbase C:\\Work\\Termbases\\Products.ttb against the texts in C:\\Work\\Manuals, in English.
+
+Name the termbase, the texts and one language.
+
+**The texts** can be files, folders and Trados Studio projects or packages, in any mix:
+
+- A folder is read with its subfolders.  Files of other kinds, such as pictures, are counted and left alone.
+- A bilingual file or a project is read on the side that is in your language, whether that is the source or the target.
+- A document that is there twice is read once: as Manual.docx and as Manual.docx.sdlxliff, or in a project and beside it.
+  The Lab takes two files for the same document when they have the same name and most of the same text.  Two Word files
+  with the same name are both read.
+- A file that can't be read, or has no text in the language, is named with the reason.  The check goes on without it.
+
+**What comes back**, first as a short answer that the Lab writes itself:
+
+- **Entries never found**, found once, 2 to 9 times, 10 to 99 times and 100 times or more.
+- **What the entries never found have in common**: the share never found by the words in the entry's shortest term.  The
+  report also has it by the number of terms, for entries whose terms all have a capital, a digit, or a bracket, slash or
+  comma, and by part of speech, subject field and term type where the termbase has those fields.
+- **Entries found only in another form** than the termbase's.
+- **Terms never found or rare.**  Rare means at most 10 times in 4 million words, the limit in
+  [Warburton's study of four companies' termbases](https://aclanthology.org/L14-1394/) (2014).  With fewer than 400,000
+  words, a term found once is already above that limit, so the answer has only the terms never found.
+- **Entries found only by a forbidden term**, and **the forbidden terms still in use**: how often, where first, and how
+  often the texts have the entry's preferred term.
+- **The most frequent entries.**
+- **Repeated segments**, and the files left out or not read.
+
+It also writes an Excel workbook with a row for every entry: how often its terms are found, as the termbase has them and
+in another form, in how many segments and texts, and where first.  Sort and filter it to find, for example, the entries
+of one subject field that are never found.  The report doesn't list the entries never found, as there can be thousands.
+
+**How to read it:**
+
+- **An entry that isn't found isn't a bad entry.**  It can be rare or new, or be there to steer writers, and the texts can
+  be too few or the wrong ones for it.  Don't delete entries because of this check alone.
+- **The Lab can't tell a term from a word of the general language**, such as "measure" or "state".  Such words are usually
+  among the most frequent entries, so look through those yourself.
+- **Another form can be another word** with the same stem: "authority" counts as another form of "authorization".  So look
+  at the entries found only in another form before you count them as used.
+- **Every occurrence counts**, in repeated sentences too, as they are in the texts.
+- **A term inside a longer one of the same entry** counts as the longer one: "printing ink" isn't also "ink".  In another
+  entry, "ink" counts there too.
+
+A termbase of 38,000 entries and texts of a million words take less than a minute.  The check calls no service.  The
+Assistant's model sees the figures, terms and file names in the answer, not your texts.
+
+## 11. Reports
 
 Every check, comparison, summary and score writes a Markdown report to:
 
@@ -944,6 +999,7 @@ time, the third `-3`, and so on:
 | Name starts with | What it is |
 |---|---|
 | the document's name | A before, after or target-only check.  The after check's review workbook has the same name and `.xlsx`. |
+| `termbase_` | A termbase against your texts.  Its workbook with a row for every entry has the same name and `.xlsx`. |
 | `compare_` | A comparison of two translations.  Its blind review workbook has the same name and `.xlsx`. |
 | `sample_` | A sample of the term check's results: an Excel workbook, without a report. |
 | `review_` | The summary of a review workbook or of a filled-in sample. |
@@ -975,14 +1031,15 @@ For a Studio project, it goes on with a table of the files.  Then come every ent
 target terms it was rendered by, the findings to review with their source and target text, the mixed entries, and the
 readiness findings.
 
-## 11. Reading the results
+## 12. Reading the results
 
 - **Matching is by words.**  Case, widths and dashes make no difference.  A term counts when its words are in the segment
   in order, whatever separates them (a space or a hyphen), or in another form by the language's stemmer.  "Netz-Kabel"
-  isn't "Netzkabel": one is two words, the other one.  Some languages have no stemmer (section 12).
+  isn't "Netzkabel": one is two words, the other one.  Some languages have no stemmer (section 13).
 - **Accents count**: "Druckér" isn't "Drucker".  In German, a word that differs only by an umlaut can count as another
   form, such as "Drücker" for "Drucker".
-- **A segment counts once per entry**, however often the term is in it.
+- **A segment counts once per entry**, however often the term is in it.  Only the check of a termbase against your texts
+  (section 10) counts every occurrence.
 - **Not used is not an error.**  It means the term wasn't found.  A synonym, a pronoun or a rephrasing all give Not
   used.  A person decides, in the review workbook.
 - **The check can be wrong.**  It compares words and doesn't understand them.  Section 5 shows how to measure how often
@@ -1007,7 +1064,7 @@ readiness findings.
 - **Each figure answers its own question.**  The term shares measure whether the termbase was followed, chrF and COMET how
   close a translation is to one reference, and the blind review whether the translation is better or worse.
 
-## 12. Languages and regions
+## 13. Languages and regions
 
 - A language can be given as the termbase names it (English), as a locale (EN-GB) or as a code (en).  A code works
   when only one of the termbase's languages has it.  Automatic scores (section 8) take only a locale or a code.
@@ -1037,6 +1094,7 @@ In other languages with inflected words, such as Polish or Czech, a term counts 
   (section 7).
 - **As the source language**, a term in another form isn't found, so entries are missing.  A translation run doesn't send
   the model the terms of such a place.
+- **When a termbase is checked against your texts**, an entry can look unused because the texts have it only in other forms.
 
 There is no warning for Chinese, Japanese, Korean, Thai and Lao, whose terms are found anywhere in a segment, or for
 Vietnamese and Khmer, whose words have no other forms.
@@ -1057,7 +1115,7 @@ that is all in capitals counts only where the text has the same capitals.  An en
   "SO2", words with capitals and small letters, such as "MistJet", and terms of several words all in capitals.
 - **Some plurals aren't recognised**: in English, "PCs", "DVDs" and "NGOs" don't count for "PC", "DVD" and "NGO".
 
-## 13. When something goes wrong
+## 14. When something goes wrong
 
 The Lab stops with a message that explains what to do.  The Assistant passes it on.
 
@@ -1067,6 +1125,9 @@ The Lab stops with a message that explains what to do.  The Assistant passes it 
 | Only .ttb termbases can be checked | Open the `.sdltb` in vocabula and save it as `.ttb`. |
 | The termbase has no language '…', or more than one matches it | Give the language as the termbase names it, or its locale.  The message lists the termbase's languages. |
 | … is in another script | The termbase has the language only in another script, such as Simplified Chinese for a Traditional Chinese file.  Use a termbase with the file's script. |
+| The language of the texts is needed | Checking a termbase takes one language.  Give it as the termbase names it. |
+| There is no text in … to check | None of the files could be read, or none has text in that language.  The message gives the reason for the first five. |
+| The termbase has no terms in … | The language is there, but no entry has a term in it.  Name another language, or another termbase. |
 | … needs the source (or target) language | Give it.  A `.txt`, Office file or TMX doesn't name its languages. |
 | … has more than one target language | Name the target language to check. |
 | … is … to …, not …, or has no … text | The languages asked for aren't the file's.  Give the languages the file has. |
@@ -1091,7 +1152,7 @@ The Lab stops with a message that explains what to do.  The Assistant passes it 
 | There is no file with examples at …, or … isn't a plain text file in UTF-8, or … is too long | Check the path, save the file with the encoding UTF-8, and keep it to 4,000 characters. |
 | The condition 'repair' corrects the translation of 'without' in the same run | Name `without` too, and `with` to compare it with. |
 | No entry can be made wrong for … | Every other entry is in the same segments, or its target terms are too close.  Use a termbase with more entries, or leave the condition out. |
-| There is no run …, or no run.json in … | Give the run's ID or folder as the Assistant gave it.  If you don't have it, look in the `runs` folder (section 10). |
+| There is no run …, or no run.json in … | Give the run's ID or folder as the Assistant gave it.  If you don't have it, look in the `runs` folder (section 11). |
 | There is no termbase at …, where the run had it | The termbase has moved since the run.  Give its path now. |
 | The run in … has one condition only | There is nothing to compare.  Translate again with `without` and `with`.  The files of `without` alone are for the plan. |
 | The run in … has no condition '…' to compare the others with | The baseline isn't in that run.  The message lists the conditions it has. |
