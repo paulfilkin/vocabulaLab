@@ -27,6 +27,9 @@ public sealed record RunSettings(Provider Provider, string Model, Uri Address, s
     /// <summary>The most entries <see cref="Condition.Whole"/> may send with each request: a run with more is refused.</summary>
     public int MaxEntries { get; init; } = WholeTermbase.DefaultLimit;
 
+    /// <summary>The path of the file with the examples <see cref="Condition.Inflected"/> sends; null for none.</summary>
+    public string? Examples { get; init; }
+
     /// <summary>The requests one condition takes for this many segments, in all the runs, when every reply is right the first time.</summary>
     public int RequestsFor(int segments) => (segments + BatchSize - 1) / BatchSize * Runs;
 }
@@ -55,6 +58,9 @@ public sealed record PreparedRun(RunSettings Settings, string? Key, string Sourc
 
     /// <summary>The definitions and notes <see cref="Condition.Definitions"/> sends; null in a run without it.</summary>
     public EntryTexts? Definitions { get; init; }
+
+    /// <summary>The examples <see cref="Condition.Inflected"/> sends; null in a run without it.</summary>
+    public InflectionExamples? Examples { get; init; }
 
     /// <summary>The warnings for a language whose inflected terms can't be recognised (<see cref="WordForms"/>); of the source and of the target, null for each that needs none.</summary>
     public (string? Source, string? Target) FormWarnings { get; init; }
@@ -101,6 +107,9 @@ public sealed record ConditionRecord(string Name, string? ComparedWith, string S
 
     /// <summary>The definitions and notes it sends; null for a condition that sends none.</summary>
     public EntryTexts? Definitions { get; init; }
+
+    /// <summary>The examples it sends; null for a condition that sends none.</summary>
+    public InflectionExamples? Examples { get; init; }
 }
 
 /// <summary>What <c>run.json</c> records about a run: everything sent and returned except the key and the texts.</summary>
@@ -161,7 +170,8 @@ public static partial class TranslationRun
     /// term, with their preferred, admitted and deprecated or superseded target terms.  Draws the entries of
     /// <see cref="Condition.Unrelated"/> and <see cref="Condition.Wrong"/> and takes the whole termbase for
     /// <see cref="Condition.Whole"/> when the run has them, counts the forbidden terms <see cref="Condition.NoForbidden"/>
-    /// leaves out, and reads the definitions and notes for <see cref="Condition.Definitions"/>.
+    /// leaves out, and reads the definitions and notes for <see cref="Condition.Definitions"/> and the examples for
+    /// <see cref="Condition.Inflected"/>.
     /// </summary>
     public static PreparedRun Prepare(string sourcePath, string termbasePath, string? sourceLanguage, string? targetLanguage,
         RunSettings settings, Func<string, string?>? environment = null, CancellationToken cancel = default)
@@ -179,6 +189,12 @@ public static partial class TranslationRun
             throw new CheckException("The temperature must be from 0 to 2.");
         if (settings.MaxEntries < 1)
             throw new CheckException("The most entries to send with a request (maxEntries) must be at least 1.");
+        var sendsExamples = settings.Conditions.Any(c => c.SendsExamples);
+        if (sendsExamples && string.IsNullOrWhiteSpace(settings.Examples))
+            throw new CheckException($"The condition '{Condition.Inflected.Name}' needs examples of terms fitted into sentences: give the full path of a text file with a few (examples).  Someone who knows the target language writes them, so ask the person for the file.");
+        if (!sendsExamples && !string.IsNullOrWhiteSpace(settings.Examples))
+            throw new CheckException($"The examples are only sent in the condition '{Condition.Inflected.Name}', which this run doesn't have: name it in conditions beside '{Condition.With.Name}', or leave the examples out.");
+        var examples = sendsExamples ? InflectionExamples.Read(settings.Examples!) : null;
         if (!settings.Address.IsAbsoluteUri || settings.Address.Scheme is not ("http" or "https"))
             throw new CheckException($"The address must be a full http or https address, not {settings.Address}.");
 
@@ -225,6 +241,8 @@ public static partial class TranslationRun
         var definitions = settings.Conditions.Any(c => c.SendsDefinitions);
         // The entries found in the text by a source term, spellings that differ only in case or separators as one.
         var bySource = new Dictionary<string, HashSet<int>>(StringComparer.Ordinal);
+        var finder = examples is null ? null : new InflectionExamples.Finder(examples, sourceCulture, targetCulture);
+        var inExamples = new List<ExampleEntry>();
         foreach (var id in termbase.EntryIds())
         {
             cancel.ThrowIfCancellationRequested();
@@ -247,6 +265,7 @@ public static partial class TranslationRun
                 var found = new SegmentTerm(id, term, item.Preferred, item.Admitted, item.Forbidden);
                 terms[i].Add(definitions ? found with { Text = EntryText.Of(entry, source.Name, target.Name, found) } : found);
             }
+            if (termIn.Count > 0 && finder is not null && finder.Has(sourceTerms, item.Preferred.Concat(item.Admitted))) inExamples.Add(new(id, sourceTerms[0]));
             var sent = new SegmentTerm(id, sourceTerms[0], item.Preferred, item.Admitted, item.Forbidden);
             candidates.Add(new(sent, termIn.Keys.ToHashSet()));
             entries.Add(new(sourceTerms, sent));
@@ -302,6 +321,7 @@ public static partial class TranslationRun
             sourceCulture.Name, targetCulture.Name, units)
         {
             Drawn = drawn, Whole = whole, Wrong = wrong, Forbidden = forbidden, Definitions = texts,
+            Examples = examples is null ? null : examples with { InText = inExamples },
             FormWarnings = (WordForms.InSource(source), WordForms.InTarget(target)),
         };
     }
@@ -356,13 +376,14 @@ public static partial class TranslationRun
             TargetLanguage = run.TargetLanguage,
             Segments = run.Units.Count,
             SegmentsWithTerms = run.WithTerms,
-            Conditions = s.Conditions.Select(c => new ConditionRecord(c.Name, c.ComparedWith, Prompt.System(run.SourceLanguage, run.TargetLanguage, c, s.Instructions))
+            Conditions = s.Conditions.Select(c => new ConditionRecord(c.Name, c.ComparedWith, Prompt.System(run.SourceLanguage, run.TargetLanguage, c, s.Instructions, run.Examples))
             {
                 Drawn = c.Name == Condition.Unrelated.Name ? run.Drawn : null,
                 Whole = c.SendsWhole && run.Whole is { } whole ? new WholeRecord(whole.Entries.Count, whole.InText, Prompt.Terms(whole)) : null,
                 Wrong = c.WrongShare is { } share ? run.Wrong?.Record(share) : null,
                 Forbidden = c.LeavesOutForbidden ? run.Forbidden : null,
                 Definitions = c.SendsDefinitions ? run.Definitions : null,
+                Examples = c.SendsExamples ? run.Examples : null,
             }).ToList(),
         };
         var done = 0;
@@ -408,7 +429,7 @@ public static partial class TranslationRun
         Action<int> progress, CancellationToken cancel)
     {
         var started = DateTime.UtcNow;
-        var system = Prompt.System(run.SourceLanguage, run.TargetLanguage, condition, run.Settings.Instructions);
+        var system = Prompt.System(run.SourceLanguage, run.TargetLanguage, condition, run.Settings.Instructions, run.Examples);
         var translations = new Dictionary<int, string>();
         var failures = new List<Failure>();
         var models = new SortedDictionary<string, int>(StringComparer.Ordinal);

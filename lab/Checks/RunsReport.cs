@@ -72,6 +72,7 @@ public static partial class Report
         WrongSummary(sb, r);
         ForbiddenSummary(sb, r);
         DefinitionSummary(sb, r);
+        InflectionSummary(sb, r);
         AddedSummary(sb, r, sides, names);
         ReferenceSummary(sb, r.Reference, sides.First, sides.Second, names);
         sb.Append(Invariant, $"\nEach run, preferred term {sides.Both}, with the exact sign test on the pairs gained and lost.  ").Append(PairsTestNote).Append('\n');
@@ -126,6 +127,7 @@ public static partial class Report
         WrongMarkdown(sb, r, level);
         ForbiddenMarkdown(sb, r, level);
         DefinitionMarkdown(sb, r, level);
+        InflectionMarkdown(sb, r, level);
         AddedMarkdown(sb, r, sides, level);
         ReferenceMarkdown(sb, r.Reference, sides.First, sides.Second, level);
 
