@@ -85,6 +85,9 @@ public sealed record ExperimentPlan(
     /// <summary>Where the text's locales differ by region from the termbase's, the line on it (<see cref="Inputs.Regions"/>).</summary>
     public string? Regions { get; init; }
 
+    /// <summary>The warnings for a language whose inflected terms can't be recognised (<see cref="WordForms"/>); empty when there are none.</summary>
+    public IReadOnlyList<string> FormWarnings { get; init; } = [];
+
     public int WithoutTerm => Segments - SegmentsWithTerms;
 
     /// <summary>The entries in two or more segments.</summary>
@@ -138,7 +141,10 @@ public static class PlanCheck
 
         return new ExperimentPlan(source, termbasePath, before.SourceLanguage, before.TargetLanguage!, before.SegmentsRead, before.SegmentsWithTerms,
             entries, before.Entries.Where(e => e.TargetNote is not null).ToList(), before.Project,
-            paths.Count == 0 ? null : Baseline(before, entries, paths, termbasePath, sourceAsked, targetAsked, cancel)) { Regions = before.Regions, Comparisons = comparisons };
+            paths.Count == 0 ? null : Baseline(before, entries, paths, termbasePath, sourceAsked, targetAsked, cancel))
+        {
+            Regions = before.Regions, Comparisons = comparisons, FormWarnings = [.. before.FormWarnings, .. WordForms.Of(before.TargetFormWarning)],
+        };
     }
 
     private static PlanBaseline Baseline(DocumentCheckResult before, List<PlanEntry> entries, List<string> paths, string termbase, string source,

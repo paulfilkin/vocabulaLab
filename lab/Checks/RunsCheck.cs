@@ -134,6 +134,8 @@ public static class RunsCheck
         var corrected = Statistics.Holm(comparisons.Select(c => c.ByEntry.P).ToList());
         comparisons = comparisons.Select((c, i) => c with { ByEntry = c.ByEntry with { Comparisons = comparisons.Count, CorrectedP = corrected[i] } }).ToList();
         var any = compared[0].Results[0].Result;
+        // First, as it is about every figure.
+        warnings.InsertRange(0, any.FormWarnings);
         return new RunsResult(folder, Text("provider"), Text("model"), Text("source"), termbase, any.SourceLanguage, any.TargetLanguage, asked,
             comparisons, models.ToDictionary(m => m.Key, m => (IReadOnlyList<string>)m.Value), warnings);
     }

@@ -26,6 +26,7 @@ public static partial class Report
         var sb = new StringBuilder();
         sb.Append(Invariant, $"Sample of the term check's results, for a person to judge\nDocument: {r.Document}\nTermbase: {r.Termbase}\nSource language: {r.SourceLanguage}; target language: {r.TargetLanguage}\n");
         if (r.Regions is { } regions) sb.Append(regions).Append('\n');
+        WordFormLines(sb, r.FormWarnings, "\n");
         sb.Append(Invariant, $"Rows to answer: {s.Places.Count}, from {r.Findings.Count} places (a segment and an entry whose source term is in it).  Seed: {s.Seed}.\n\n");
         foreach (var o in s.Outcomes) sb.Append(Invariant, $"- {CheckSample.Name(o.Outcome)}: {o.Drawn} of {o.Places}\n");
         sb.Append(Invariant, $"\nEntries in the sample: {s.Places.Select(p => p.Finding.Entry).Distinct().Count()} of {r.Findings.Select(f => f.Entry).Distinct().Count()}.\n");

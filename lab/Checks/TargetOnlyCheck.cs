@@ -62,6 +62,9 @@ public sealed record TargetOnlyResult(
 
     /// <summary>Where the input's locale differs by region from the termbase's, the line saying so (<see cref="Inputs.Regions"/>).</summary>
     public string? Regions { get; init; }
+
+    /// <summary>The warning for a language whose inflected terms can't be recognised (<see cref="WordForms"/>); empty when there is none.</summary>
+    public IReadOnlyList<string> FormWarnings { get; init; } = [];
 }
 
 /// <summary>
@@ -141,7 +144,7 @@ public static class TargetOnlyCheck
         return new TargetOnlyResult(documentPath, termbasePath, DocumentCheck.Name(target), segments.Count, untranslated, covered.Count, ids.Count,
             entries.OrderByDescending(e => e.Segments).ThenBy(e => e.Entry).ToList(),
             forbidden.OrderBy(f => f.Segment).ThenBy(f => f.Finding.Entry).Select(f => f.Finding).ToList(), readiness, project, files)
-        { Regions = Inputs.Regions(null, fileLanguage, null, target) };
+        { Regions = Inputs.Regions(null, fileLanguage, null, target), FormWarnings = WordForms.Of(WordForms.Alone(target)) };
     }
 
     /// <summary>

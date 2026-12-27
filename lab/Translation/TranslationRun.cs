@@ -56,6 +56,9 @@ public sealed record PreparedRun(RunSettings Settings, string? Key, string Sourc
     /// <summary>The definitions and notes <see cref="Condition.Definitions"/> sends; null in a run without it.</summary>
     public EntryTexts? Definitions { get; init; }
 
+    /// <summary>The warnings for a language whose inflected terms can't be recognised (<see cref="WordForms"/>); of the source and of the target, null for each that needs none.</summary>
+    public (string? Source, string? Target) FormWarnings { get; init; }
+
     /// <summary>The segments with the terms a condition has in one run: with those of the wrong entries replaced, for a condition that has some.</summary>
     internal IReadOnlyList<SourceUnit> UnitsFor(Condition condition, int number)
     {
@@ -296,7 +299,11 @@ public static partial class TranslationRun
                 throw new CheckException($"No entry found in {Path.GetFileName(sourcePath)} has a definition or a note, so the condition '{Condition.Definitions.Name}' would send the same terms as '{Condition.With.Name}': leave it out.  They are read from the fields named Definition, and Note, Comment or Remark.");
         }
         return new PreparedRun(settings, key, sourcePath, termbasePath, DocumentCheck.Name(source), DocumentCheck.Name(target),
-            sourceCulture.Name, targetCulture.Name, units) { Drawn = drawn, Whole = whole, Wrong = wrong, Forbidden = forbidden, Definitions = texts };
+            sourceCulture.Name, targetCulture.Name, units)
+        {
+            Drawn = drawn, Whole = whole, Wrong = wrong, Forbidden = forbidden, Definitions = texts,
+            FormWarnings = (WordForms.InSource(source), WordForms.InTarget(target)),
+        };
     }
 
     /// <summary>The address a provider is reached at: the one given (ending in a slash), or the provider's own.</summary>

@@ -37,6 +37,19 @@ the input's locales differ from the termbase's, the result's `Regions` line (`In
 and the report: "Regions differ: the document is en-US to de-AT; the termbase has EN-GB and DE-DE.  Terms were matched
 by language."  A plain document names no locale and has no line.
 
+**Word forms** (#114): a term in another form is found only where vocabula has a stemmer (`Stemmers.For`): Danish,
+Dutch, English, Finnish, French, German, Italian, Norwegian, Portuguese, Russian, Spanish and Swedish.  In another
+language it counts only as the termbase has it, so "Wyłącz drukarkę." counts as not using "drukarka", and a correct
+translation gets a lower share than one that leaves the term as it is.  `WordForms` has a warning for such a language:
+as the source, as the target, and for a translation on its own.  The results of `DocumentCheck` (the source's only, as
+it doesn't look for target terms), `AfterCheck`, `TargetOnlyCheck`, `CompareCheck` and `PlanCheck` have it in
+`FormWarnings`, and the headings of their answers and reports after "Warning:", as has the answer of
+`sample_term_check`.  `compare_runs` has it first among its warnings, both short answers among theirs, and
+`run_translations` in its answer (`PreparedRun.FormWarnings`).  Chinese, Japanese, Korean, Thai and Lao need none, as
+their terms are found anywhere in a segment, nor do Vietnamese and Khmer, whose words have no other forms.  The
+descriptions ask the model to pass the warning on.  A stemmer can still miss a form, which has no warning: Finnish
+"tulostimen" isn't found for "tulostin", nor Russian "лотке" for "лоток".  More languages would be for vocabula to add.
+
 **Scripts** (#34): two locales of a language in different scripts aren't the same language (`DocumentCheck.SameLanguage`),
 as terms in one script aren't found in text in the other: zh-TW, zh-HK and zh-MO (Hant) against ZH-CN and zh-SG (Hans),
 sr-Latn against sr-Cyrl.  A locale's script (`DocumentCheck.Script`) is the one in its name or its .NET parent's
@@ -172,8 +185,11 @@ an entry in one segment, spellings of one term, and the index.
 termbase without a status field, forbidden terms and mixed terms, a forbidden compound whose first part differs,
 SDLXLIFF targets and TMX, the refusals, the report, and the tool without a source language.
 (`ScriptTests`): the same language needs the same script; a translation, a source and a TMX in another script refused;
-the same script in another region; a termbase with both scripts.  The classes share one collection, as
-`DocumentTools.ReportFolder` is static, and `TestFiles` makes their SDLXLIFF files.
+the same script in another region; a termbase with both scripts.
+(`WordFormsTests`): the languages with a warning and without; a correct Polish term counted as not used; the warning in
+every mode's answer and report, for the source, the target and both; in the comparison of two translations, where the
+correct one looks worse, the plan, the sample, a run's answer and the comparison of its runs.  The classes share one
+collection, as `DocumentTools.ReportFolder` is static, and `TestFiles` makes their SDLXLIFF files.
 
 ## 4. Comparing two translations (`lab/Checks/CompareCheck.cs`, `EntryEffect.cs`, `ReferenceCheck.cs`, `ReferenceReport.cs`, `AddedTerms.cs`, `AddedTermsReport.cs`, `Statistics.cs`, `Report.cs`; tool `compare_translations`)
 
