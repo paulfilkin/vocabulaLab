@@ -4,7 +4,8 @@
 
 A private MCP server for terminology research on vocabula's termbases.  The research stays out of vocabula's public
 repository; vocabula reaches it as it reaches any other MCP server (vocabula TDD 12.9).  The server does the measuring
-itself and deterministically; the AI model only calls it and talks about the results.
+itself and deterministically; the AI model only calls it and talks about the results.  For an experiment, it can also
+have a source translated by an LLM service (section 7).
 
 ## 2. The server (`lab/Program.cs`)
 
@@ -15,7 +16,7 @@ itself and deterministically; the AI model only calls it and talks about the res
 - Logging only to standard error: standard output carries MCP.
 - `Vocabula.Terminology` by project reference to the vocabula checkout beside this one.
 
-## 3. Document check (`lab/Checks/DocumentCheck.cs`, `AfterCheck.cs`, `Consistency.cs`, `TargetOnlyCheck.cs`, `Report.cs`; tool `check_document`)
+## 3. Document check (`lab/Checks/DocumentCheck.cs`, `AfterCheck.cs`, `Consistency.cs`, `TargetOnlyCheck.cs`, `Inputs.cs`, `WordForms.cs`, `Report.cs`; tool `check_document`)
 
 Modes: `before` (a document prepared for translation), `after` (a translated document, its segment pairs) and
 `target_only` (the translation alone).  The tool's `sourceLanguage` is needed for `before` and `after` unless the input
@@ -128,20 +129,20 @@ input in another script is left out, as one the termbase lacks is.
   first) with their outcome counts, forbidden segments, renderings and admitted and deprecated terms, every
   segment-entry finding (location, source, target, entry, source term, expected, outcome, found, forbidden, the pair's
   place, its file, its rendering) for the workbooks of section 5, every pair read (location, source, whether translated,
-  file, target: `Pairs`), the source culture, and readiness on the entries used.
+  file, target: `Pairs`), the source and target cultures, and readiness on the entries used.
 
 **Target only** (`TargetOnlyCheck`).
 
-- **Inputs**: what `before` reads, in the target language (required): a document's text, an SDLXLIFF's targets (a file
-  translated into another language is refused; segments without a target are counted and left out; a file with none is
-  refused), a TMX's text in that language.
+- **Inputs**: what `before` reads, in the target language (needed unless the input gives it): a document's text, an
+  SDLXLIFF's targets (a file translated into another language is refused; segments without a target are counted and left
+  out; a file with none is refused), a TMX's text in that language.
 - **Statuses**: each entry's terms in that language, as vocabula's translation check reads them (`Statuses`): the
   status field's preferred; deprecated or superseded as forbidden; anything else admitted, a term without a status
   included.  Without a status field, or with no term's status set, the first term is preferred and the rest admitted.
   Entries without a source term count too.  Spellings with different statuses take forbidden, then preferred.
 - **Matching**: as before, in the target language (index, spellings, words as they are, its stemmer).
 - **Result**: segments read (and left out), segments with a term, entries used with each term found (status, segments
-  as it is and inflected), the forbidden findings (location, text, entry, term), entries found with more than one of
+  as it is and inflected), the forbidden findings (location, text, entry, term, file), entries found with more than one of
   their terms (inconsistent), and readiness on the entries used.  Without the source, a term the translation should
   have used and didn't can't be counted; the summary and report say so.  For the same reason there are no mixed entries
   here.
@@ -188,10 +189,10 @@ SDLXLIFF targets and TMX, the refusals, the report, and the tool without a sourc
 the same script in another region; a termbase with both scripts.
 (`WordFormsTests`): the languages with a warning and without; a correct Polish term counted as not used; the warning in
 every mode's answer and report, for the source, the target and both; in the comparison of two translations, where the
-correct one looks worse, the plan, the sample, a run's answer and the comparison of its runs.  The classes share one
-collection, as `DocumentTools.ReportFolder` is static, and `TestFiles` makes their SDLXLIFF files.
+correct one looks worse, the plan, the sample, a run's answer and the comparison of its runs.  The classes that
+write reports share one collection, as `DocumentTools.ReportFolder` is static.  `TestFiles` makes the SDLXLIFF files.
 
-## 4. Comparing two translations (`lab/Checks/CompareCheck.cs`, `EntryEffect.cs`, `ReferenceCheck.cs`, `ReferenceReport.cs`, `AddedTerms.cs`, `AddedTermsReport.cs`, `Statistics.cs`, `Report.cs`; tool `compare_translations`)
+## 4. Comparing two translations (`lab/Checks/CompareCheck.cs`, `EntryEffect.cs`, `ReferenceCheck.cs`, `ReferenceReport.cs`, `AddedTerms.cs`, `AddedTermsReport.cs`, `Statistics.cs`, `Report.cs`, `ShortAnswer.cs`; tool `compare_translations`)
 
 Two translations of one source (with and without the termbase or a reference, human and machine), `.sdlxliff` and
 `.tmx` in any mix, against one termbase and language pair.
@@ -256,7 +257,8 @@ Two translations of one source (with and without the termbase or a reference, hu
 - **The short answer** (`Report.ShortAnswer`, `ShortAnswer.cs`, #111): the result has two parts, as for `compare_runs`,
   and for the same reason (section 7).  The first is marked for the person and has the preferred term's share, change and
   result by entry, the share with a forbidden term, the terms the source doesn't have and the reference's figures.  Then
-  come the segments that are untranslated or in one file only, as warnings, and the paths of the workbook and the report.
+  come the warnings: inflected terms that can't be recognised (section 3), and segments that are in one file only or
+  untranslated.  The paths of the workbook and the report are last.
   - It has the figures although the tool also writes the blind review workbook, and a reviewer who has seen them can be
     influenced: the Assistant gave them in its reply before, and the person who asks isn't the reviewer in the guide's
     steps.  A sentence in bold beside the workbook's path asks to give the reviewer the workbook only.
@@ -298,9 +300,10 @@ references in the same way, and in Chinese to English six systems scored higher 
   mean only.  It differs between runs only where a run left a segment untranslated.
 - **Higher than the reference**: a translation whose share with the preferred term, with the preferred or an admitted
   term, or of consistent entries is above the reference's is named with both figures, and a sentence explains that this
-  isn't necessarily better.  The short answers have the shares and that sentence.  The figures are in this line as
-  well as in the table: when `compare_translations` was tried in vocabula's Assistant, the answer passed the line on and
-  left the reference's shares out.
+  isn't necessarily better.  The short answers have the preferred term's shares only, and a short form of that sentence
+  when a translation is above the reference.  The figures are in this line as well as in the table: when
+  `compare_translations` was tried in vocabula's Assistant, the answer passed the line on and left the reference's
+  shares out.
 - **Where the reference has no preferred term**: how many pairs, in how many of them each translation has it, and by
   entry what the reference has instead (an admitted term, a forbidden one, or none found).  The answer has the three
   entries in the most segments, the report all of them.  A segment counts once for the reference, and once for each run
@@ -377,8 +380,8 @@ category or severity; the tool's description says so.
   in column A.  A row with a segment or entry is a finding.  Without a category, or without a severity (except "Not an
   error"), it is still to classify (named by row, segment and file) and left out of the score.  Workbooks written
   before the File column read the same.  Refused: no file, not a workbook, no marker, a lost
-  column or list, a weight that isn't a number, a category or severity not in the lists (naming the row), a threshold
-  outside 0 to 100.
+  sheet, column or list, a word count or a weight that isn't a number, a category or severity not in the lists (naming
+  the row), a threshold outside 0 to 100.
 - **Score**: each classified finding's penalty is its severity's weight, "Not an error" none.  The penalty total, per
   1,000 words (× 1000 / word count), and MQM's raw quality score 100 × (1 − penalty / word count); with a threshold,
   pass at or above it.  The summary gives the error counts by severity, Critical included.  The score covers only the
@@ -587,8 +590,9 @@ hand on a translation of the Machinery text: 90 rows, answered with made-up answ
 
 `check_document`, in each mode, also reads a Trados Studio project (`.sdlproj`), project package (`.sdlppx`) or return
 package (`.sdlrpx`), through vocabula's `StudioProject`: without Studio, read-only, packages not unpacked, each
-translatable file's newest `.sdlxliff` in a language.  So do `sample_term_check`, `run_translations` (its source), and
-the reference of `compare_translations`, `compare_runs` and `score_translations`.
+translatable file's newest `.sdlxliff` in a language.  So do `sample_term_check`, `run_translations` (its source),
+`plan_experiment` (its source and its translations), and the reference of `compare_translations`, `compare_runs` and
+`score_translations`.
 
 - **Languages**: those left out are the project's (section 3, Languages from the input).
 - **Files** (`Inputs.Project`): the project's source language must be the one asked for, by language
@@ -646,12 +650,12 @@ and a record.
   variable.  The key is held in memory only, by the prepared run (`PreparedRun.Key`) and the client; it isn't a
   parameter and isn't in any file, report or log.
 - **Preparing** (`TranslationRun.Prepare`): the settings are checked (a model named, 1 to 50 runs, batches of 1 to 50,
-  a temperature from 0 to 2, none and no seed for Anthropic, an http or https address).  The source is read as the
-  checks read it (any document, `.sdlxliff`, `.tmx` source text, or a Studio project's files, each location prefixed
-  with its file's name); the languages come from the input where it names them (section 3).  Each segment's terms are
-  the entries whose source term the before check's matching finds in it, as it is or inflected, and that have a
-  preferred target term (`TranslationCheck.Item`): the source term found, and the preferred, admitted and deprecated or
-  superseded target terms.  Errors here are refused at once, before anything runs.
+  a temperature from 0 to 2, none and no seed for Anthropic, `maxEntries` at least 1, an http or https address).  The
+  source is read as the checks read it (any document, `.sdlxliff`, `.tmx` source text, or a Studio project's files, each
+  location prefixed with its file's name); the languages come from the input where it names them (section 3).  Each
+  segment's terms are the entries whose source term the before check's matching finds in it, as it is or inflected, and
+  that have a preferred target term (`TranslationCheck.Item`): the source term found, and the preferred, admitted and
+  deprecated or superseded target terms.  Errors here are refused at once, before anything runs.
 - **The conditions** (`Condition.cs`, #91): a condition is one way of translating the source.  It has a name, the
   condition it is compared with (none for a baseline), its paragraph of the system prompt and the terms it sends with a
   segment.  There are eleven: `without`, the baseline, with neither paragraph nor terms; `with`, compared with `without`,
@@ -749,11 +753,12 @@ and a record.
     Taken from a file, they reach the service word for word, and the same ones can go to another model.  As a parameter, the
     client's model could reword them or make them up.
   - **Sent as they are**, between `<examples>` and `</examples>` after the condition's paragraph.  Only the line ends, the blank
-    lines round the text and a byte order mark are changed.  They have no set form: a blank line ends an example, for the count.
-  - **One more sentence** in the paragraph: give each term the form its sentence needs, as the examples do, don't translate them,
+    lines and spaces round the text and a byte order mark are changed.  They have no set form: a blank line ends an example,
+    for the count.
+  - **Two more sentences** in the paragraph: give each term the form its sentence needs, as the examples do, don't translate them,
     and don't use their terms unless the segment has them.  `with` already asks for terms "inflected as the sentence needs".
-  - **Refused**: the condition without examples, examples without the condition, and a file that is empty, longer than 4,000
-    characters or not UTF-8.  The limit is there as the examples go with every request.
+  - **Refused**: the condition without examples, examples without the condition, and a file that isn't there, is empty, is
+    longer than 4,000 characters or isn't UTF-8.  The limit is there as the examples go with every request.
   - **Counted before it runs**: the answer has how many there are, and names the entries of the text that are also in them, by a
     source or a preferred or admitted target term (`DocumentCheck.Find`, so inflected too).  For those the run partly tests the
     examples themselves.  `run.json` has the same (`examples`), with the text sent.
@@ -797,12 +802,13 @@ and a record.
   `definition` and `notes`), and for `repair` the draft (`translation`).  A reply is read from its first `{` to its last `}` and must have exactly the batch's ids,
   each with text.
 - **Running** (`TranslationRun.Execute`): the runs in order, every condition in each.  The conditions keep their order and
-  take turns at going first: run 1 starts with the first, run 2 with the second, and so on, but `repair` always comes after `without`.  Batches of consecutive
-  segments (10 by default).  A reply that isn't right is asked again once; a batch wrong twice goes one segment at a
-  time, each asked twice.  A batch that still gets a retried status or a timeout after 5 tries is left untranslated.
-  Each condition is written when it finishes as `run<n>-<condition>.tmx`, so `run1-without.tmx` and `run1-with.tmx`
-  (`TmxWriter.cs`: TMX 1.4, the TMX locales from the languages asked, one unit per segment in order with its location as
-  an `x-location` property, a failed segment with its source variant only), which `compare_translations` reads as it is.
+  take turns at going first: run 1 starts with the first, run 2 with the second, and so on, but `repair` always
+  comes after `without`.  Batches of consecutive segments (10 by default), for `repair` of those that are sent again.  A
+  reply that isn't right is asked again once; a batch wrong twice goes one segment at a time, each asked twice.  A batch
+  that still gets a retried status or a timeout after 5 tries is left untranslated.  Each condition is written when it
+  finishes as `run<n>-<condition>.tmx`, so `run1-without.tmx` and `run1-with.tmx` (`TmxWriter.cs`: TMX 1.4, the TMX
+  locales from the languages asked, one unit per segment in order with its location as an `x-location` property, a
+  failed segment with its source variant only), which `compare_translations` reads as it is.
 - **The record** (`run.json`, rewritten after each file and at the end): the Lab's version, start and finish, state
   (running, done, failed, stopped) and any error, the provider, model, address, key variable (not the key), temperature,
   seed, batch size, runs and instructions, the source and termbase with their SHA-256, the languages, segments and
@@ -859,16 +865,16 @@ or neither, and a field that isn't recognised; the paragraph and the message of 
 sentence about them, and `with` itself unchanged; the entries, places, shared source terms and characters counted; a text
 without either; the record; and the figures and the test by entry of two runs against values worked out by hand, with
 `with`, `without` and `definitions` as the baseline.  The examples (`InflectionTests` too): how the file is read and counted;
-the refusals, for a missing, an empty, a long, a Latin-1 and a UTF-16 file; the prompt of `with` plus exactly the sentence and
-the examples, and every other prompt and message unchanged; the entries of the text named by a source or a target term, also
-inflected; the record; and the figures and the test by entry of two runs against values worked out by hand, with `with`,
-`without` and `inflected` as the baseline, with no place to compare, and in Polish, which has none.  The corrections
-(`RepairTests` too): a segment that passes, one repaired, one with only an admitted term, one that still fails, one that
-loses another term, one without a term and one without a draft; exactly what is sent for each; the paragraph in place of that of
-`with`, and the other messages unchanged; the order in four sets of conditions; two runs that each correct their own
-draft; a run whose `without` failed, a correction that doesn't come back, no segment to send, a termbase that is gone, and
-Polish; the refusals; the record; and the figures of two runs against values worked out by hand, with `with`, `without` and
-`repair` as the baseline, and with an untranslated segment.
+the refusals, for a missing, an empty, a long, a Latin-1 and a UTF-16 file; the prompt of `with` plus exactly those two
+sentences and the examples, and every other prompt and message unchanged; the entries of the text named by a source or a
+target term, also inflected; the record; and the figures and the test by entry of two runs against values worked out by
+hand, with `with`, `without` and `inflected` as the baseline, with no place to compare, and in Polish, which has none.
+The corrections (`RepairTests` too): a segment that passes, one repaired, one with only an admitted term, one that still
+fails, one that loses another term, one without a term and one without a draft; exactly what is sent for each; the
+paragraph in place of that of `with`, and the other messages unchanged; the order in four sets of conditions; two runs
+that each correct their own draft; a run whose `without` failed, a correction that doesn't come back, no segment to
+send, a termbase that is gone, and Polish; the refusals; the record; and the figures of two runs against values worked
+out by hand, with `with`, `without` and `repair` as the baseline, and with an untranslated segment.
 
 ### Figures across the runs (`lab/Checks/RunsCheck.cs`, `RunsReport.cs`, `Statistics.cs`; tool `compare_runs`) (#52)
 
@@ -959,8 +965,10 @@ its `run.json`.
   - The places and segments are those translated in all three, so both conditions are counted over the same ones.
   - A translation that changes less isn't necessarily better: the blind review shows which is, and the short answer has that in
     bold.  Against `without`, it has the head start (section 7, "Correcting a translation") in bold in its place.
-- **Warnings**: a run without both files or with nothing translated in one (left out), untranslated segments, a run
-  not finished, a termbase whose SHA-256 isn't the record's, and more than one model name returned.
+- **Warnings**: a language whose inflected terms can't be recognised (section 3), which comes first; a condition whose
+  partner isn't in the run; a run without both files or with nothing translated in one (left out), and one of several
+  comparisons that has no run left; untranslated segments; a run not finished; a termbase whose SHA-256 isn't the
+  record's; and more than one model name returned.  The short answer also has a note there when there is one run only.
 - **Beside a reference** (`RunsComparison.Reference`): section 4's table for all the runs, when one is given.
 - **Report**: `runs_<run ID>_<yyyyMMdd-HHmmss>.md`.  With several comparisons, a table with all of them comes first
   (shares, change, entries changed, p, corrected p, result), and then each one's figures.  `with` against `without` is
@@ -968,7 +976,9 @@ its `run.json`.
 - **Names beside the figures** (`Report.SideBySide`, #93): in the answer with several comparisons, each figure has its
   condition's name.  A title such as "'unrelated' against 'with'" names the condition first and the figures give the
   baseline first, and gpt-5.5 passed on "unrelated vs with: 1.5 / 1.0" without the heading that gives their order.  With
-  one comparison the answer is as it was, and the report's tables have the names in their columns.
+  one comparison the full text gives the shares, the added terms, the reference and each run without names, in the order
+  its headings give.  A condition's own figures (above) and the short answer always have the names, and the report's
+  tables have them in their columns.
 - **The short answer** (`Report.ShortAnswer`, `ShortAnswer.cs`, #109): the tool's result has two parts.  The first is
   written for the person and marked for them (`annotations.audience`: user and assistant); vocabula 0.1.9 and later
   shows it word for word under the tool's step.  The second is the full text, not marked, for the model.
@@ -1034,10 +1044,11 @@ targetLanguage, comparisons)` counts beforehand what could change.  It calls no 
 
   Translations made without the termbase show the room for the comparison with `without` only.
 - **The smallest change** that can be shown: the fewest entries better in one place each and none worse, in points over the
-  places checked in all the translations.  No chance of success is given, as that needs a guess at how many entries the
-  model will correct.
-- **Refused**: no source or target language where the source doesn't give it, a source without text, a translation given
-  twice, one that is no translation of this text, and one whose translated segments have no term that can be checked.
+  places checked in all the translations, or over the text's places when none is given.  No chance of success is given,
+  as that needs a guess at how many entries the model will correct.
+- **Refused**: comparisons outside 1 to 20, no source or target language where the source doesn't give it, a source
+  without text, a translation given twice, one that the after check can't read, one that is no translation of this text,
+  and one whose translated segments have no term that can be checked.
 - **Report**: `plan_<source file>_<yyyyMMdd-HHmmss>.md`, with every entry with room and what the translations have there
   instead.
 

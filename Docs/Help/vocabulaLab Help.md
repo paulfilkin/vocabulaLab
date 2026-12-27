@@ -19,15 +19,17 @@ parts take part in every check:
 | vocabulaLab | Reads the termbase and the document, measures, and returns figures and the path of a full report. |
 
 The Lab measures; the model doesn't judge.  Every figure comes from the same rules each time: the same document and
-termbase always give the same result.  Only the sample of the term check (section 5) is drawn at random; its seed is
-recorded, so it can be drawn again.  The model only chooses the tool, passes your paths and languages, and puts the
-answer into words.  When the model's summary and the report differ, the report is right.  Comparing two
-translations (section 7) or the runs of an experiment (section 8) also gives a short answer that the Lab has written
-itself.
+termbase always give the same result.  Three things are drawn at random, each with a seed that is recorded: the sample
+of the term check (section 5), which translation is A in a blind review workbook (section 7), and the entries for
+`unrelated` and the `wrong` conditions (section 8).  The sample and the entries can be drawn again with their seed.  The
+model only chooses the tool, passes your paths and languages, and puts the answer into words.  When the model's summary
+and the report differ, the report is right.  Comparing two translations (section 7) or the runs of an experiment
+(section 8) also gives a short answer that the Lab has written itself.
 
-The Lab only reads.  It opens termbases read-only, changes no document, project or termbase, and writes its reports to
-a folder of its own.  The one exception is translating (section 8): it sends the source text to the LLM service you
-name, which costs money, and writes the translations to its own folder.
+The Lab only reads.  It opens termbases read-only, changes no document, project or termbase, and writes its reports to a
+folder of its own.  The one exception is translating (section 8): it sends the source text and the terms for it to the
+LLM service you name, which costs money, and writes the translations to its own folder.  Some conditions send more, such
+as definitions and notes.
 
 ### The tools
 
@@ -41,9 +43,9 @@ name, which costs money, and writes the translations to its own folder.
 | `summarise_review` | A review workbook a person has filled in: the counts, the penalties and the MQM quality score.  For a blind comparison, both translations and the difference. |
 | `sample_term_check` | How often the term check itself is wrong: a random sample of its results in an Excel workbook, for a person to judge.  `summarise_review` then works out the error rates. |
 | `combine_reviews` | Several filled-in blind comparison workbooks together: more than one reviewer, run or text, and how far the reviewers agree. |
-| `compare_runs` | All the runs of a translation run together: the termbase's effect over the runs, how much the model varies by itself and, if you have one, a person's translation beside them. |
+| `compare_runs` | All the runs of a translation run together: the effect of the termbase, or of another condition, over the runs, how much the model varies by itself and, if you have one, a person's translation beside them. |
 | `plan_experiment` | Before an experiment: whether the text has enough termbase entries that can change, and how many the model already gets right. |
-| `run_translations` | Translating a document with an LLM, without and with the termbase, once or several times, for an experiment.  The translations come back as files to compare. |
+| `run_translations` | Translating a document with an LLM, without and with the termbase or in other conditions (section 8), once or several times, for an experiment.  The translations come back as files to compare. |
 | `score_translations` | Two translations, or every run, scored automatically against a reference translation: chrF, and COMET from a file made outside the Lab. |
 | `translation_status` | How far a translation run has got, and its files. |
 
@@ -267,12 +269,14 @@ translation made with and without it, give the one made without the termbase fir
 
 ![The Assistant compares the printer guide translated without and with the termbase](images/compare.jpg)
 
-**The short answer.**  With vocabula 0.1.9 or later, a frame headed "From" and the server's name appears under the tool's
-step, before the Assistant's reply.  The Lab writes what is in it, so no figure depends on what the model chooses to pass on.
-It has the preferred term's share in both translations, the change and the result by entry, the forbidden terms and the
-terms the source doesn't have.  The segments that couldn't be compared, the review workbook and the report come last.  In
-an earlier version, and in another program that doesn't show such a frame, the Assistant is asked to give you the short
-answer word for word.
+**The short answer.**  With vocabula 0.1.9 or later, a frame headed "From" and the server's name appears under the
+tool's step, before the Assistant's reply.  The Lab writes what is in it, so no figure depends on what the model chooses
+to pass on.  It has the preferred term's share in both translations, the change and the result by entry, the forbidden
+terms and the terms the source doesn't have.  With a reference, it also has the reference's share and its added and
+extra terms.  Then come the warnings: inflected terms that can't be recognised in the language (section 12), and
+segments that couldn't be compared.  The review workbook and the report come last.  The picture above is from an earlier
+version of the Lab, without the frame.  In an earlier version of vocabula, and in another program that doesn't show such
+a frame, the Assistant is asked to give you the short answer word for word.
 
 For more, ask the Assistant: it has all the figures below, and so has the report.
 
@@ -567,9 +571,10 @@ Each run translates every segment once in each **condition**, so twice unless yo
 - **with** it: the same instructions, plus, for each segment, the termbase entries whose source term is in it, with
   the preferred target terms to use, any admitted ones, and those not to use.
 
-The conditions take turns at going first: run 1 without the termbase first, run 2 with it first, and so on.  The segments
-go in batches of 10 (`batchSize`), so the model sees the ones around each segment.  A reply that misses a segment is
-asked again, then one segment at a time; a segment that still fails is left untranslated and listed.
+The conditions take turns at going first: run 1 without the termbase first, run 2 with it first, and so on.  `repair` is
+the exception to both: it sends only some of the segments, and always comes after `without`.  The segments go in batches
+of 10 (`batchSize`), so the model sees the ones around each segment.  A reply that misses a segment is asked again, then
+one segment at a time; a segment that still fails is left untranslated and listed in `run.json`.
 
 You can also ask for:
 
@@ -799,19 +804,20 @@ better.**  The blind review shows which translation is (section 7), also whether
 
 > Compare all the runs of that translation run.
 
-**The short answer** is in a frame of its own, as for two translations (section 7).  For each comparison it has the preferred
-term's shares, the change and the result by entry, the forbidden terms, the terms the source doesn't have and the figures of
-that condition.  A sentence in bold under them is something the figures can't show.  The warnings and the path of the report
-come last.  For more, ask the Assistant.
+**The short answer** is in a frame of its own, as for two translations (section 7).  For each comparison it has the
+preferred term's shares, the change and the result by entry, the forbidden terms, the terms the source doesn't have, the
+figures of that condition and, with a reference, the reference's share and its added and extra terms.  A sentence in
+bold under them is something the figures can't show.  The warnings and the path of the report come last.  For more, ask
+the Assistant.
 
-`compare_runs` compares each run's two files and takes the runs together:
+`compare_runs` compares the files of each run, two conditions at a time, and takes the runs together:
 
 - **Over the runs**: each share of section 7 (preferred term, preferred or admitted, with a forbidden term,
-  consistent and mixed entries), without and with the termbase, and the change: the mean, the lowest and highest run,
+  consistent and mixed entries) in both conditions, and the change: the mean, the lowest and highest run,
   and a 95% confidence interval.  When the change's interval includes 0, the runs don't show an effect.
 - **By entry**: the change in the preferred term's share by entry, as in section 7, with the runs added together: an
   entry counts once, however many runs there are.
-- **Each run**: its own figures, the pairs that gained and lost the preferred term with the termbase, and a sign test
+- **Each run**: its own figures, the pairs that gained and lost the preferred term in the second condition, and a sign test
   on them (McNemar's test).  A small p means the split is unlikely to be chance.  This test counts every pair as separate
   evidence, also the pairs of one entry, so its p is often much smaller than the one by entry.
 - **Added and extra terms**: the terms the source doesn't have (section 7), in a run: the mean, and the lowest and highest
@@ -850,8 +856,9 @@ come last.  For more, ask the Assistant.
   differ, beside the same figures between the two conditions.  When the conditions differ no more than two runs of the
   same condition do, the difference is the model's own variation.  Two runs with wrong entries also differ because each
   has another set of them.
-- **Warnings**: a model name that changed between runs, a termbase changed since the translations were made, runs left
-  out and segments left untranslated.
+- **Warnings**: a language whose inflected terms aren't recognised (section 12), a run that isn't finished, a model name
+  that changed between runs, a termbase changed since the translations were made, a condition without the one it is
+  compared with, runs left out and segments left untranslated.  With one run, the short answer has a warning about that too.
 
 A run with more than two conditions has several comparisons: each condition with the one it is meant to be compared with,
 so `with` against `without`, and all the others against `with`.  They come first, side by side.  The more comparisons
@@ -894,17 +901,19 @@ scores don't show a difference.  Segments without a reference are left out and l
 The scores measure closeness to one reference, not whether a translation is right.  When the reference uses the
 termbase's terms, using them raises the score by itself.  The blind review remains the measure of quality.
 
-To score two files of your own, name them in place of the run and give the languages.
+To score two files of your own, name them in place of the run and give the languages as locales or codes (en-GB or en).
+There is no termbase here, so a termbase's name for a language, such as English, isn't accepted.
 
 ### What is recorded
 
 `run.json`, in the run's folder, records what was sent and what came back, so the experiment can be described and
 repeated: the provider, the model asked for and **the model name each response gave**, the address, the settings, the
 exact instructions of each condition, the entries drawn for `unrelated` and their seed, the terms sent for `whole`, the
-wrong entries of each run and whose terms they were given, the definitions and notes sent for `definitions`, the
-examples sent for `inflected`, the segments sent again for `repair` and the entries missing in them, the source's and termbase's SHA-256 (which show whether a file changed between runs), the tokens used, the time taken and
-the segments that failed.  If the model name returned changes between runs, the service changed models during the
-experiment.
+wrong entries of each run and whose terms they were given, the entries whose forbidden terms `noforbidden` leaves out,
+the definitions and notes sent for `definitions`, the examples sent for `inflected`, the segments sent again for
+`repair` and the entries missing in them, the source's and termbase's SHA-256 (which show whether a file changed between
+runs), the tokens used, the time taken and the segments that failed.  If the model name returned changes between runs,
+the service changed models during the experiment.
 
 If vocabula closes during a run, the run stops.  The files finished before that are complete and stay, and the status
 shows that the run stopped with the server.
@@ -962,15 +971,17 @@ Entries used: 3 of 4; can't be checked (no preferred German (DE-DE) term): 0.
 Entries in segments: used 4, inflected 1, admitted 0, not used 2.
 ```
 
-It goes on with a table per file, every entry used with its outcome counts and the target terms it was rendered by,
-the findings to review with their source and target text, the mixed entries, and the readiness findings.
+For a Studio project, it goes on with a table of the files.  Then come every entry used with its outcome counts and the
+target terms it was rendered by, the findings to review with their source and target text, the mixed entries, and the
+readiness findings.
 
 ## 11. Reading the results
 
-- **Matching is by words.**  Case, accents, widths and dashes are folded as vocabula's search folds them.  A term
-  counts when its words are in the segment in order, whatever separates them (a space or a hyphen), or in another
-  form by the language's stemmer.  "Netz-Kabel" isn't "Netzkabel": one is two words, the other one.  Some languages
-  have no stemmer (section 12).
+- **Matching is by words.**  Case, widths and dashes make no difference.  A term counts when its words are in the segment
+  in order, whatever separates them (a space or a hyphen), or in another form by the language's stemmer.  "Netz-Kabel"
+  isn't "Netzkabel": one is two words, the other one.  Some languages have no stemmer (section 12).
+- **Accents count**: "Druckér" isn't "Drucker".  In German, a word that differs only by an umlaut can count as another
+  form, such as "Drücker" for "Drucker".
 - **A segment counts once per entry**, however often the term is in it.
 - **Not used is not an error.**  It means the term wasn't found.  A synonym, a pronoun or a rephrasing all give Not
   used.  A person decides, in the review workbook.
@@ -999,13 +1010,13 @@ the findings to review with their source and target text, the mixed entries, and
 ## 12. Languages and regions
 
 - A language can be given as the termbase names it (English), as a locale (EN-GB) or as a code (en).  A code works
-  when only one of the termbase's languages has it.
+  when only one of the termbase's languages has it.  Automatic scores (section 8) take only a locale or a code.
 - A Studio project, package or `.sdlxliff` gives its own languages when you leave them out.  A project with more than
   one target language needs the target given, except before translation, where the target is optional.  Comparing two
   translations always needs both languages.
 - A file's languages match the termbase's by language, whatever the region: an en-GB document is checked against a
   termbase whose English is EN-US.  When the regions differ, a line in the answer and the report gives both, for example
-  "Regions differ: the document is en-GB to de-DE; the termbase has EN-US and DE-DE."
+  "Regions differ: the document is en-GB to de-DE; the termbase has EN-US and DE-DE.  Terms were matched by language."
 - A language in another script is another language: a Traditional Chinese file (zh-TW) isn't checked against a termbase
   whose Chinese is Simplified (ZH-CN), nor Serbian in Latin script against Serbian in Cyrillic.  The check stops and
   names the termbase's languages.
@@ -1059,9 +1070,18 @@ The Lab stops with a message that explains what to do.  The Assistant passes it 
 | An OpenAI-compatible service needs its address | Give it, such as `http://localhost:11434/v1/` for Ollama. |
 | The Anthropic API takes no temperature or seed | Ask again without them. |
 | The condition 'whole' would send … entries | The termbase has more entries than the limit.  Ask for a higher one if the cost is right, use a smaller termbase, or leave the condition out. |
+| There is no condition '…' | The message lists the conditions.  Ask again with one of those names. |
+| There is no entry to draw for the condition 'unrelated' | Use a termbase with more entries or a smaller batch size, or leave the condition out. |
+| No entry found in … has a deprecated or superseded target term | `noforbidden` would be the same as `with`.  Leave it out, or use a termbase that has such terms. |
+| No entry found in … has a definition or a note | `definitions` would be the same as `with`.  Leave it out, or use a termbase that has them. |
+| The condition 'inflected' needs examples of terms fitted into sentences | Give the full path of the text file with your examples (section 8). |
+| There is no file with examples at …, or … isn't a plain text file in UTF-8, or … is too long | Check the path, save the file with the encoding UTF-8, and keep it to 4,000 characters. |
+| The condition 'repair' corrects the translation of 'without' in the same run | Name `without` too, and `with` to compare it with. |
 | No entry can be made wrong for … | Every other entry is in the same segments, or its target terms are too close.  Use a termbase with more entries, or leave the condition out. |
 | There is no run …, or no run.json in … | Give the run's ID or folder as the Assistant gave it.  If you don't have it, look in the `runs` folder (section 10). |
 | There is no termbase at …, where the run had it | The termbase has moved since the run.  Give its path now. |
+| The run in … has one condition only | There is nothing to compare.  Translate again with `without` and `with`.  The files of `without` alone are for the plan. |
+| The run in … has no condition '…' to compare the others with | The baseline isn't in that run.  The message lists the conditions it has. |
 | No run in … has both of its files translated | The run stopped early, or its segments failed.  Ask how the run went, then translate again. |
 | compare_translations compares two files, not Studio projects | Give the `.sdlxliff` or `.tmx` file of each translation. |
 | … is one of the translations compared | The reference has to be another file: a person's translation of the same source.  Or leave it out. |
@@ -1075,6 +1095,7 @@ The Lab stops with a message that explains what to do.  The Assistant passes it 
 | No segment is classified in all of … | The reviewers of one comparison have no finished segment in common.  Have one finished, or leave it out. |
 | … name the same two translations but differ in segment … | A text was changed in one of the workbooks.  Copy that reviewer's choices into a copy of the original. |
 | … have different severity weights | The weights on the Settings sheets differ.  Set the same ones in every workbook, then combine again. |
+| … compares '…' with '…' and … compares '…' with '…' | The workbooks are of different conditions.  Combine those of the same two conditions, the same one first. |
 | … compare the same two translations the other way round | One comparison had the translations in the other order.  Compare them again with the same one first. |
 | The … sheet has lost its list, or has no … column | The review workbook's layout was changed.  Copy the reviewer's choices into the workbook as the Lab wrote it. |
 | There is nothing to sample | No translated segment has a source term whose entry can be checked.  Check that the termbase and the languages are the right ones. |

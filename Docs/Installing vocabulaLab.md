@@ -6,7 +6,8 @@ translation against a termbase.  This guide installs a release and connects it.
 ## 1. What you need
 
 - Windows x64.
-- vocabula 0.1.2 or later.
+- vocabula 0.1.2 or later.  From 0.1.9, it also shows the short answers that the Lab writes itself when you compare
+  translations or runs.
 - The .NET 10 Runtime for Windows x64.  The .NET Desktop Runtime 10 includes it.  If you aren't sure, install it from
   Microsoft's .NET download page; installing it again does no harm.
 - Access to the vocabulaLab repository on GitHub.  The repository's owner sends the invitation; accept it from the
@@ -65,9 +66,12 @@ The other checks, in your own words:
   threshold, such as 99, if you want pass or fail.  For the sample, you get how often the check is wrong.
 - **Combine several blind reviews**, from more than one reviewer, run or text: the difference over all of them, and how
   far the reviewers agree.
-- **Translate with an LLM**, without and with the termbase, for an experiment: name the service and the model.  This
-  needs a key in the server's Environment (section 3), sends the source text to that service and costs money.  It
-  runs in the background; ask the Assistant how it is going.
+- **Plan an experiment**: whether a text has enough terms that can improve to show an effect, before you pay for a
+  translation.
+- **Translate with an LLM**, without and with the termbase, for an experiment: name the service and the model.  The help
+  has other conditions you can name, such as the whole termbase or unrelated terms as a control (section 8).  This needs
+  a key in the server's Environment (section 3), sends the source text and the terms for it to that service and costs
+  money.  It runs in the background; ask the Assistant how it is going.
 - **Compare all the runs** of a translation run: the termbase's effect over the runs, and how much the model varies by
   itself.  This takes a reference too.
 - **Score translations** against a person's translation of the same source: a whole translation run, or two files.
