@@ -28,7 +28,7 @@ around it.  Never draw a conclusion about quality from the first alone.
 ## 2. What you need
 
 - vocabula with vocabulaLab connected (`Installing vocabulaLab.pdf`).  The server's status should read "Connected,
-  14 tools".  With fewer, your copy is older than this guide, and some of the tools it uses are missing.
+  15 tools".  With fewer, your copy is older than this guide, and some of the tools it uses are missing.
 - A key for an LLM service: Anthropic, OpenAI, or a service that takes OpenAI's requests.  Put it in the server's
   Environment in vocabula, never in the chat (the help, section 8).
 - Three files, described in section 3: a source text, a termbase and a reference translation.
@@ -490,7 +490,7 @@ terminology to improve.
 
 | What you see | What to do |
 |---|---|
-| The server shows fewer than 14 tools | Install the newest release of the Lab. |
+| The server shows fewer than 15 tools | Install the newest release of the Lab. |
 | Many segments fail, or replies are cut off | Ask for smaller batches.  With Ollama, the default context is small: set the environment variable `OLLAMA_CONTEXT_LENGTH` to 8192 or more and start Ollama again. |
 | A model on your own computer takes minutes for each batch | It may be a model that reasons before it answers.  Use one that doesn't, or turn reasoning off in the model. |
 | "More than one model name" | The service changed the model during the run.  Name a dated version of the model if the service has one, and start again. |

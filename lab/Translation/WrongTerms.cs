@@ -94,6 +94,12 @@ public sealed class WrongTerms
         return Enumerable.Range(first, Math.Min(Asked(share), _order.Count)).Select(i => _order[i % _order.Count]).ToHashSet();
     }
 
+    /// <summary>
+    /// The first entries of the order, as many as asked for or as there are, each with the entry it takes its terms from: in
+    /// a draw for one run, a share's entries are the first ones too.
+    /// </summary>
+    internal IReadOnlyList<(int Entry, SegmentTerm From)> First(int count) => _order.Take(count).Select(e => (e, _from[e])).ToList();
+
     /// <summary>A segment's terms with those of the wrong entries replaced.</summary>
     internal IReadOnlyList<SegmentTerm> Replace(IReadOnlyList<SegmentTerm> terms, IReadOnlySet<int> wrong) =>
         terms.Select(t => wrong.Contains(t.Entry) ? _from[t.Entry] with { Entry = t.Entry, Source = t.Source } : t).ToList();
