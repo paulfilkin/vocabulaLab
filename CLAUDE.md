@@ -1,8 +1,8 @@
 # vocabulaLab - project instructions
 
-vocabulaLab is a private MCP server (stdio) for terminology research on vocabula's termbases.  vocabula's Assistant,
+vocabulaLab is an MCP server (stdio) for terminology research on vocabula's termbases.  vocabula's Assistant,
 or any MCP client, calls its tools; it reads `.ttb` termbases and documents through vocabula's own library and writes
-reports.  It is private: nothing about it goes into vocabula's public repository, issues or pull requests.
+reports.  Nothing about it goes into vocabula's repository, issues or pull requests.
 
 Read `Docs/Design/TDD_vocabulaLab.md` before changing anything structural.  The research is in `Docs/Research/` (local
 only).  A `CLAUDE.local.md` beside this file, where there is one, adds instructions for this computer.
@@ -72,10 +72,10 @@ It gives five lines with a total, one for each process.  The last process runs e
 
 ## Releases
 
-Not multifariousRelease: the Lab is private and never goes to the website.  A release is a version tag (`v0.1.0`) on
+Not multifariousRelease.  A release is a version tag (`v0.1.0`) on
 `main`, pushed by name (`git push origin v0.1.0`) only when Paul asks.  `.github/workflows/release.yml` builds it
 against vocabula's `main`, publishes a framework-dependent single-file exe with the tag's version, and attaches the zip
-to a GitHub release, visible only to people with access.  The zip holds `VocabulaLab.exe`, `e_sqlite3.dll`,
+to a public GitHub release.  The zip holds `VocabulaLab.exe`, `e_sqlite3.dll`,
 `Installing vocabulaLab.pdf`, `vocabulaLab Help.pdf` and `Testing terminology with an LLM.pdf`.  Testers install from there: `Docs\Installing vocabulaLab.md`.
 The server reports its exe's version to clients, so a release reports the tag's number; nothing is set by hand.
 

@@ -2,7 +2,7 @@
 
 ## 1. Purpose
 
-A private MCP server for terminology research on vocabula's termbases.  The research stays out of vocabula's public
+An MCP server for terminology research on vocabula's termbases.  The research stays out of vocabula's public
 repository; vocabula reaches it as it reaches any other MCP server (vocabula TDD 12.9).  The server does the measuring
 itself and deterministically; the AI model only calls it and talks about the results.  For an experiment, it can also
 have a source translated by an LLM service (section 7).
