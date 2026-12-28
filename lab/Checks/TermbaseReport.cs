@@ -5,12 +5,19 @@ namespace VocabulaLab.Checks;
 /// <summary>
 /// A termbase checked against texts, in words (#122): the summary for the model and the Markdown report.  The report has
 /// every figure but the entries never found, which can be tens of thousands: those are in the workbook
-/// (<see cref="TermbaseWorkbook"/>).
+/// (<see cref="TermbaseWorkbook"/>).  With a target language (#123), each also has what the translations have for the
+/// entries.  The summary gives only the places of the segments, as the help tells the person that the model doesn't see
+/// their texts.
 /// </summary>
 public static partial class Report
 {
     /// <summary>The entries listed in the report as the most frequent ones, and the values of a field.</summary>
     private const int MostFrequentListed = 50, ValuesListed = 20;
+
+    /// <summary>The entries to review listed in the report, those named in the short answer, and the entries with the same term named beside one.</summary>
+    private const int ToReviewListed = 50, ToReviewNamed = 5, SameTermNamed = 5;
+
+    private const string LowShareNote = "A low share isn't proof against the entry: the translation can have a pronoun, a shorter form or a right synonym, and the text can mean another sense or another word with the same stem.";
 
     private const string NotFoundNote = "An entry that isn't found isn't a bad entry: it can be rare or new, or be there to steer writers, and the texts can be too few or the wrong ones for it.";
 
@@ -51,8 +58,18 @@ public static partial class Report
             foreach (var e in most.Take(top)) sb.Append("- ").Append(EntryCountLine(e)).Append('\n');
             sb.Append(GeneralNote).Append('\n');
         }
+        if (r.TargetLanguage is not null)
+        {
+            sb.Append(Invariant, $"\nThe translations into {r.TargetLanguage}:\n");
+            foreach (var line in TranslationFigures(r)) sb.Append("- ").Append(line).Append('\n');
+            if (r.ToReview is { Count: > 0 } review)
+            {
+                sb.Append(Invariant, $"\nEntries to review, the lowest share first (of {Thousands(review.Count)}):\n");
+                foreach (var e in review.Take(top)) sb.Append("- ").Append(ReviewLine(e)).Append('\n');
+            }
+        }
         sb.Append(Invariant, $"\nTexts (of {Thousands(r.Texts.Count)}):\n");
-        foreach (var t in r.Texts.Take(top)) sb.Append(Invariant, $"- {t.Name}: {Many(t.Segments, "segment")}{(r.WordsCounted ? $", {Many(t.Words, "word")}" : "")}, {Thousands(t.WithTerms)} with a termbase term\n");
+        foreach (var t in r.Texts.Take(top)) sb.Append(Invariant, $"- {t.Name}: {Many(t.Segments, "segment")}{(r.WordsCounted ? $", {Many(t.Words, "word")}" : "")}, {Thousands(t.WithTerms)} with a termbase term{(r.TargetLanguage is null ? "" : t.Translations is { } x ? $", {Many(x.Counted, "translation")} counted" : $", no translations counted: {t.NoTranslations}")}\n");
         void Files(string title, IReadOnlyList<LeftOutText> files)
         {
             if (files.Count == 0) return;
@@ -129,9 +146,17 @@ public static partial class Report
         }
         else sb.Append("No entry is in the texts.\n");
 
+        if (r.TargetLanguage is not null) TranslationsMarkdown(sb, r);
+
         sb.Append(Invariant, $"\n## Texts\n\n| Text | Segments |{(r.WordsCounted ? " Words |" : "")} With a termbase term | Share |{(r.Untranslated > 0 ? " Without a translation, left out |" : "")}\n|---|---|{(r.WordsCounted ? "---|" : "")}---|---|{(r.Untranslated > 0 ? "---|" : "")}\n");
         foreach (var t in r.Texts)
             sb.Append(Invariant, $"| {Cell(t.Name)} | {Thousands(t.Segments)} |{(r.WordsCounted ? $" {Thousands(t.Words)} |" : "")} {Thousands(t.WithTerms)} | {ShareOf(t.WithTerms, t.Segments)} |{(r.Untranslated > 0 ? $" {Thousands(t.Untranslated)} |" : "")}\n");
+        if (r.TargetLanguage is not null)
+        {
+            sb.Append(Invariant, $"\n### Their translations into {r.TargetLanguage}\n\n| Text | Counted | Not translated | Not finished | Why none |\n|---|---|---|---|---|\n");
+            foreach (var t in r.Texts)
+                sb.Append(t.Translations is { } x ? string.Create(Invariant, $"| {Cell(t.Name)} | {Thousands(x.Counted)} | {Thousands(x.Untranslated)} | {Thousands(x.NotFinished)} | |\n") : $"| {Cell(t.Name)} | | | | {Cell(t.NoTranslations ?? "")} |\n");
+        }
 
         void Files(string title, IReadOnlyList<LeftOutText> files)
         {
@@ -151,8 +176,10 @@ public static partial class Report
     {
         sb.Append(Invariant, $"Termbase: {r.Termbase}{end}");
         sb.Append(Invariant, $"Language: {r.Language}{end}");
+        if (r.TargetLanguage is not null) sb.Append(Invariant, $"Target language: {r.TargetLanguage}{end}");
         sb.Append(Invariant, $"Texts given: {string.Join("; ", r.Given)}{end}");
         if (r.Regions is not null) sb.Append(r.Regions).Append(end);
+        if (r.TargetRegions is not null) sb.Append(r.TargetRegions).Append(end);
         WordFormLines(sb, r.FormWarnings, end);
         sb.Append(Invariant, $"Texts read: {Thousands(r.Texts.Count)}, with {Size(r)}.{end}");
         sb.Append(Invariant, $"Segments with at least one termbase term: {Thousands(r.SegmentsWithTerms)} ({ShareOf(r.SegmentsWithTerms, r.Segments)}).{end}");
@@ -175,6 +202,74 @@ public static partial class Report
         yield return r.ForbiddenTerms == 0 ? NoForbiddenMarked
             : forbidden.Count == 0 ? $"Forbidden terms still in use: none of the {Thousands(r.ForbiddenTerms)}."
             : $"Forbidden terms still in use: {Thousands(forbidden.Count)} of {Thousands(r.ForbiddenTerms)}.  Most often: {string.Join("; ", forbidden.Take(3).Select(ForbiddenText))}.";
+    }
+
+    /// <summary>What the translations have for the entries, a line each: the summary, the short answer and the report have the same ones.</summary>
+    private static IEnumerable<string> TranslationFigures(TermbaseCheckResult r)
+    {
+        var leftOut = new[]
+        {
+            r.NotTranslated > 0 ? $"{Thousands(r.NotTranslated)} without a translation" : null,
+            r.NotFinished > 0 ? $"{Thousands(r.NotFinished)} not finished in Studio (drafts and rejected ones that aren't locked)" : null,
+        }.OfType<string>().ToList();
+        var left = leftOut.Count == 0 ? "" : $"  Segments left out: {string.Join("; ", leftOut)}.";
+        var without = r.Texts.Count(t => t.Translations is null);
+        if (r.Translated == 0) yield return $"No translation into {r.TargetLanguage} counts, so there are no shares.{left}";
+        else yield return $"Translated segments counted: {Thousands(r.Translated)}, in {Many(r.Texts.Count(t => t.Translations is { Counted: > 0 }), "text")}.{left}";
+        if (without > 0) yield return $"Texts without translations from {r.Language} into {r.TargetLanguage}: {Thousands(without)} of {Thousands(r.Texts.Count)}.  The report has the reasons.";
+        if (r.Translated == 0) yield break;
+
+        var entries = r.InTranslated;
+        if (entries.Count == 0) yield return "No entry with a preferred target term is in the translated segments.";
+        else
+        {
+            var all = entries.Select(e => e.Translations!).ToList();
+            var places = all.Sum(t => t.Segments);
+            yield return $"With the preferred term: {ShareOf(all.Sum(t => t.WithPreferred), places)} of {Many(places, "place")}, a place being a segment and an entry in it.  With an admitted term: {ShareOf(all.Sum(t => t.Admitted), places)}; with only a forbidden term: {ShareOf(all.Sum(t => t.OnlyForbidden), places)}; with none of them: {ShareOf(all.Sum(t => t.None), places)}."
+                + (all.Sum(t => t.ForbiddenBeside) is > 0 and var beside ? $"  Places with a forbidden term beside a preferred or admitted one: {Thousands(beside)}." : "");
+            var (often, review) = (all.Count(t => t.Segments >= EntryTranslations.FewestSegments), r.ToReview);
+            yield return $"Entries that can be checked, in at least {EntryTranslations.FewestSegments} translated segments: {Thousands(often)}"
+                + (often == 0 ? ", so there are none to review." : $".  To review, with the preferred term in fewer than 50% of their segments: {(review.Count == 0 ? "none." : Thousands(review.Count))}")
+                + (review.Count == 0 ? "" : $".  The lowest: {string.Join("; ", review.Take(ToReviewNamed).Select(e => $"{FoundNames(e)} ({PreferredText(e)}) {Rate(e.Translations!.Share)} of {Thousands(e.Translations.Segments)}"))}.  {LowShareNote}");
+        }
+        if (r.NotCheckable is { Count: > 0 } not) yield return $"Entries in the translated segments that can't be checked, as they have no preferred target term: {Thousands(not.Count)}.";
+    }
+
+    private static string PreferredText(EntryCount e) => $"preferred {string.Join(", ", e.Translations!.Preferred)}";
+
+    /// <summary>An entry to review, with the place of its first segment without the preferred term, but not the segment.</summary>
+    private static string ReviewLine(EntryCount e)
+    {
+        var t = e.Translations!;
+        return $"entry {e.Entry.ToString(Invariant)}, {FoundNames(e)} ({PreferredText(e)}): {Rate(t.Share)} of {Many(t.Segments, "segment")}; admitted {Thousands(t.Admitted)}, only forbidden {Thousands(t.OnlyForbidden)}, none {Thousands(t.None)}"
+            + (t.SourceInOtherForm == 0 ? "" : $"; the source term in another form in {Thousands(t.SourceInOtherForm)}")
+            + (t.SameTerm.Count == 0 ? "" : $"; the same source term as entry {SameTermText(t)}")
+            + $"; first without it in {t.Missed[0].Text} {t.Missed[0].Location}";
+    }
+
+    private static string SameTermText(EntryTranslations t) => string.Join(", ", t.SameTerm.Take(SameTermNamed).Select(e => e.ToString(Invariant)))
+        + (t.SameTerm.Count > SameTermNamed ? $" and {Thousands(t.SameTerm.Count - SameTermNamed)} more" : "");
+
+    /// <summary>The report's part on the translations: the figures, the entries to review and their first segments without the preferred term.</summary>
+    private static void TranslationsMarkdown(StringBuilder sb, TermbaseCheckResult r)
+    {
+        sb.Append(Invariant, $"\n## How often the translations into {r.TargetLanguage} follow the entries\n\n");
+        foreach (var line in TranslationFigures(r)) sb.Append("- ").Append(line).Append('\n');
+        if (r.ToReview is not { Count: > 0 } review) return;
+
+        var listed = review.Take(ToReviewListed).ToList();
+        sb.Append("\n### Entries to review\n\nThe lowest share first.  Two columns can explain a low share: the segments whose source has the entry only in another form, which can be another word, and the other entries with the same source term, which the text can mean instead.\n\n");
+        sb.Append("| Entry | Source terms found | Preferred target term | Segments | With the preferred term | Share | Admitted | Only forbidden | None | Source in another form | Same source term as entry |\n|---|---|---|---|---|---|---|---|---|---|---|\n");
+        foreach (var e in listed)
+        {
+            var t = e.Translations!;
+            sb.Append(Invariant, $"| {e.Entry} | {Cell(FoundNames(e))} | {Cell(string.Join("; ", t.Preferred))} | {Thousands(t.Segments)} | {Thousands(t.WithPreferred)} | {Rate(t.Share)} | {Thousands(t.Admitted)} | {Thousands(t.OnlyForbidden)} | {Thousands(t.None)} | {Thousands(t.SourceInOtherForm)} | {SameTermText(t)} |\n");
+        }
+        if (review.Count > ToReviewListed) sb.Append(Invariant, $"\nThe first {ToReviewListed} of {Thousands(review.Count)}.  The workbook marks them all.\n");
+        sb.Append(Invariant, $"\n### Their first segments without the preferred term\n\n| Entry | Preferred target term | Place | Segment | Translation |\n|---|---|---|---|---|\n");
+        foreach (var e in listed)
+            foreach (var m in e.Translations!.Missed)
+                sb.Append(Invariant, $"| {e.Entry} | {Cell(string.Join("; ", e.Translations.Preferred))} | {Cell($"{m.Text} {m.Location}")} | {Cell(m.Segment)} | {Cell(m.Translation)} |\n");
     }
 
     /// <summary>The share of the terms never found or rare, or why rare terms aren't given.</summary>

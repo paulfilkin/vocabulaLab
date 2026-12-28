@@ -241,7 +241,7 @@ public static class AfterCheck
     }
 
     /// <summary>The outcome in one target text, and the target term found: preferred as it is, preferred inflected, admitted.</summary>
-    private static (TermOutcome, string?) Judge(TranslationTestItem item, string text, CultureInfo culture, Stemmer? stemmer)
+    internal static (TermOutcome, string?) Judge(TranslationTestItem item, string text, CultureInfo culture, Stemmer? stemmer)
     {
         foreach (var p in item.Preferred)
             if (TranslationCheck.Contains(text, p, culture, DocumentCheck.AsItIs(p, culture)) is not null) return (TermOutcome.Used, p);
@@ -254,7 +254,7 @@ public static class AfterCheck
     }
 
     /// <summary>A term in a text as it is or, with a stemmer, inflected.</summary>
-    private static bool Has(string text, string term, CultureInfo culture, Stemmer? stemmer) =>
+    internal static bool Has(string text, string term, CultureInfo culture, Stemmer? stemmer) =>
         TranslationCheck.Contains(text, term, culture, DocumentCheck.AsItIs(term, culture)) is not null
         || (stemmer is not null && TranslationCheck.Contains(text, term, culture, stemmer) is not null);
 

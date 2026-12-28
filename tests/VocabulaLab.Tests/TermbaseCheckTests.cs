@@ -526,7 +526,7 @@ public sealed class TermbaseCheckTests : IDisposable
         Assert.Equal("There is no text in English (EN-GB) to check.  empty.txt: It has no text.", Refused(_termbase, [empty], "en"));
         // The tool gives the person the same sentence.
         Assert.Equal("There is no text in English (EN-GB) to check.  empty.txt: It has no text.",
-            Assert.Throws<McpException>(() => TermbaseTools.CheckTermbase(_termbase, [empty], "en", Cancel)).Message);
+            Assert.Throws<McpException>(() => TermbaseTools.CheckTermbase(_termbase, [empty], "en", cancellationToken: Cancel)).Message);
     }
 
     // ---- the answer, the report and the workbook ----
@@ -536,7 +536,7 @@ public sealed class TermbaseCheckTests : IDisposable
     {
         Manual();
 
-        var parts = TermbaseTools.CheckTermbaseForPerson(_termbase, [_texts], "en", Cancel).Content.Cast<TextContentBlock>().ToList();
+        var parts = TermbaseTools.CheckTermbaseForPerson(_termbase, [_texts], "en", cancellationToken: Cancel).Content.Cast<TextContentBlock>().ToList();
 
         Assert.Equal(2, parts.Count);
         Assert.Equal([Role.User, Role.Assistant], parts[0].Annotations!.Audience!);

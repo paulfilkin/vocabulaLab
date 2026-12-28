@@ -1111,10 +1111,11 @@ three conditions, with their corrected tests and another baseline.
 The COMET file in the tests is made by them, in the format in COMET's own source.  By hand, `comet-score` was run on the
 December 2026 translations and its file read back.
 
-## 9. A termbase against texts (`lab/Checks/Texts.cs`, `TermbaseCheck.cs`, `TermbaseReport.cs`, `TermbaseWorkbook.cs`, `ShortAnswer.cs`; tool `check_termbase`) (#122)
+## 9. A termbase against texts (`lab/Checks/Texts.cs`, `TermbaseCheck.cs`, `TermbaseReport.cs`, `TermbaseWorkbook.cs`, `ShortAnswer.cs`; tool `check_termbase`) (#122, #123)
 
-`check_termbase(termbase, texts, language)` shows which entries a collection of texts uses in one of the termbase's
-languages, how often, and which it never uses.  It is a tool of its own and not a mode of `check_document`: it takes many
+`check_termbase(termbase, texts, language, targetLanguage?)` shows which entries a collection of texts uses in one of the
+termbase's languages, how often, and which it never uses.  With a target language, it also shows how often the
+translations use each entry's preferred term; without one, the results have nothing about translations.  It is a tool of its own and not a mode of `check_document`: it takes many
 texts and one language, and its results are about the termbase.  It calls no service.
 
 **The texts** (`Texts`): files, folders with their subfolders, and Studio projects and packages, in any mix.  They are read
@@ -1135,6 +1136,11 @@ one at a time, so that only one is in memory.
 - **What isn't read**: a file that its reader refuses for any reason, one without text in the language, a path that isn't
   there and a file that a project lists but isn't there are named with the reason, and the check goes on.  Files of other
   kinds in a folder are counted by extension.  With no text at all, the check is refused, with the first five reasons.
+- **With a target language**, a project is read in that language first, and of the files of one document (a.docx.sdlxliff in
+  French and in German) the one translated into it.  Its locale is chosen as the side's is.  A text without translations
+  from the language into it counts for the terms only, and the report has the reason: a document, a file translated in the
+  other direction or into another language, two target languages of which neither is the termbase's locale, or a project
+  that lacks the file.
 
 **The counts** (`TermbaseCheck`):
 
@@ -1162,11 +1168,35 @@ one at a time, so that only one is in memory.
 - The Lab can't recognise words of the general language, so the answer has the most frequent entries for the person to
   look through.
 
+**The translations** (`EntryTranslations`), with a target language:
+
+- **A place** is a translated segment and an entry in it, however often the entry's term is there.  `AfterCheck.Judge`
+  gives its outcome: the preferred term as it is, the preferred term in another form, an admitted term or none.  Those with
+  none are divided into those with a forbidden term and those without.  The five add up to the entry's translated segments.
+  A forbidden term beside a preferred or admitted one has a count of its own.  For one text whose translated segments all
+  count, the figures are those of `check_document` after translation.
+- **The segments that count** are vocabula's for pairing terms (`TermPairing.Counts`, `TranslatedOrLocked`): translated,
+  approved, signed off, or locked whatever the status, and every one of a TMX file.  Drafts and rejected segments are left
+  out and counted, and so are segments without a translation.  `check_document` counts drafts too, as it checks a
+  translation that is still being made.
+- **The share** is that of the preferred term, as it is or in another form.  The admitted terms' figure is beside it and
+  not in it, as an entry whose translators use the admitted term is one to look at.
+- **Not checked**: an entry without a preferred target term has only its number of segments and the reason, from
+  `DocumentCheck.Targets`.
+- **To review**: an entry whose share is below 50% in at least 5 translated segments, the lowest share first, then the most
+  segments.  Both limits are constants.  Each has its first three segments without the preferred term.
+- **Two hints** are beside each entry and change neither its share nor its place in the list: in how many segments the
+  source has it only in another form, which can be another word, and the other entries with the same source term, which the
+  text can mean instead.
+- **Refused**: a target language that is the language of the texts, and one in which no entry with a term in that language
+  has a term.  `FormWarnings` has the warning for a target language whose inflected terms aren't recognised.
+
 **Speed**: the entries are read and made ready once, on several threads.  For each text, `DocumentCheck.Index` gives its
 words, and an index from word to entries gives the entries it can have, which are then looked for on several threads.  An
 entry is on one thread at a time, so its counts need no lock.  Measured on 27 December 2026 with 37,759 English entries of
 an IATE termbase and 51,107 segments (1.1 million words), report and workbook included: 12 seconds for one TMX file and 23
 for the same text as 2,000 files.  On battery, where the computer ran at 60% of its clock speed, the one file took 49.
+On 28 December the one file took 15 seconds without a target language and 19 with Spanish as the target language.
 
 **Results**: the tool's result has two parts, as for `compare_runs` (section 7): `Report.ShortAnswer`, marked for the
 person, and `Report.Summary` for the model.  The report (`termbase_<termbase>_<yyyyMMdd-HHmmss>.md`) has all the figures,
@@ -1174,6 +1204,9 @@ every forbidden term in use with its first segment, the 50 most frequent entries
 can be tens of thousands, so they are only in the workbook beside it (`TermbaseWorkbook`, the same name and `.xlsx`): a
 row for every entry, the most frequent first, and a sheet that explains the columns.  Its rows are written one at a time
 (`OpenXmlWriter`).  `TermbaseTools.CheckTermbaseForPerson` is the tool, and `CheckTermbase` gives the full text by itself.
+With a target language, the short answer names 5 entries to review, the summary 15 and the report 50, with their segments;
+the workbook has 17 more columns and marks them all.  The summary has only the places of the segments, as the help tells
+the person that the model doesn't see their texts.
 
 **Tests** (`TermbaseCheckTests`, on a termbase and texts made there, with counts worked out by hand): occurrences as they
 are, in another form, twice in a segment, of several terms of an entry and never; a term inside a longer one; a forbidden
@@ -1184,6 +1217,14 @@ and files with one name and different texts; what isn't read; the refusals; the 
 the report, and the workbook with the SDK's validator.  Checked on the IATE termbase and the TMX above: the segments of
 each entry are those of `check_document` for all 5,490 entries found, and the occurrences of 120 terms are those of a
 separate count.
+
+`TermbaseTranslationsTests` has the translations: every outcome over two texts; the same figures as `check_document` for one
+text; drafts, rejected, locked and empty segments; a document, a file in the other direction and one in another language;
+one document in two languages; a project with two target languages; other regions; the limits of the review list and its
+order; the two hints; the warning for Polish; the refusals; the short answer, the summary without the segments' text, the
+report and the workbook; and the same counts with and without a target language.  Checked on the IATE termbase and the TMX
+above, English to Spanish: without a target language, the answer, report and workbook are those of the version before; for
+3,000 segments, the figures of all 1,638 entries are those of `check_document`.
 
 ## 10. Not built yet
 
