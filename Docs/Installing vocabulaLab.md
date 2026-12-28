@@ -9,8 +9,6 @@ translation against a termbase.  This guide installs a release and connects it.
 - The latest version of vocabula.  If you already have vocabula, update it first.
 - The .NET 10 Runtime for Windows x64.  The .NET Desktop Runtime 10 includes it.  If you aren't sure, install it from
   Microsoft's .NET download page; installing it again does no harm.
-- Access to the vocabulaLab repository on GitHub.  The repository's owner sends the invitation; accept it from the
-  email or from github.com/notifications.
 - Only to translate with an LLM: a key for Anthropic, OpenAI or a service that takes OpenAI's requests, or a model on
   your own computer, for example in Ollama.
 
