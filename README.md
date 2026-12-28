@@ -144,7 +144,7 @@ such as Polish and Czech, inflected terms aren't recognised, and the results hav
 
 **Results.**  The Assistant gets the headline figures, and the full reports and review workbooks go to
 `%LOCALAPPDATA%\vocabulaLab\reports\`.  Translation runs go in `runs\` under it.  `compare_translations`,
-`compare_runs` and `check_termbase` also give a short answer for you, which the Lab writes itself: vocabula 0.1.9 and later shows it in a frame,
+`compare_runs` and `check_termbase` also give a short answer for you, which the Lab writes itself: vocabula shows it in a frame,
 word for word.
 
 **What leaves your computer.**  `run_translations` sends the source text and the terms for it to the service you name,
@@ -154,9 +154,9 @@ service.  The Assistant's own model sees what you ask and the figures the tools 
 
 ## Getting started
 
-You need Windows x64, [vocabula](https://github.com/paulfilkin/vocabula) 0.1.2 or later (0.1.9 to see the Lab's short
-answers), and the [.NET 10 Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) for Windows x64 (the .NET Desktop
-Runtime 10 includes it).
+You need Windows x64, the latest version of [vocabula](https://github.com/paulfilkin/vocabula), and the
+[.NET 10 Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) for Windows x64 (the .NET Desktop Runtime 10
+includes it).
 
 1. Download the zip from the [latest release](https://github.com/paulfilkin/vocabulaLab/releases/latest), unblock it in
    its Properties and unpack it to a folder of your own.
