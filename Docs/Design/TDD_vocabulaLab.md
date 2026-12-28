@@ -105,7 +105,8 @@ input in another script is left out, as one the termbase lacks is.
   spaces or hyphens as the same.  The rest (`MissingTerm`: term, forms, occurrences, segments, files, the first
   segment) are ranked by occurrences, then segments, then C-value, up to the cap (`candidates`, default 30; 0 leaves
   them out, negative refused).  The result also counts the candidates found and those covered.  The summary lists the
-  15 most frequent, the report all of them; both say candidates are found by frequency, not judged.
+  15 most frequent, the report all of them; both explain that candidates are found by frequency, not judged.
+  `MissingTerms.Find` finds and ranks them, for a collection of texts too (section 9).
 - **Result**: segments read, segments with at least one term (coverage), entries in the termbase, entries used (most
   segments first), the readiness report, the missing terms.
 
@@ -1111,15 +1112,16 @@ three conditions, with their corrected tests and another baseline.
 The COMET file in the tests is made by them, in the format in COMET's own source.  By hand, `comet-score` was run on the
 December 2026 translations and its file read back.
 
-## 9. A termbase against texts (`lab/Checks/Texts.cs`, `TermbaseCheck.cs`, `TermbaseReport.cs`, `TermbaseWorkbook.cs`, `ShortAnswer.cs`; tool `check_termbase`) (#122, #123)
+## 9. A termbase against texts (`lab/Checks/Texts.cs`, `TermbaseCheck.cs`, `TermbaseReport.cs`, `TermbaseWorkbook.cs`, `MissingTerms.cs`, `ShortAnswer.cs`; tool `check_termbase`) (#122, #123, #124)
 
-`check_termbase(termbase, texts, language, targetLanguage?)` shows which entries a collection of texts uses in one of the
-termbase's languages, how often, and which it never uses.  With a target language, it also shows how often the
-translations use each entry's preferred term; without one, the results have nothing about translations.  It is a tool of its own and not a mode of `check_document`: it takes many
-texts and one language, and its results are about the termbase.  It calls no service.
+`check_termbase(termbase, texts, language, targetLanguage?, missingTerms?)` shows which entries a collection of texts uses
+in one of the termbase's languages, how often, which it never uses, and which terms of the texts no entry covers.  With a
+target language, it also shows how often the translations use each entry's preferred term, and suggests translations for
+the missing terms; without one, the results have nothing about translations.  It is a tool of its own and not a mode of
+`check_document`: it takes many texts and one language, and its results are about the termbase.  It calls no service.
 
 **The texts** (`Texts`): files, folders with their subfolders, and Studio projects and packages, in any mix.  They are read
-one at a time, so that only one is in memory.
+one at a time.  Only the segments' text is kept, for the missing terms, and with `missingTerms` `none` not even that.
 
 - **The side**: a bilingual file or project is read on the side whose locale is the language's, then on the side of the
   language whatever the region, the source before a target.  A project with two targets of the language, neither its
@@ -1191,12 +1193,47 @@ one at a time, so that only one is in memory.
 - **Refused**: a target language that is the language of the texts, and one in which no entry with a term in that language
   has a term.  `FormWarnings` has the warning for a target language whose inflected terms aren't recognised.
 
+**The missing terms** (`MissingTerms`), the terms the texts have and no entry covers:
+
+- They are found as `check_document` finds them (section 3): the same extraction, the same rule for what a term of the
+  termbase covers, and the same order.  For one document the two lists are the same.  The extraction counts over all the
+  texts, so every text's segments are kept until the last one is read.  A text is told from another by its place in the
+  collection, as two folders can each have a file of one name.
+- **Two lists**, terms of one word and of two or more, each with the most occurrences first.  In one list, the first ones
+  are nearly all words of the general language: on the texts below "shall, Article, may, Annex, accordance", where the
+  longer terms start "State aid, EEA Agreement, EFTA States, Norwegian authorities, fair value".  A language written
+  without spaces has one list, as a term's words can't be counted there.
+- **Suggested translations**, with a target language: vocabula's pairing (`TermPairing.Pair`, its defaults) over the
+  segments whose translation counts, up to three for each term, the best first.  Each has the number of translated
+  segments with both, out of the term's translated segments.  A term in fewer than two of those has none.  The number is
+  there because a suggestion can be wrong: in a trial, "países participantes" was suggested for "one", in 10 of 57.
+- **`missingTerms`**: `frequent`, the default, has the terms that occur at least twice.  `once` also has those that occur
+  once, apart from the others and only in the workbook, with their number in the answer.  `none` has no missing terms.
+- **Those that occur once** come from a second extraction, with sequences of up to five words from which those of up to
+  three are kept: 17,799 on the texts below.  With sequences of up to three words only there were 110,452, many of them
+  parts of a longer sequence ("Union must pay").  Extraction leaves out a sequence that is only inside a longer one, so a
+  term that occurs once in a running sentence can be missing: of the 8,626 words that occur once there and that no entry
+  covers, 4,897 are in a listed term.  These terms have no suggested translations, as pairing needs two segments.
+- Repeated segments count each time, as for the entries, so parts of a sentence that is repeated are listed too: 2,097 of the
+  80,871 terms on the texts below are in one repeated sentence only, none of them among the first 100.
+- Neither the terms nor the suggestions are judged, and the answer, the report and the workbook explain that.  Missing
+  terms by keyword, as in Warburton 2014, would need a reference word list for each language.
+- A term in capitals in the termbase covers the ordinary word too ("aid" with "AIDS"), as in `check_document`: the rule is
+  vocabula's, for term extraction as well.
+
 **Speed**: the entries are read and made ready once, on several threads.  For each text, `DocumentCheck.Index` gives its
 words, and an index from word to entries gives the entries it can have, which are then looked for on several threads.  An
 entry is on one thread at a time, so its counts need no lock.  Measured on 27 December 2026 with 37,759 English entries of
 an IATE termbase and 51,107 segments (1.1 million words), report and workbook included: 12 seconds for one TMX file and 23
 for the same text as 2,000 files.  On battery, where the computer ran at 60% of its clock speed, the one file took 49.
-On 28 December the one file took 15 seconds without a target language and 19 with Spanish as the target language.
+On 28 December the one file took 15 seconds without a target language and 19 with Spanish as the target language.  With the
+missing terms (#124), measured the same day with Spanish:
+
+| `missingTerms` | Time | Most memory | Workbook |
+|---|---|---|---|
+| `none` | 17 seconds | 0.4 GB | 6 MB |
+| `frequent` (80,871 terms) | 24 seconds | 0.9 GB | 30 MB |
+| `once` (17,799 more) | 32 seconds | 1.4 GB | 34 MB |
 
 **Results**: the tool's result has two parts, as for `compare_runs` (section 7): `Report.ShortAnswer`, marked for the
 person, and `Report.Summary` for the model.  The report (`termbase_<termbase>_<yyyyMMdd-HHmmss>.md`) has all the figures,
@@ -1207,6 +1244,10 @@ row for every entry, the most frequent first, and a sheet that explains the colu
 With a target language, the short answer names 5 entries to review, the summary 15 and the report 50, with their segments;
 the workbook has 17 more columns and marks them all.  The summary has only the places of the segments, as the help tells
 the person that the model doesn't see their texts.
+
+Of each list of missing terms, the short answer names 5 with the best suggestion, the summary 15 and the report 50 with
+their first segment.  The workbook has them all on the sheet Missing terms, with the forms, the first segment, its
+translation and the three suggestions, and those that occur once on the sheet Found once.
 
 **Tests** (`TermbaseCheckTests`, on a termbase and texts made there, with counts worked out by hand): occurrences as they
 are, in another form, twice in a segment, of several terms of an entry and never; a term inside a longer one; a forbidden
@@ -1225,6 +1266,13 @@ order; the two hints; the warning for Polish; the refusals; the short answer, th
 report and the workbook; and the same counts with and without a target language.  Checked on the IATE termbase and the TMX
 above, English to Spanish: without a target language, the answer, report and workbook are those of the version before; for
 3,000 segments, the figures of all 1,638 entries are those of `check_document`.
+
+`MissingTermsTests` has the missing terms: the counts over a memory and a document, with a term that an entry covers in two
+forms; the order; two files of one name; the same list as `check_document` for one document; Chinese; suggestions with
+their segments, three at most, and a term without one; those that occur once, and the other terms the same beside them;
+none; the short answer, the summary without the segments' text, the report and the workbook; the limits of the lists; and
+the tool's option.  Checked on the IATE termbase and the TMX above against the version before: `check_document` gives the
+same report with all 80,871 missing terms, and `check_termbase` with `none` the same answer, report and worksheets.
 
 ## 10. Not built yet
 

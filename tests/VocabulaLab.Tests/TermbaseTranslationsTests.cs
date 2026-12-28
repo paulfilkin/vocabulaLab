@@ -197,9 +197,9 @@ public sealed class TermbaseTranslationsTests : IDisposable
         Assert.All(without.Texts, t => Assert.Equal((null, null), (t.Translations, t.NoTranslations)));
         Assert.Equal(without.Entries.Select(e => (e.Entry, e.AsItIs, e.OtherForm, e.Segments, e.Texts, e.First)), with.Entries.Select(e => (e.Entry, e.AsItIs, e.OtherForm, e.Segments, e.Texts, e.First)));
         Assert.Equal(without.Texts, with.Texts.Select(t => t with { Translations = null }));
-        // The answer has the same lines, and then its own.
+        // The answer has the same lines, and then its own.  The missing terms gain suggestions: MissingTermsTests has those.
         Assert.DoesNotContain("translation", Report.ShortAnswer(without, null));
-        Assert.StartsWith(Report.ShortAnswer(without, null), Report.ShortAnswer(with, null));
+        Assert.StartsWith(Report.ShortAnswer(without with { Missing = null }, null), Report.ShortAnswer(with with { Missing = null }, null));
     }
 
     // ---- the segments that count ----
@@ -403,7 +403,7 @@ public sealed class TermbaseTranslationsTests : IDisposable
     [Fact]
     public void The_short_answer_has_the_figures_of_the_translations()
     {
-        var parts = TermbaseTools.CheckTermbaseForPerson(_termbase, LongManual(), "en", "de", Cancel).Content.Cast<TextContentBlock>().ToList();
+        var parts = TermbaseTools.CheckTermbaseForPerson(_termbase, LongManual(), "en", "de", cancellationToken: Cancel).Content.Cast<TextContentBlock>().ToList();
 
         Assert.Equal(2, parts.Count);
         var report = Assert.Single(Directory.GetFiles(DocumentTools.ReportFolder!, "termbase_Office_*.md"));
@@ -415,7 +415,7 @@ public sealed class TermbaseTranslationsTests : IDisposable
             - Entries that can be checked, in at least 5 translated segments: 1.  To review, with the preferred term in fewer than 50% of their segments: 1.  The lowest: power cable (preferred Netzkabel) 45.5% of 11.  A low share isn't proof against the entry: the translation can have a pronoun, a shorter form or a right synonym, and the text can mean another sense or another word with the same stem.
             - Entries in the translated segments that can't be checked, as they have no preferred target term: 2.
 
-            The workbook, with a row for every entry: {Path.ChangeExtension(report, ".xlsx")}
+            The workbook, with a row for every entry and for every term not in the termbase: {Path.ChangeExtension(report, ".xlsx")}
 
             The full report: {report}
 

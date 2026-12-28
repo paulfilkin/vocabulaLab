@@ -8,11 +8,14 @@ namespace VocabulaLab.Checks;
 /// <summary>
 /// The workbook beside a termbase check's report (#122): a row for every entry with a term in the language, those never
 /// found too, to sort and filter in Excel.  Its rows are written one at a time, as a termbase can have tens of thousands
-/// of entries.  With a target language (#123), more columns have what the translations have for each entry.
+/// of entries.  With a target language (#123), more columns have what the translations have for each entry.  The terms no
+/// entry covers (#124) have a sheet of their own, and so do those of them that occur once.
 /// </summary>
 public static class TermbaseWorkbook
 {
     public const string EntriesSheet = "Entries";
+    public const string MissingSheet = "Missing terms";
+    public const string OnceSheet = "Found once";
     public const string AboutSheet = "About";
 
     public static readonly string[] Columns =
@@ -29,6 +32,15 @@ public static class TermbaseWorkbook
         "First text without it", "First segment without it", "Its source", "Its translation",
     ];
 
+    /// <summary>The columns of the missing terms, and those that follow when there is a target language.</summary>
+    public static readonly string[] MissingColumns = ["Term", "Words", "Occurrences", "Segments", "Texts", "Forms", "First text", "First segment", "Its text"];
+    public static readonly string[] SuggestedColumns =
+        ["Its translation", "Translated segments", "Suggested translation 1", "Segments with both 1", "Suggested translation 2", "Segments with both 2", "Suggested translation 3", "Segments with both 3"];
+
+    /// <summary>The columns of the missing terms that occur once, and the one that follows when there is a target language.</summary>
+    public static readonly string[] OnceColumns = ["Term", "Words", "Text", "Segment", "Its text"];
+    public const string OnceTranslation = "Its translation";
+
     /// <summary>The most characters Excel takes in a cell.</summary>
     private const int LongestCell = 32767;
 
@@ -41,35 +53,71 @@ public static class TermbaseWorkbook
         book.AddNewPart<WorkbookStylesPart>().Stylesheet = ReviewWorkbook.Styles();
 
         var translations = r.TargetLanguage is not null;
-        string[] columns = translations ? [.. Columns, .. TranslationColumns] : Columns;
-        var range = $"A1:{ReviewWorkbook.ColumnName(columns.Length - 1)}{Math.Max(2, r.Entries.Count + 1).ToString(CultureInfo.InvariantCulture)}";
-        var entries = book.AddNewPart<WorksheetPart>();
-        using (var writer = OpenXmlWriter.Create(entries))
+        var sheets = new List<(string Name, WorksheetPart Part, string? Range)>
         {
-            writer.WriteStartElement(new Worksheet());
-            writer.WriteElement(new SheetViews(new SheetView(new Pane { HorizontalSplit = 2, VerticalSplit = 1, TopLeftCell = "C2", ActivePane = PaneValues.BottomRight, State = PaneStateValues.Frozen }) { WorkbookViewId = 0 }));
-            writer.WriteElement(new Columns(ReviewWorkbook.Widths([8, 40, 12, 18, 15, 10, 8, 18, 40, 23, 30, 30, 14, 26, 17, 18, 30, 18,
-                .. translations ? new[] { 40, 20, 23, 11, 30, 22, 27, 11, 24, 11, 30, 23, 26, 30, 24, 60, 60 } : []])));
-            writer.WriteStartElement(new SheetData());
-            writer.WriteElement(ReviewWorkbook.Row(1, columns.Select(c => ReviewWorkbook.Text(c, ReviewWorkbook.Bold))));
-            uint n = 2;
-            foreach (var e in r.Entries.OrderByDescending(e => e.Occurrences).ThenBy(e => e.Entry)) writer.WriteElement(ReviewWorkbook.Row(n++, e.Translations is { } t ? Cells(e).Concat(Cells(t)) : Cells(e)));
-            writer.WriteEndElement();
-            writer.WriteElement(new AutoFilter { Reference = range });
-            writer.WriteEndElement();
+            List(book, EntriesSheet, translations ? [.. Columns, .. TranslationColumns] : Columns,
+                [8, 40, 12, 18, 15, 10, 8, 18, 40, 23, 30, 30, 14, 26, 17, 18, 30, 18, .. translations ? new[] { 40, 20, 23, 11, 30, 22, 27, 11, 24, 11, 30, 23, 26, 30, 24, 60, 60 } : []],
+                frozen: 2, r.Entries.Count, r.Entries.OrderByDescending(e => e.Occurrences).ThenBy(e => e.Entry).Select(e => e.Translations is { } t ? Cells(e).Concat(Cells(t)) : Cells(e))),
+        };
+        if (r.Missing is { } missing)
+        {
+            sheets.Add(List(book, MissingSheet, translations ? [.. MissingColumns, .. SuggestedColumns] : MissingColumns,
+                [40, 8, 13, 11, 8, 40, 30, 14, 60, .. translations ? new[] { 60, 20, 40, 20, 40, 20, 40, 20 } : []],
+                frozen: 1, missing.Missing.Count, missing.Missing.Select(m => MissingCells(m, translations))));
+            if (missing.Once is { } once)
+                sheets.Add(List(book, OnceSheet, translations ? [.. OnceColumns, OnceTranslation] : OnceColumns, [40, 8, 30, 14, 60, .. translations ? new[] { 60 } : []],
+                    frozen: 1, once.Count, once.Select(m => OnceCells(m, translations))));
         }
 
         var about = book.AddNewPart<WorksheetPart>();
         about.Worksheet = new Worksheet(new Columns(ReviewWorkbook.Widths([28, 110])),
             new SheetData(About(r).Select((row, i) => ReviewWorkbook.Row((uint)i + 1, [ReviewWorkbook.Text(row.Name, ReviewWorkbook.Bold), Cut(row.Text, ReviewWorkbook.Wrap)]))));
+        sheets.Add((AboutSheet, about, null));
 
         book.Workbook.Append(
-            new Sheets(
-                new Sheet { Name = EntriesSheet, SheetId = 1, Id = book.GetIdOfPart(entries) },
-                new Sheet { Name = AboutSheet, SheetId = 2, Id = book.GetIdOfPart(about) }),
-            new DefinedNames(new DefinedName($"{EntriesSheet}!{Absolute(range)}") { Name = "_xlnm._FilterDatabase", LocalSheetId = 0, Hidden = true }));
+            new Sheets(sheets.Select((s, i) => new Sheet { Name = s.Name, SheetId = (uint)i + 1, Id = book.GetIdOfPart(s.Part) })),
+            new DefinedNames(sheets.Select((s, i) => (s.Name, s.Range, Index: (uint)i)).Where(s => s.Range is not null)
+                .Select(s => new DefinedName($"'{s.Name}'!{Absolute(s.Range!)}") { Name = "_xlnm._FilterDatabase", LocalSheetId = s.Index, Hidden = true })));
         book.Workbook.Save();
         return path;
+    }
+
+    /// <summary>A sheet with a row for each item under its column names, which stay in view with the first columns, and a filter on them all.</summary>
+    private static (string Name, WorksheetPart Part, string? Range) List(WorkbookPart book, string name, string[] columns, int[] widths, int frozen, int count, IEnumerable<IEnumerable<Cell>> rows)
+    {
+        var range = $"A1:{ReviewWorkbook.ColumnName(columns.Length - 1)}{Math.Max(2, count + 1).ToString(CultureInfo.InvariantCulture)}";
+        var part = book.AddNewPart<WorksheetPart>();
+        using var writer = OpenXmlWriter.Create(part);
+        writer.WriteStartElement(new Worksheet());
+        writer.WriteElement(new SheetViews(new SheetView(new Pane { HorizontalSplit = frozen, VerticalSplit = 1, TopLeftCell = $"{ReviewWorkbook.ColumnName(frozen)}2", ActivePane = PaneValues.BottomRight, State = PaneStateValues.Frozen }) { WorkbookViewId = 0 }));
+        writer.WriteElement(new Columns(ReviewWorkbook.Widths(widths)));
+        writer.WriteStartElement(new SheetData());
+        writer.WriteElement(ReviewWorkbook.Row(1, columns.Select(c => ReviewWorkbook.Text(c, ReviewWorkbook.Bold))));
+        uint n = 2;
+        foreach (var row in rows) writer.WriteElement(ReviewWorkbook.Row(n++, row));
+        writer.WriteEndElement();
+        writer.WriteElement(new AutoFilter { Reference = range });
+        writer.WriteEndElement();
+        return (name, part, range);
+    }
+
+    private static IEnumerable<Cell> MissingCells(MissingTerm m, bool translations)
+    {
+        Cell[] cells =
+        [
+            Cut(m.Term), ReviewWorkbook.Number(m.Words), ReviewWorkbook.Number(m.Occurrences), ReviewWorkbook.Number(m.Segments), ReviewWorkbook.Number(m.Files),
+            Cut(string.Join("; ", m.Forms)), Cut(m.SampleFile), Cut(m.SampleLocation), Cut(m.Sample),
+        ];
+        if (!translations) return cells;
+        // Three pairs of columns: those without a suggestion are empty.
+        return cells.Append(Cut(m.SampleTranslation ?? "")).Append(ReviewWorkbook.Number(m.Translated))
+            .Concat(Enumerable.Range(0, 3).SelectMany(i => i < m.Suggested.Count ? new[] { Cut(m.Suggested[i].Text), ReviewWorkbook.Number(m.Suggested[i].Segments) } : [Cut(""), Cut("")]));
+    }
+
+    private static IEnumerable<Cell> OnceCells(MissingTerm m, bool translations)
+    {
+        Cell[] cells = [Cut(m.Term), ReviewWorkbook.Number(m.Words), Cut(m.SampleFile), Cut(m.SampleLocation), Cut(m.Sample)];
+        return translations ? cells.Append(Cut(m.SampleTranslation ?? "")) : cells;
     }
 
     private static IEnumerable<Cell> Cells(EntryCount e) =>
@@ -99,9 +147,22 @@ public static class TermbaseWorkbook
     }
 
     /// <summary>What was checked, and what the columns mean.</summary>
-    private static IEnumerable<(string Name, string Text)> About(TermbaseCheckResult r) => r.TargetLanguage is null ? AboutTexts(r) : AboutTexts(r).Concat(
+    private static IEnumerable<(string Name, string Text)> About(TermbaseCheckResult r) => AboutTexts(r).Concat(r.TargetLanguage is null ? [] : AboutTranslations(r)).Concat(r.Missing is null ? [] : AboutMissing(r));
+
+    private static IEnumerable<(string Name, string Text)> AboutMissing(TermbaseCheckResult r)
+    {
+        yield return ($"{MissingSheet} sheet", "The terms that occur at least twice in the texts and that no entry covers, the most frequent first.  They are found by how often their words recur, not judged: some won't be terms.  Filter the words to look at the longer ones, which are terms more often.");
+        yield return ("Words of a missing term", "How many it has, or how many characters in Chinese.");
+        yield return ("Forms of a missing term", "Every form of it in the texts, the most frequent first.  They are counted together.");
+        if (r.TargetLanguage is not null)
+            yield return ("Suggested translations", "Up to three for each term, found by the translated segments that have both, the best first.  The number beside one is of those segments, out of the term's translated segments.  They aren't judged either: some will be wrong.");
+        if (r.Missing!.Once is not null)
+            yield return ($"{OnceSheet} sheet", $"The terms that occur once, of one to {MissingTerms.MostWordsOnce} words, the shortest first.  A term that is inside a longer sequence of words is not among them.  Many won't be terms.{(r.TargetLanguage is null ? "" : "  They have no suggested translations, as that takes two segments with both.")}");
+    }
+
+    private static IEnumerable<(string Name, string Text)> AboutTranslations(TermbaseCheckResult r) =>
     [
-        ("Target language", r.TargetLanguage),
+        ("Target language", r.TargetLanguage!),
         ("Preferred target terms", "The terms the translations are expected to have for the entry."),
         ("Translated segments", "The translated segments whose source has the entry, each counted once.  Drafts and rejected segments of a Studio file aren't counted, unless they are locked."),
         ("With the preferred term", "Those whose translation has a preferred term, in the termbase's form or in another one.  The share is of all the translated segments with the entry."),
@@ -112,7 +173,7 @@ public static class TermbaseWorkbook
         ("Source in another form", "The translated segments whose source has the entry only in another form, which can be another word."),
         ("Same source term as entry", "The other entries with one of this entry's terms.  Where the text means one of those, this entry's target term isn't expected."),
         ("First text without it", "Where the first translated segment without the preferred term is, with its source and its translation."),
-    ]);
+    ];
 
     private static IEnumerable<(string Name, string Text)> AboutTexts(TermbaseCheckResult r) =>
     [

@@ -162,6 +162,9 @@ public sealed record TermbaseCheckResult(
     public IReadOnlyList<EntryCount> ToReview => Entries.Where(e => e.Translations is { ToReview: true })
         .OrderBy(e => e.Translations!.Share).ThenByDescending(e => e.Translations!.Segments).ThenBy(e => e.Entry).ToList();
 
+    /// <summary>The terms the texts have and no entry covers (#124); null when they weren't asked for.</summary>
+    public MissingTermsResult? Missing { get; init; }
+
     /// <summary>The warnings for a language whose inflected terms can't be recognised (<see cref="WordForms"/>); empty when there are none.</summary>
     public IReadOnlyList<string> FormWarnings { get; init; } = [];
 
@@ -246,6 +249,10 @@ public sealed record TermbaseCheckResult(
 /// With a target language (#123), each translated segment an entry is in is judged as the after check judges it
 /// (<see cref="AfterCheck.Judge"/>), and counts once for the entry.
 /// </para>
+/// <para>
+/// The terms no entry covers (<see cref="MissingTerms"/>, #124) are found over all the texts together, so unless they
+/// aren't wanted, every text's segments stay in memory until the last one is read.
+/// </para>
 /// </summary>
 public static class TermbaseCheck
 {
@@ -255,7 +262,8 @@ public static class TermbaseCheck
     /// <summary>The target language as the translations are judged in it.</summary>
     private sealed record Target(TermIndex Index, CultureInfo Culture, Stemmer? Stemmer);
 
-    public static TermbaseCheckResult Run(string termbasePath, IReadOnlyList<string> texts, string language, CancellationToken cancel = default, string? targetLanguage = null)
+    public static TermbaseCheckResult Run(string termbasePath, IReadOnlyList<string> texts, string language, CancellationToken cancel = default, string? targetLanguage = null,
+        MissingTermsWanted missingTerms = MissingTermsWanted.Frequent)
     {
         DocumentCheck.TermbaseMustExist(termbasePath);
         if (string.IsNullOrWhiteSpace(language))
@@ -307,8 +315,10 @@ public static class TermbaseCheck
         var figures = new List<CheckedText>();
         var locales = new List<string>();
         var different = new HashSet<string>(StringComparer.Ordinal);
+        var missing = missingTerms == MissingTermsWanted.None ? null : new MissingTerms();
         foreach (var text in collection.Read(cancel))
         {
+            missing?.Add(text);
             var search = new Search(text, culture, stemmer, folded, target);
             Parallel.ForEach(anyText.Concat(search.Postings.Keys.SelectMany(w => byWord[w])).Distinct().ToList(), threads, e => e.Count(search));
             different.UnionWith(text.Segments.Select(s => s.Text));
@@ -327,6 +337,7 @@ public static class TermbaseCheck
         {
             TargetLanguage = target is null ? null : DocumentCheck.Name(target.Index),
             TargetRegions = target is null ? null : Regions(figures.Select(f => f.Translations?.Locale).OfType<string>().ToList(), target.Index, "translations into"),
+            Missing = missing?.Result(termbase.TermList(index.Id).SearchIndex(matchAccents: true), culture, target?.Culture, missingTerms == MissingTermsWanted.Once, cancel),
             Repeated = figures.Sum(f => f.Segments) - different.Count,
             NotRead = collection.NotRead, LeftOut = collection.LeftOut, OtherKinds = collection.OtherKinds,
             Regions = Regions(locales, index, "texts in"), FormWarnings = WordForms.Of(WordForms.Alone(index), target is null ? null : WordForms.InTarget(target.Index)),
