@@ -25,6 +25,8 @@ only).  A `CLAUDE.local.md` beside this file, where there is one, adds instructi
 /
 ├─ vocabulaLab.sln
 ├─ README.md
+├─ LICENSE, ThirdPartyNotices.txt    the Lab's licence, and those of the code of others in the exe; both go in the zip
+├─ SECURITY.md              how to report a security problem
 ├─ global.json              selects the Microsoft Testing Platform for dotnet test
 ├─ lab/                     VocabulaLab.exe (.NET 10, x64): the MCP server
 │  ├─ Program.cs            the host, the stdio transport, logging to standard error
@@ -76,7 +78,8 @@ Not multifariousRelease.  A release is a version tag (`v0.1.0`) on
 `main`, pushed by name (`git push origin v0.1.0`) only when Paul asks.  `.github/workflows/release.yml` builds it
 against vocabula's `main`, publishes a framework-dependent single-file exe with the tag's version, and attaches the zip
 to a public GitHub release.  The zip holds `VocabulaLab.exe`, `e_sqlite3.dll`,
-`Installing vocabulaLab.pdf`, `vocabulaLab Help.pdf` and `Testing terminology with an LLM.pdf`.  Testers install from there: `Docs\Installing vocabulaLab.md`.
+`Installing vocabulaLab.pdf`, `vocabulaLab Help.pdf`, `Testing terminology with an LLM.pdf`, `LICENSE` and
+`ThirdPartyNotices.txt`.  Testers install from there: `Docs\Installing vocabulaLab.md`.
 The server reports its exe's version to clients, so a release reports the tag's number; nothing is set by hand.
 
 `release.yml` takes the PDFs as they are committed.  When the help, the testing guide or the install guide changes, run
@@ -85,7 +88,9 @@ The server reports its exe's version to clients, so a release reports the tag's 
 ## Working rules for this project
 
 - Packages: `ModelContextProtocol` and `Microsoft.Extensions.Hosting`; for the tests `xunit.v3`,
-  `xunit.runner.visualstudio` and `Microsoft.NET.Test.Sdk`.  Ask before adding any other.
+  `xunit.runner.visualstudio` and `Microsoft.NET.Test.Sdk`.  Ask before adding any other.  A package that reaches the exe,
+  also through another one, needs its licence in `ThirdPartyNotices.txt`: `NoticesTests` fails without its name there.  When
+  a version changes, correct it there too: the test doesn't compare versions.
 - Tool names are snake_case; descriptions and results are English, for the model.  Parameters are camelCase (the SDK
   takes them from the C# names).
 - Errors a person or model can act on are `CheckException` in the checks and `McpException` in the tools, with a

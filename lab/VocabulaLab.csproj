@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- vocabulaLab: a private MCP server (stdio) for terminology research on vocabula's termbases.  It reads .ttb
+  <!-- vocabulaLab: an MCP server (stdio) for terminology research on vocabula's termbases.  It reads .ttb
        termbases and documents through vocabula's own library, and vocabula's Assistant (or any MCP client) calls its
        tools. -->
   <PropertyGroup>
