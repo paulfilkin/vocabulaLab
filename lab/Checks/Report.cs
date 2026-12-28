@@ -661,7 +661,7 @@ public static partial class Report
         return string.Join(", ", parts);
     }
 
-    private static string SideText(CompareSide s)
+    internal static string SideText(CompareSide s)
     {
         var text = s.Outcome is not { } o ? "untranslated" : s.Found is null ? OutcomeText(o) : $"{OutcomeText(o)}: {s.Found}";
         return s.Forbidden.Count == 0 ? text : $"{text}; forbidden: {string.Join(", ", s.Forbidden)}";

@@ -1056,7 +1056,7 @@ conditions from its `run.json`.  The two termbases are given only when they have
     So the description has one rule in place of those: give the short answer word for word, unless the person has
     already seen it.  A program that doesn't show marked parts depends on that rule.
   - The report on disk doesn't have it, as it has every figure.  An error is one part without a mark, as for the other
-    tools.  `compare_translations` (section 4) and `check_termbase` (section 9) have a short answer too.
+    tools.  `compare_translations` (section 4), `check_termbase` (section 9) and `check_edits` (section 10) have one too.
   - In the code, `CompareTools.CompareRunsForPerson` is the tool, and `CompareRuns` gives the full text by itself.
 
 It measures terminology only.  The blind review (section 5) is of one run's pair, chosen before the figures are read.
@@ -1315,7 +1315,69 @@ none; the short answer, the summary without the segments' text, the report and t
 the tool's option.  Checked on the IATE termbase and the TMX above against the version before: `check_document` gives the
 same report with all 80,871 missing terms, and `check_termbase` with `none` the same answer, report and worksheets.
 
-## 10. Not built yet
+## 10. What editors did with the terms (`lab/Checks/EditsCheck.cs`, `EditsReport.cs`, `EditsWorkbook.cs`; tool `check_edits`) (#136)
+
+`check_edits(machine, edited, termbase, sourceLanguage, targetLanguage, labels?, reference?)` takes a machine translation and
+one or more edited versions of it, and shows what became of each term.  It is a tool of its own and not a part of
+`compare_translations`, which treats the two sides alike and shows only which one is closer to the termbase.  It calls no
+service.
+
+**The check**: the machine translation, each version and the reference get the after check (section 3), so files, projects
+and packages are read as there.  A place is a segment and an entry whose source term is in it.  A side is approved when
+its outcome is used, inflected or admitted and it has no forbidden term.
+
+| Machine translation | Edited version | `EditOutcome` |
+|---|---|---|
+| approved | approved, the same term | `Kept` |
+| approved | not approved | `MadeWorse` |
+| approved | approved, another term | `ChangedWithoutNeed` |
+| not approved | approved | `Corrected` |
+| not approved | not approved | `NotCorrected` |
+
+- **The same term** is the same `SegmentRendering.Key`, so another form or spelling of a term is the same term.  The after
+  check gives one term for a place, a preferred one before an admitted one.  A segment that has both counts as having the
+  preferred one.
+- **A forbidden term inside an approved one**, such as a forbidden "ink" in "printing ink", counts as forbidden, as in the
+  after check.  So a right place counts as not approved.  It didn't happen in the Machinery run that this was checked on.
+- **Admitted to preferred** is a change without need, as the admitted term was allowed.  The two directions are counted
+  apart, as an editor who follows the termbase closely makes only the first.
+- **The shares** have two groups: kept, made worse and changed are of the places where the machine translation is approved,
+  corrected and not corrected of the others.  Shares of all the places would mostly show how good the machine translation
+  was.
+
+**The segments** are paired by source text, a repeated one first with first, white space evened out
+(`ReferenceSegments.Keyed`).  Where all the files of a version have the names of files in the machine translation, they are
+paired within each file: a return package can have only some of a project's files, and a sentence that is also in a missing
+file would otherwise get the wrong partner.  A segment counts for a version when the machine translation has a translation,
+in any status, and the version's is finished: `SegmentPair.Finished`, by the rule of `check_termbase` (`Texts.Counts`).
+Those left out are counted by reason, and those without a partner are listed.  Each version is counted over its own
+segments; when these differ (`EditsResult.FinishedDiffers`), there is a warning.  One unfinished file would otherwise cut
+the figures of all the others.
+
+**The reference** is matched in the same way.  For each outcome: in how many of the places its segment is translated, and in how
+many of these it is approved.
+
+**The names** of the versions are the labels given, or the file names, with the folder where two are the same, or the whole paths
+where that isn't enough.
+
+**Refused**: the same file twice, as Studio replaces the machine translation in the edited file; a version without a
+segment in common with the machine translation, or without a finished one; labels that don't fit the versions.
+
+**Results**: the tool's result has two parts, as for `compare_runs` (section 7).  The short answer names 3 entries for each
+outcome but kept, the summary 15, without the segments' texts.  An entry is named with its preferred term as "expected",
+not after an arrow, which looked like the editor's change.  The report (`edits_`) has every entry by version and every
+place that wasn't kept.  The workbook beside it has a sheet of those places, with the texts of all the versions, one of
+the entries and one that explains the columns.  It shares the writing of its sheets with `TermbaseWorkbook`.
+
+**Tests** (`EditsTests`, on a termbase and files made there, with outcomes worked out by hand): each outcome in two
+versions, with a forbidden term, an inflected one and both directions of a change; drafts, rejected, locked and empty segments;
+the totals of `compare_translations`; the reference; the short answer word for word, the summary, the report, and the workbook
+with the SDK's validator; the names; the refusals; the warning for Polish; and a return package with one of a project's files.
+Checked on the Machinery run of the December experiment: the outcomes are those of a separate program, and
+`compare_translations`, `check_document` and `check_termbase` give the same answers and reports as v0.8.0.  Also
+checked in vocabula on a file of six segments edited and saved in Studio, one of them left as a draft.
+
+## 11. Not built yet
 
 - Comparing two Studio projects, and suggested categories for the person to confirm.
 - Comparing two scored after check workbooks.  The blind review (section 5) gives both translations' MQM figures side by

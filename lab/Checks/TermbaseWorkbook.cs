@@ -49,9 +49,6 @@ public static class TermbaseWorkbook
     {
         using var doc = SpreadsheetDocument.Create(path, SpreadsheetDocumentType.Workbook);
         var book = doc.AddWorkbookPart();
-        book.Workbook = new Workbook();
-        book.AddNewPart<WorkbookStylesPart>().Stylesheet = ReviewWorkbook.Styles();
-
         var translations = r.TargetLanguage is not null;
         var sheets = new List<(string Name, WorksheetPart Part, string? Range)>
         {
@@ -69,21 +66,29 @@ public static class TermbaseWorkbook
                     frozen: 1, once.Count, once.Select(m => OnceCells(m, translations))));
         }
 
+        Finish(book, sheets, AboutSheet, About(r));
+        return path;
+    }
+
+    /// <summary>Writes the sheet that explains the others and the workbook itself, once the lists are there.</summary>
+    internal static void Finish(WorkbookPart book, List<(string Name, WorksheetPart Part, string? Range)> sheets, string aboutSheet, IEnumerable<(string Name, string Text)> rows)
+    {
+        book.Workbook = new Workbook();
+        book.AddNewPart<WorkbookStylesPart>().Stylesheet = ReviewWorkbook.Styles();
         var about = book.AddNewPart<WorksheetPart>();
         about.Worksheet = new Worksheet(new Columns(ReviewWorkbook.Widths([28, 110])),
-            new SheetData(About(r).Select((row, i) => ReviewWorkbook.Row((uint)i + 1, [ReviewWorkbook.Text(row.Name, ReviewWorkbook.Bold), Cut(row.Text, ReviewWorkbook.Wrap)]))));
-        sheets.Add((AboutSheet, about, null));
+            new SheetData(rows.Select((row, i) => ReviewWorkbook.Row((uint)i + 1, [ReviewWorkbook.Text(row.Name, ReviewWorkbook.Bold), Cut(row.Text, ReviewWorkbook.Wrap)]))));
+        sheets.Add((aboutSheet, about, null));
 
         book.Workbook.Append(
             new Sheets(sheets.Select((s, i) => new Sheet { Name = s.Name, SheetId = (uint)i + 1, Id = book.GetIdOfPart(s.Part) })),
             new DefinedNames(sheets.Select((s, i) => (s.Name, s.Range, Index: (uint)i)).Where(s => s.Range is not null)
                 .Select(s => new DefinedName($"'{s.Name}'!{Absolute(s.Range!)}") { Name = "_xlnm._FilterDatabase", LocalSheetId = s.Index, Hidden = true })));
         book.Workbook.Save();
-        return path;
     }
 
     /// <summary>A sheet with a row for each item under its column names, which stay in view with the first columns, and a filter on them all.</summary>
-    private static (string Name, WorksheetPart Part, string? Range) List(WorkbookPart book, string name, string[] columns, int[] widths, int frozen, int count, IEnumerable<IEnumerable<Cell>> rows)
+    internal static (string Name, WorksheetPart Part, string? Range) List(WorkbookPart book, string name, string[] columns, int[] widths, int frozen, int count, IEnumerable<IEnumerable<Cell>> rows)
     {
         var range = $"A1:{ReviewWorkbook.ColumnName(columns.Length - 1)}{Math.Max(2, count + 1).ToString(CultureInfo.InvariantCulture)}";
         var part = book.AddNewPart<WorksheetPart>();
@@ -195,7 +200,7 @@ public static class TermbaseWorkbook
     ];
 
     /// <summary>A text cell, cut where Excel would refuse the file, and never between the two halves of a character.</summary>
-    private static Cell Cut(string text, uint style = 0) => ReviewWorkbook.Text(text.Length <= LongestCell ? text
+    internal static Cell Cut(string text, uint style = 0) => ReviewWorkbook.Text(text.Length <= LongestCell ? text
         : string.Concat(text.AsSpan(0, char.IsHighSurrogate(text[LongestCell - 2]) ? LongestCell - 2 : LongestCell - 1), "…"), style);
 
     private static string Absolute(string range) => string.Join(':', range.Split(':').Select(c => $"${c.TrimEnd("0123456789".ToCharArray())}${c.TrimStart("ABCDEFGHIJKLMNOPQRSTUVWXYZ".ToCharArray())}"));
