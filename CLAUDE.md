@@ -54,6 +54,20 @@ dotnet test --project tests\VocabulaLab.Tests
 The build is clean: 0 warnings, 0 errors.  The server is `lab\bin\Debug\net10.0-windows\VocabulaLab.exe`; in vocabula,
 Settings › Assistant › MCP servers › Add, stdio, with that path as the command and no arguments.
 
+vocabula's Assistant runs the Debug build and locks it, so check with the Release build, which can be built while vocabula is
+open.  The tests take over a minute in one process and about 30 seconds in five side by side (PowerShell, from the root):
+
+```
+dotnet build vocabulaLab.sln -c Release -v minimal --nologo -p:TreatWarningsAsErrors=true
+$exe = "$PWD\tests\VocabulaLab.Tests\bin\Release\net10.0-windows\VocabulaLab.Tests.exe"
+$groups = 'DefinitionsTests', 'CombinedReviewTests RepairTests', 'CompareReviewTests SampleTests', 'TranslationTests RunsCheckTests'
+$runs = @($groups | ForEach-Object { , @(-split $_ | ForEach-Object { '-class', "VocabulaLab.Tests.$_" }) })
+$runs += , @(-split "$groups" | ForEach-Object { '-class-', "VocabulaLab.Tests.$_" })
+$runs | ForEach-Object -Parallel { & $using:exe @_ | Select-String '\[FAIL\]', 'Total:' }
+```
+
+It gives five lines with a total, one for each process.  The last process runs every class that isn't named, new ones too.
+
 ## Releases
 
 Not multifariousRelease: the Lab is private and never goes to the website.  A release is a version tag (`v0.1.0`) on
