@@ -61,7 +61,7 @@ what it finds.
 - **Scores against a person's translation.**  chrF, and COMET from a file made outside the Lab.
 - **Reads Trados Studio projects.**  Projects and packages are checked as a whole, without Studio and without unpacking.
 - **Plants errors for a study.**  A copy of a termbase in which some entries are wrong, to find out whether people notice, with
-  a key for the person who runs the study.
+  a key for the person who runs the study.  When the translations are back, it shows who accepted the errors and who caught them.
 - **Changes none of your files.**  It opens termbases and documents read-only and writes to a folder of its own.  Only the copy
   with planted errors goes where you ask, always as a new file.
 
@@ -136,13 +136,14 @@ step by step, from choosing the text to drawing a conclusion, so that you can te
 | `score_translations` | Two translations, or every run of a translation run, scored against a reference translation. |
 | `write_results_pack` | One or more translation runs, and optionally their blind reviews and a person's translation of each, as a folder to publish when the text and the termbase are confidential: the settings, the prompts, the figures of `compare_runs` and `combine_reviews`, and SHA-256 checksums, as Markdown, CSV and JSON.  Never the texts, terms, definitions, notes, file names, paths or reviewers' names.  Calls no service. |
 | `plant_errors` | A copy of a termbase for a study or a course with people, in which some of the entries that a text uses have a wrong target term, from a list or drawn at random from other entries.  Nothing in the copy shows which entries are wrong: every entry has the same date and user name, and there is no change history.  Also writes a key, as Markdown and JSON, with each error, the right terms, and what can still give an error away.  The original isn't changed, and an existing file is never replaced.  Calls no service. |
+| `check_planted_errors` | The results of a study with planted errors, from the key and each participant's translation: how many errors each accepted and caught, with the share of the other entries where they used the approved term, and the mean, range and, from five participants on, 95% interval over them.  Optionally beside the machine translation they edited.  Also writes an Excel workbook with a row for every place.  Calls no service. |
 | `list_studio_projects` | The Trados Studio projects on this computer, so the Assistant can offer them instead of asking for a path. |
 
 **Files.**  `check_document` reads `.docx`, `.xlsx`, `.pptx`, `.txt`, HTML, XML, `.sdlxliff` and `.tmx`; the after mode
 needs an `.sdlxliff` or `.tmx`.  It also takes a Trados Studio project (`.sdlproj`), project package (`.sdlppx`) or return
 package (`.sdlrpx`), with totals and figures per file.  `check_termbase` reads all of these, and folders, in any mix, and
 reads a document that is there twice only once.  It takes translations from `.sdlxliff` and `.tmx` files, projects and
-packages.  `check_edits` takes `.sdlxliff` and `.tmx` files, projects and packages.  Termbases are vocabula `.ttb` files.
+packages.  `check_edits` and `check_planted_errors` take `.sdlxliff` and `.tmx` files, projects and packages.  Termbases are vocabula `.ttb` files.
 
 **Languages.**  A Studio project, package or `.sdlxliff` file names its own languages, so they can be left out for
 those; only `compare_translations`, `check_edits` and `check_termbase` always need them.  A file's languages match the termbase's whatever the region (an
@@ -152,8 +153,8 @@ such as Polish and Czech, inflected terms aren't recognised, and the results hav
 
 **Results.**  The Assistant gets the headline figures, and the full reports and review workbooks go to
 `%LOCALAPPDATA%\vocabulaLab\reports\`.  Translation runs go in `runs\` under it, and results packs in `packs\`.
-`compare_translations`, `compare_runs`, `check_edits`, `check_termbase`, `plant_errors` and `write_results_pack` also give a
-short answer for you, which the Lab writes itself: vocabula shows it in a frame, word for word.
+`compare_translations`, `compare_runs`, `check_edits`, `check_termbase`, `plant_errors`, `check_planted_errors` and
+`write_results_pack` also give a short answer for you, which the Lab writes itself: vocabula shows it in a frame, word for word.
 
 **What leaves your computer.**  `run_translations` sends the source text and the terms for it to the service you name,
 which costs money.  With the condition `definitions`, it also sends the entries' definitions and notes, and with
@@ -170,7 +171,7 @@ includes it).
    its Properties and unpack it to a folder of your own.
 2. In vocabula, open Settings › Assistant › MCP servers › Add.  Choose "A command on this computer (stdio)" and give the
    path of `VocabulaLab.exe`, with no arguments.
-3. Save.  The server's status should read "Connected, 15 tools".
+3. Save.  The server's status should read "Connected, 16 tools".
 4. Ask the Assistant, with your own paths:
 
    > Check C:\\Work\\Manual.docx against C:\\Work\\Termbases\\Products.ttb before translation, from English to German.

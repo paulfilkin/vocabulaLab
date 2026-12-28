@@ -1058,7 +1058,7 @@ conditions from its `run.json`.  The two termbases are given only when they have
     already seen it.  A program that doesn't show marked parts depends on that rule.
   - The report on disk doesn't have it, as it has every figure.  An error is one part without a mark, as for the other
     tools.  `compare_translations` (section 4), `check_termbase` (section 9), `check_edits` (section 10),
-    `write_results_pack` (section 11) and `plant_errors` (section 12) have one too.
+    `write_results_pack` (section 11), `plant_errors` (section 12) and `check_planted_errors` (section 13) have one too.
   - In the code, `CompareTools.CompareRunsForPerson` is the tool, and `CompareRuns` gives the full text by itself.
 
 It measures terminology only.  The blind review (section 5) is of one run's pair, chosen before the figures are read.
@@ -1473,7 +1473,48 @@ Limits:
 The tests search the bytes of the copy for the right terms, a term from the change history and the user names.  Also checked
 in December 2026 on two of the example termbases and on a made-up one of 20,000 entries.
 
-## 13. Not built yet
+## 13. Who accepted the planted errors (`lab/Checks/PlantedCheck.cs`, `PlantedCheckReport.cs`, `PlantedCheckWorkbook.cs`; tool `check_planted_errors`) (#142)
+
+`check_planted_errors(key, translations, machine?, labels?, termbase?)` takes the key of section 12 and one translation for each
+participant.  It is a tool of its own and not an option of `check_edits`, which always needs a machine translation.  It calls no
+service.
+
+- **The copy, not the original.**  Each translation gets the after check (section 3) against the copy, which has the other
+  entries as they were, and the key has the right terms of the planted ones.  So the original can change during a study.  A
+  termbase in which a planted entry lacks its planted term or has a right one is refused.
+- **The outcome of a place**, a segment and a planted entry whose source term is in it, is `Accepted` (the planted term),
+  `Caught` (a preferred or an admitted right term), `Both` or `Neither`.  The terms are found as in the after check, as they are or
+  inflected (`AddedTerms.Spans`).  One inside a longer term of another entry in the segment is that entry's.
+- **Places left out** for everybody (`Untold`): the source term is only inside longer source terms of other entries, or
+  another entry in the segment has one of the entry's target terms, the planted ones included.  Both are decided from the source
+  text and the key, not from what a translation has, as that would favour one outcome.  The entries that aren't planted follow the
+  same rule.  Without it, "guard" would count as caught in every "fixed guard".  In a rough count on the three texts of the
+  December experiment, 66 of 734 places have the source term only inside a longer one.
+- **The figures** are by planted entry: one result over its places, `Mixed` when they differ.  An entry without a place that
+  counts is in none of them.  Over the participants there are the mean and range of the shares caught and accepted.  The 95%
+  interval by Student's t is given from 5 participants on (`ForInterval`), kept within 0 to 1, and not when all have the same share.
+- **The other entries**: the share of their places that are approved, by the rule of `check_edits` (`EditsCheck.Approved`).
+- **The segments** count for a participant when they are finished, as in section 10, and for the machine translation when
+  they are translated.  They are paired by source text, a repeated one first with first, and by file when everything is a project
+  or package.
+- **Names** are P1, P2 and so on, or the labels given.  The report and the workbook have no file name or path of a participant.  In a
+  project, they have the names of its documents.  A message about a file that can't be read can name it.
+- **The answer** has two parts with figures only.  The report (`planted_`) has the entries, those accepted by the most participants
+  first, and the places with both or neither, with the words found.  The workbook has a row for every place.
+
+Limits:
+
+- Caught doesn't mean noticed.
+- The stemmer can take another word for a form of a term: "drucken" for "Drucker".
+- A right synonym that the termbase doesn't have is `Neither`.
+- Two groups aren't compared.
+
+**Tests** (`PlantedCheckTests`): three participants with outcomes worked out by hand, places that can't be told apart, the machine
+translation, unfinished segments, the interval, a changed original, the refusals, the short answer word for word, and that no
+file name of a participant is in the report or the workbook.  Also checked on earlier runs: two translations made with the same
+two wrong entries, and five of the Machinery text made without any planted error, in which nothing counts as accepted.
+
+## 14. Not built yet
 
 - Comparing two Studio projects, and suggested categories for the person to confirm.
 - Comparing two scored after check workbooks.  The blind review (section 5) gives both translations' MQM figures side by

@@ -113,7 +113,7 @@ internal static class AddedTerms
     /// Where any of the terms is in a text, as it is or inflected, none overlapping: at one place the longest counts, so
     /// two of an entry's terms in the same words are one.
     /// </summary>
-    private static List<(int Start, int End, bool AsItIs)> Spans(string text, IEnumerable<string> terms, CultureInfo culture, Stemmer? stemmer)
+    internal static List<(int Start, int End, bool AsItIs)> Spans(string text, IEnumerable<string> terms, CultureInfo culture, Stemmer? stemmer)
     {
         var all = new List<(int Start, int End, bool AsItIs)>();
         foreach (var term in terms)

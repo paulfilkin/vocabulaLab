@@ -26,7 +26,8 @@ workbook's can be drawn again with their seed.  The
 model only chooses the tool, passes your paths and languages, and puts the answer into words.  When the model's summary
 and the report differ, the report is right.  Comparing two translations (section 7) or the runs of an experiment
 (section 8), checking what an editor did (section 7) and checking a termbase against your texts (section 10) also give a
-short answer that the Lab has written itself.  So do planting errors (section 7) and writing a results pack (section 8).
+short answer that the Lab has written itself.  So do planting
+errors and checking who accepted them (section 7), and writing a results pack (section 8).
 
 The Lab changes none of your files.  It opens termbases and documents read-only, and writes its reports to a folder of its
 own.  Two tools do more than read and report:
@@ -46,6 +47,7 @@ own.  Two tools do more than read and report:
 | `compare_translations` | Two translations of the same source, side by side: for example with and without the termbase, or human and machine, with the termbase's effect in percentage points and, if you have one, a person's translation beside them.  Also writes a blind review workbook. |
 | `check_edits` | A machine translation and one or more edited versions of it: which terms the editor kept, corrected, made worse, changed without need or didn't correct.  Also writes an Excel workbook with a row for every place that wasn't kept. |
 | `plant_errors` | A study or a course on whether people notice a wrong termbase entry: a copy of a termbase in which some entries have a wrong term, and a key for you. |
+| `check_planted_errors` | The results of such a study: which participants accepted the planted errors, which caught them, and how they used the rest of the termbase.  Also writes an Excel workbook with a row for every place. |
 | `list_studio_projects` | The Trados Studio projects on this computer, so you can pick one instead of typing a path. |
 | `summarise_review` | A review workbook a person has filled in: the counts, the penalties and the MQM quality score.  For a blind comparison, both translations and the difference. |
 | `sample_term_check` | How often the term check itself is wrong: a random sample of its results in an Excel workbook, for a person to judge.  `summarise_review` then works out the error rates. |
@@ -606,8 +608,58 @@ Two more things can give an error away, and the key doesn't list them:
 - **A small termbase repeats the same wrong term.**  A random draw can give several entries the term of the same other entry.
   Use a larger termbase, or your own list.
 
-Use the copy for the study only, and delete it afterwards, so that nobody translates with it.  Tell the participants about the
-errors as your institution requires.  To test a model rather than people, use the `wrong` conditions (section 8).
+Use the copy for the study only.  When it is over, have the participants delete theirs, so that nobody translates with it, and
+keep your own until you have the results: the next check needs it.  Tell the participants about the errors as your
+institution requires.  To test a model rather than people, use the `wrong` conditions (section 8).
+
+### Who accepted the planted errors
+
+When the translations are back, give the key and one translation for each participant, as `.sdlxliff`, `.tmx`, a Studio project
+or a package:
+
+> Check who accepted the planted errors.  The key is
+> C:\Users\Me\AppData\Local\vocabulaLab\reports\key_Company 2027_20270110-101500.json.  The translations are
+> C:\Work\Study\Back\01.sdlxliff, C:\Work\Study\Back\02.sdlxliff and C:\Work\Study\Back\03.sdlxliff.
+
+If the participants edited a machine translation, name it too, as it was before the editing.  The results then also show whether
+it had the planted term.
+
+A place is a segment and a planted entry whose source term is in it.  Each has one of four outcomes:
+
+| Outcome | What the translation has |
+|---|---|
+| Accepted | The planted term, and no right one. |
+| Caught | A right term, and not the planted one. |
+| Both | The planted term and a right one, for example where the source term occurs twice. |
+| Neither | Another wording. |
+
+**The figures count planted errors, not places**, so a frequent term doesn't weigh more than a rare one: "caught 3 of 5, accepted
+1, mixed 1".  An error is mixed when its places have different outcomes.  The places are beside it in the report.  Over all the
+participants, you get the mean and the range and, from five participants on, a 95% interval.
+
+**The participants are P1, P2 and so on**, in the order you gave the files.  You can give other names.  The report and the workbook
+have no file names of participants, so keep your own list of who is who.  The Assistant's answer has figures only.  Which errors were accepted is
+in the report, `planted_` and the copy's name, and in the workbook beside it, which has a row for every place with each
+participant's text.
+
+How to read the results:
+
+- **Read the places with both or neither.**  The report lists them with the words found.  A word can be another one with the same
+  stem: "drucken" (to print) counts as a form of "Drucker".
+- **Caught isn't always noticed.**  The participant may have used the right term without looking at the termbase.
+- **Look at the other entries too.**  The answer gives the share of places of entries without an error where the participant used an
+  approved term.  Someone who doesn't use the termbase at all catches the planted errors, and has a low share there.
+
+Some places are left out, the same ones for everybody, as a translation doesn't show there which entry its term is for:
+
+- the source term is only inside a longer term of another entry, such as "guard" in "fixed guard";
+- another entry in the segment has one of the same target terms.
+
+The answer gives how many of planted errors there are.  An error with no other place can't be checked, and is in none of the figures.
+Segments that are drafts, rejected or empty are left out for that participant, and counted.
+
+The check uses the copy with the errors, not your original termbase, which can change during the study.  Give the copy's path if you
+have moved it.
 
 ## 8. Translating with an LLM
 
@@ -1286,6 +1338,7 @@ time, the third `-3`, and so on:
 | `compare_` | A comparison of two translations.  Its blind review workbook has the same name and `.xlsx`. |
 | `edits_` | What editors did with the terms.  Its workbook with every place that wasn't kept has the same name and `.xlsx`. |
 | `key_` | The key to a termbase copy with planted errors.  The key for a program has the same name and `.json`. |
+| `planted_` | Who accepted the planted errors.  Its workbook with a row for every place has the same name and `.xlsx`. |
 | `sample_` | A sample of the term check's results: an Excel workbook, without a report. |
 | `review_` | The summary of a review workbook or of a filled-in sample. |
 | `combined_reviews_` | Several blind reviews together. |
@@ -1477,6 +1530,10 @@ The Lab stops with a message that explains what to do.  The Assistant passes it 
 | … uses … entries of the termbase, so an error can't be planted in … | Ask for fewer wrong entries, or use a longer text. |
 | Only … of the … entries can take a term from another entry | Ask for fewer, use a termbase with more entries, or give a list of wrong terms. |
 | No copy was written, as a line of … can't be used | The message names each line and what is wrong with it.  Correct the list and ask again. |
+| There is no key at …, or … isn't a key that plant_errors wrote | Give the `.json` file whose name starts with `key_`, in the reports folder. |
+| The termbase copy with the planted errors isn't at … | Give its path if you have moved it.  If it is gone, plant the same errors again with the seed or the list in the key. |
+| … doesn't have the planted terms of the key | That is the original, another copy, or a copy that was changed.  Give the one that was written with this key. |
+| The translation of … has no finished segment with a planted entry that can be checked | It is of another text, or its segments aren't confirmed.  Confirm them in Studio, or leave it out. |
 | No pack was written, as a model's name can identify a client | Give the name to publish for that model: its own, or another one (section 8). |
 | … isn't a review of one of the runs in this pack | The message names the two translations the workbook compares.  Give their run too, or leave the workbook out. |
 | There are … runs and … references (or model names, or termbases) | Give one for each run, in the same order. |

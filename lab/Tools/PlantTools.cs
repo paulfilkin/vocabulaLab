@@ -10,7 +10,7 @@ using VocabulaLab.Translation;
 
 namespace VocabulaLab.Tools;
 
-/// <summary>The tool for a study with people: a termbase copy with planted errors.  Descriptions are for the model, in English.</summary>
+/// <summary>The tools for a study with people: a termbase copy with planted errors, and who accepted them.  Descriptions are for the model, in English.</summary>
 [McpServerToolType]
 public static class PlantTools
 {
@@ -27,6 +27,31 @@ public static class PlantTools
         [Description("Optional seed, only with count, to draw the same errors again.  Leave it out otherwise: a random one is used, and the key has it.")] int? drawSeed = null,
         CancellationToken cancellationToken = default) =>
         CompareTools.ForPerson(Planted(termbase, copy, source, sourceLanguage, targetLanguage, errors, count, drawSeed, cancellationToken));
+
+    [McpServerTool(Name = "check_planted_errors", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("Shows who accepted the errors that plant_errors put in a copy of a termbase, and who caught them: takes the key and the translations of one or more participants, and works out for each planted error whether the translation has the planted term (accepted), a right one (caught), both or neither.  Use it after a study or a course, when the participants' translations are back.  It counts each planted error once for each participant, with the places beside it, and gives the share of the other entries where the participant used the approved term, the mean and range over the participants and, from five participants on, a 95% interval.  Also writes a report and an Excel workbook.  Changes nothing and calls no service.  To see what editors did with the terms of a machine translation without planted errors, use check_edits.  The answer's first part is a short answer for the person.  Give it to them word for word, unless you are told that they have already seen it; then don't repeat it.  It has no entry and no term, as somebody else may see the conversation: never read the key or the report out, and don't name the participants' files.")]
+    public static CallToolResult CheckPlantedErrorsForPerson(
+        [Description("Full path of the key that plant_errors wrote: the .json file whose name starts with key_, or the .md file beside it.")] string key,
+        [Description("Full paths of the participants' translations, one for each person: .sdlxliff, .tmx, or a Studio project or package.  Only finished segments count.")] string[] translations,
+        [Description("Optional full path of the machine translation the participants edited, as it was before the editing.  Leave it out when they translated from scratch.")] string? machine = null,
+        [Description("Optional names for the participants, one for each translation, in the same order.  Leave them out unless the person gives them: P1, P2 and so on are used, as names of people don't belong in the results.")] string[]? labels = null,
+        [Description("Full path of the termbase copy with the planted errors, only when it is no longer where the key has it.  Never the original termbase.")] string? termbase = null,
+        CancellationToken cancellationToken = default) =>
+        CompareTools.ForPerson(Checked(key, translations, machine, labels, termbase, cancellationToken));
+
+    private static (string ForPerson, string Full) Checked(string key, string[] translations, string? machine, string[]? labels, string? termbase, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var result = PlantedCheck.Run(key, translations, machine, labels, termbase, cancellationToken);
+            var report = Report.Write(result, DocumentTools.ReportFolder);
+            var workbook = PlantedCheckWorkbook.Write(result, Path.ChangeExtension(report, ".xlsx"));
+            return (Report.ShortAnswer(result, report, workbook), Report.Summary(result, report, workbook));
+        }
+        catch (CheckException ex) { throw new McpException(ex.Message, ex); }
+        catch (SourceException ex) { throw new McpException($"A translation can't be read ({ex.Error}: {string.Join(", ", ex.Values)}).", ex); }
+        catch (TermbaseException ex) { throw new McpException($"The termbase copy can't be opened ({ex.Error}: {string.Join(", ", ex.Values)}).", ex); }
+    }
 
     private static (string ForPerson, string Full) Planted(string termbase, string copy, string source, string? sourceLanguage, string? targetLanguage,
         string? errors, int? count, int? drawSeed, CancellationToken cancellationToken)
