@@ -844,7 +844,8 @@ and a record.
   finishes as `run<n>-<condition>.tmx`, so `run1-without.tmx` and `run1-with.tmx` (`TmxWriter.cs`: TMX 1.4, the TMX
   locales from the languages asked, one unit per segment in order with its location as an `x-location` property, a
   failed segment with its source variant only), which `compare_translations` reads as it is.
-- **The record** (`run.json`, rewritten after each file and at the end): the Lab's version, start and finish, state
+- **The record** (`run.json`, rewritten after each file and at the end): the Lab's version, the commits the Lab and
+  vocabula's library were built from (`labCommit`, `vocabulaCommit`; #138), start and finish, state
   (running, done, failed, stopped) and any error, the provider, model, address, key variable (not the key), temperature,
   seed, batch size, runs and instructions, the source and termbase with their SHA-256, the languages, segments and
   segments with terms, `conditions` (each one's name, the condition it is compared with, its whole system prompt and,
@@ -1056,7 +1057,8 @@ conditions from its `run.json`.  The two termbases are given only when they have
     So the description has one rule in place of those: give the short answer word for word, unless the person has
     already seen it.  A program that doesn't show marked parts depends on that rule.
   - The report on disk doesn't have it, as it has every figure.  An error is one part without a mark, as for the other
-    tools.  `compare_translations` (section 4), `check_termbase` (section 9) and `check_edits` (section 10) have one too.
+    tools.  `compare_translations` (section 4), `check_termbase` (section 9), `check_edits` (section 10) and
+    `write_results_pack` (section 11) have one too.
   - In the code, `CompareTools.CompareRunsForPerson` is the tool, and `CompareRuns` gives the full text by itself.
 
 It measures terminology only.  The blind review (section 5) is of one run's pair, chosen before the figures are read.
@@ -1377,7 +1379,56 @@ Checked on the Machinery run of the December experiment: the outcomes are those 
 `compare_translations`, `check_document` and `check_termbase` give the same answers and reports as v0.8.0.  Also
 checked in vocabula on a file of six segments edited and saved in Studio, one of them left as a draft.
 
-## 11. Not built yet
+## 11. The results pack (`lab/Checks/ResultsPack.cs`, `ResultsPackWriter.cs`, `ResultsPackReport.cs`; tool `write_results_pack`) (#138)
+
+`write_results_pack(runs, reviews?, references?, modelNames?, includeInstructions, baseline?, termbases?, cleanedTermbases?)`
+writes one or more translation runs into a folder that can be published when the text and the termbase are confidential.
+`references`, `modelNames`, `termbases` and `cleanedTermbases` have one item for each run, empty for none.
+
+- **What goes in is a list.**  The records in `ResultsPack.cs` have every field of the pack, and the writer knows nothing
+  else.  Nothing is copied from `run.json`, a report or a workbook as it is, so a field added there later stays out until
+  it is added here.  There is no option to keep the texts, terms, definitions, notes, examples, names or paths.
+- **The figures** are those of `RunsCheck.Run` (section 7) and `CombinedReview.Run` (section 5), worked out again when the
+  pack is written.  An entry is there by its number only.  When a termbase's SHA-256 isn't the recorded one, a note gives
+  that.  Each run is a "Run set": two of them can be of the same text.
+- **Prompts.**  The prompt is made again with `Prompt.System` from the record, and compared with the recorded one.  Only
+  when they are the same does the pack get one: made with the standard language names, and with a placeholder for the
+  person's instructions and examples.  A prompt that differs is left out, with a note.  So a change to the Lab's wording
+  leaves out the prompts of earlier runs, unless the old wording is kept beside the new one.
+- **Instructions** go in only with `includeInstructions`; otherwise their length does.
+- **Model names.**  The address decides, as any provider can be used with another one.  At OpenAI's own address a name that
+  starts with `gpt-`, `chatgpt-` or `o` and a digit is standard, and at Anthropic's one that starts with `claude-`, both
+  with letters, digits, full stops and hyphens only, so a trained model (`ft:...`) isn't.  For any other, the tool refuses
+  before anything is worked out, and asks for the name to publish (`modelNames`).  A name in the responses that is neither
+  the model asked for nor standard is "another name (left out)".
+- **Other masks.**  An address is the service's own, "this computer" or "another server".  The languages have the standard
+  name of their code.  A stop reason that no service documents is `other`, and fingerprints go in only from the services'
+  own addresses.  Failed segments are counted, without their text or reason.  The key variable's name and the run's folder
+  name stay out.
+- **Reviews** belong to a run by the two files they name: in its folder, or in a folder of the same name when it has moved.
+  A workbook of another run is refused.  Reviewers have numbers, the person's own categories and severities are "Own
+  category 1" and "Own severity 1", and labels and notes stay out.  Reviews of different conditions or languages are apart.
+- **A reference** gives its shares and its SHA-256 only.
+
+The pack is `reports\packs\results_pack_<time>`, and never an existing folder: `Results.md`, `settings.json`,
+`figures.csv`, `runs.csv`, `tests.csv` and `entries.csv`, and with reviews `reviews.csv`, `agreement.csv` and
+`review_errors.csv`.  The CSV files have commas, decimal points and shares from 0 to 1.  All of it is made before the
+folder is.  The answer has two parts, as in `compare_runs`: the short answer has what is in the pack, what was left out and
+what to check before publishing.
+
+Limits:
+
+- A translation's SHA-256 is that of its file when the pack is written, as `run.json` doesn't have it.
+- A checksum lets anyone who has the same file confirm that it was used.
+- The commit of a build with uncommitted changes is that of the last commit.
+- chrF and COMET scores aren't in the pack, and neither is who the reviewers were.  `Results.md` lists both as to be added.
+
+The tests put a made-up client's name in every text, term, field, label, language name, path, error and unknown field, and look
+for it in every file of a pack of a run with ten conditions.  Also checked on the 13 runs of December 2026 with two conditions or
+more: each pack was searched for its run's segments, terms and paths, and the only matches were words of the Lab's own
+prompts and headings.
+
+## 12. Not built yet
 
 - Comparing two Studio projects, and suggested categories for the person to confirm.
 - Comparing two scored after check workbooks.  The blind review (section 5) gives both translations' MQM figures side by

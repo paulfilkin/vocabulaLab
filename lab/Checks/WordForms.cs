@@ -32,9 +32,12 @@ public static class WordForms
     /// <summary>The warnings there are, in order.</summary>
     internal static IReadOnlyList<string> Of(params string?[] warnings) => warnings.OfType<string>().ToList();
 
-    private static bool Recognised(TermIndex index)
+    private static bool Recognised(TermIndex index) => Recognised(index.Locale);
+
+    /// <summary>Whether terms in other forms than the termbase's are recognised in the language of this code, or it needs none.</summary>
+    internal static bool Recognised(string locale)
     {
-        var culture = DocumentCheck.CultureOf(index.Locale) ?? CultureInfo.InvariantCulture;
+        var culture = DocumentCheck.CultureOf(locale) ?? CultureInfo.InvariantCulture;
         return Stemmers.For(culture) is not null || NeedNone.Contains(culture.TwoLetterISOLanguageName);
     }
 }

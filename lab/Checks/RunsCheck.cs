@@ -393,7 +393,7 @@ public static class RunsCheck
         return new Variation(list.Count, Spread.Of(list.Select(p => Share(p.A.Texts, p.B.Texts)))?.Mean, Spread.Of(list.Select(p => Share(p.A.Terms, p.B.Terms)))?.Mean);
     }
 
-    private static JsonNode Read(string folder)
+    internal static JsonNode Read(string folder)
     {
         var path = Path.Combine(folder, TranslationRun.RecordName);
         if (!File.Exists(path)) throw new CheckException($"There is no {TranslationRun.RecordName} in {folder}: give the ID or the folder of a run that run_translations made.");
@@ -408,6 +408,6 @@ public static class RunsCheck
     /// <summary>A language's index name from the record's "English (EN-GB)".</summary>
     internal static string IndexName(string language) => language.LastIndexOf(" (", StringComparison.Ordinal) is var i and > 0 ? language[..i] : language;
 
-    private static CheckException Lost(string folder, string what) =>
+    internal static CheckException Lost(string folder, string what) =>
         new($"The record in {folder} has lost its '{what}': use {TranslationRun.RecordName} as run_translations wrote it.");
 }

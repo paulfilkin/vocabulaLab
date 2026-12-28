@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
@@ -139,6 +140,9 @@ public sealed record ConditionRecord(string Name, string? ComparedWith, string S
 public sealed record RunRecord
 {
     public required string Lab { get; init; }
+    /// <summary>The commits this Lab and vocabula's library were built from, as the version is the same in every build that isn't a release (#138); null for a build without git.  Changes not committed yet don't show.</summary>
+    public string? LabCommit { get; init; }
+    public string? VocabulaCommit { get; init; }
     public required DateTime Started { get; init; }
     public DateTime? Finished { get; set; }
     public required string State { get; set; }
@@ -186,6 +190,14 @@ public static partial class TranslationRun
 
     /// <summary>The Lab's version, as reported to clients.</summary>
     public static string LabVersion => typeof(TranslationRun).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
+
+    /// <summary>The commits of the Lab and of vocabula's library, which finds the terms.</summary>
+    public static string? LabCommit { get; } = Commit(typeof(TranslationRun).Assembly);
+    public static string? VocabulaCommit { get; } = Commit(typeof(TtbTermbase).Assembly);
+
+    /// <summary>The commit the .NET SDK adds to an assembly's version, after a plus sign.</summary>
+    private static string? Commit(Assembly assembly) =>
+        assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+') is [_, { Length: 40 } commit] ? commit : null;
 
     /// <summary>
     /// Checks the settings, reads the key from its environment variable, and reads the source's segments with each
@@ -437,6 +449,8 @@ public static partial class TranslationRun
         var record = new RunRecord
         {
             Lab = LabVersion,
+            LabCommit = LabCommit,
+            VocabulaCommit = VocabulaCommit,
             Started = DateTime.UtcNow,
             State = "running",
             Provider = Providers.Name(s.Provider),

@@ -25,7 +25,7 @@ of the term check (section 5), which translation is A in a blind review workbook
 model only chooses the tool, passes your paths and languages, and puts the answer into words.  When the model's summary
 and the report differ, the report is right.  Comparing two translations (section 7) or the runs of an experiment
 (section 8), checking what an editor did (section 7) and checking a termbase against your texts (section 10) also give a
-short answer that the Lab has written itself.
+short answer that the Lab has written itself.  So does writing a results pack (section 8).
 
 The Lab only reads.  It opens termbases read-only, changes no document, project or termbase, and writes its reports to a
 folder of its own.  The one exception is translating (section 8): it sends the source text and the terms for it to the
@@ -51,6 +51,7 @@ as definitions and notes.
 | `run_translations` | Translating a document with an LLM, without and with the termbase or in other conditions (section 8), once or several times, for an experiment.  The translations come back as files to compare. |
 | `score_translations` | Two translations, or every run, scored automatically against a reference translation: chrF, and COMET from a file made outside the Lab. |
 | `translation_status` | How far a translation run has got, and its files. |
+| `write_results_pack` | Publishing an experiment when the text and the termbase are confidential: a folder with the settings, the prompts, the figures and the review scores, and none of the texts, terms or names. |
 
 You don't need to name the tools.  Say what you want checked, and the Assistant picks the tool.
 
@@ -1012,6 +1013,51 @@ the service changed models during the experiment.
 If vocabula closes during a run, the run stops.  The files finished before that are complete and stay, and the status
 shows that the run stopped with the server.
 
+### Publishing the results
+
+`run.json`, the reports and the workbooks have your text, your terms and your paths in them.  To publish an experiment
+without those, ask for a results pack:
+
+> Write a results pack for the run 20261223-190329_gpt-5.5, with the review in C:\\Examples\\vocabulaLab\\Review Anna.xlsx.
+
+Name several runs for one pack, usually one for each text.  The filled-in blind review workbooks are optional, and so is
+a person's translation of each run's source.  The pack is a new folder with these files:
+
+| File | What it has |
+|---|---|
+| `Results.md` | Everything to read: the settings, the prompts, the figures, the review scores and how to read them. |
+| `settings.json` | The settings, prompts, counts and checksums, for a program. |
+| `figures.csv` | Each figure over the runs: its mean, lowest and highest run and 95% interval. |
+| `runs.csv` | Each run by itself. |
+| `tests.csv` | The tests by entry. |
+| `entries.csv` | The change of each entry, by its number. |
+| `reviews.csv`, `agreement.csv`, `review_errors.csv` | With reviews: the scores, how far the reviewers agree, and the errors by category and severity. |
+
+The runs are called "Run set 1", "Run set 2" and so on, in the order you gave them, and the reviewers "Reviewer 1" and
+"Reviewer 2".  In the CSV files, shares go from 0 to 1.
+
+The pack **never** has the source or target text, terms, definitions, notes, examples, file names, paths, labels, error
+messages, or a reviewer's name or notes.  You can't ask for them to be kept.  Some things are replaced:
+
+- a language has its standard name, such as English (United Kingdom), and not the termbase's own name for it;
+- an address of your own is "another server", and one on your computer is "this computer";
+- a category or severity that you added to a review workbook is "Own category 1" or "Own severity 1".
+
+Two things are for you to decide:
+
+- **Your own instructions to the model** are left out, and the pack gives their length.  Ask for them if they name nothing
+  confidential.
+- **The model's name.**  A model trained for a client often has the client's name in it.  The standard OpenAI and Anthropic
+  models are published by their name.  For any other, nothing is written until you give the name to publish: the model's
+  own, or another one such as "a model trained on client data".
+
+Read `Results.md` before you publish the pack.  Two things can still show something about your material: an entry's number is
+the one in your termbase, and a checksum lets anyone who already has the same file confirm that you used it.  Then add what the
+pack doesn't have: who the reviewers were, and any chrF or COMET scores.
+
+The figures are worked out again when the pack is written.  If the termbase has changed since the run, they are against
+the termbase as it is now, and the pack has a note of that.
+
 ## 9. Studio projects
 
 Every mode of `check_document` takes a Studio project or package instead of a single file.  The Lab reads the
@@ -1180,7 +1226,8 @@ time, the third `-3`, and so on:
 | `runs_` | The figures over all the runs of a translation run. |
 | `scores_` | Scores against a reference.  The folder with the same name and `_comet` holds the files for COMET. |
 
-Translation runs go in a folder each under `runs`, named after the time and the model.  Paste the folder's path into
+Translation runs go in a folder each under `runs`, named after the time and the model.  Results packs go in a folder each
+under `packs`, named `results_pack_` and the time.  Paste the folder's path into
 File Explorer's address bar to open it.  A Markdown file opens in any text editor, and reads better in one that
 shows Markdown, such as Visual Studio Code.
 
@@ -1357,6 +1404,9 @@ The Lab stops with a message that explains what to do.  The Assistant passes it 
 | … have different severity weights | The weights on the Settings sheets differ.  Set the same ones in every workbook, then combine again. |
 | … compares '…' with '…' and … compares '…' with '…' | The workbooks are of different conditions.  Combine those of the same two conditions, the same one first. |
 | … compare the same two translations the other way round | One comparison had the translations in the other order.  Compare them again with the same one first. |
+| No pack was written, as a model's name can identify a client | Give the name to publish for that model: its own, or another one (section 8). |
+| … isn't a review of one of the runs in this pack | The message names the two translations the workbook compares.  Give their run too, or leave the workbook out. |
+| There are … runs and … references (or model names, or termbases) | Give one for each run, in the same order. |
 | The … sheet has lost its list, or has no … column | The review workbook's layout was changed.  Copy the reviewer's choices into the workbook as the Lab wrote it. |
 | There is nothing to sample | No translated segment has a source term whose entry can be checked.  Check that the termbase and the languages are the right ones. |
 | Row … has the category (or severity, or answer) '…', which isn't in the Settings sheet's list | It was typed in.  Pick one from the list in that cell. |

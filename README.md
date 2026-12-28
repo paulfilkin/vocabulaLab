@@ -131,6 +131,7 @@ step by step, from choosing the text to drawing a conclusion, so that you can te
 | `translation_status` | How far a translation run has got: whether it is running, done, failed or stopped, the segments done, and each file with the segments translated and failed.  Without a run ID, it lists the runs this server has started. |
 | `compare_runs` | All the runs of a translation run together: each share's mean, range and 95% confidence interval, each run's figures, how much runs of the same condition differ, whether the change holds across the termbase entries, the terms used where the source doesn't have them, how many of the control's unrelated terms were used, how often the wrong entries' terms were, how often forbidden terms turn up when the model isn't told about them, what the definitions and notes change, whether examples change the forms of the terms, whether the model follows the changes of a clean-up, what correcting a translation changes and, optionally, a person's translation beside them. |
 | `score_translations` | Two translations, or every run of a translation run, scored against a reference translation. |
+| `write_results_pack` | One or more translation runs, and optionally their blind reviews and a person's translation of each, as a folder to publish when the text and the termbase are confidential: the settings, the prompts, the figures of `compare_runs` and `combine_reviews`, and SHA-256 checksums, as Markdown, CSV and JSON.  Never the texts, terms, definitions, notes, file names, paths or reviewers' names.  Calls no service. |
 | `list_studio_projects` | The Trados Studio projects on this computer, so the Assistant can offer them instead of asking for a path. |
 
 **Files.**  `check_document` reads `.docx`, `.xlsx`, `.pptx`, `.txt`, HTML, XML, `.sdlxliff` and `.tmx`; the after mode
@@ -146,8 +147,8 @@ another script isn't matched: the tools refuse a zh-TW file against a termbase w
 such as Polish and Czech, inflected terms aren't recognised, and the results have a warning.
 
 **Results.**  The Assistant gets the headline figures, and the full reports and review workbooks go to
-`%LOCALAPPDATA%\vocabulaLab\reports\`.  Translation runs go in `runs\` under it.  `compare_translations`,
-`compare_runs`, `check_edits` and `check_termbase` also give a short answer for you, which the Lab writes itself: vocabula shows it in a frame,
+`%LOCALAPPDATA%\vocabulaLab\reports\`.  Translation runs go in `runs\` under it, and results packs in `packs\`.
+`compare_translations`, `compare_runs`, `check_edits`, `check_termbase` and `write_results_pack` also give a short answer for you, which the Lab writes itself: vocabula shows it in a frame,
 word for word.
 
 **What leaves your computer.**  `run_translations` sends the source text and the terms for it to the service you name,
@@ -165,7 +166,7 @@ includes it).
    its Properties and unpack it to a folder of your own.
 2. In vocabula, open Settings › Assistant › MCP servers › Add.  Choose "A command on this computer (stdio)" and give the
    path of `VocabulaLab.exe`, with no arguments.
-3. Save.  The server's status should read "Connected, 13 tools".
+3. Save.  The server's status should read "Connected, 14 tools".
 4. Ask the Assistant, with your own paths:
 
    > Check C:\\Work\\Manual.docx against C:\\Work\\Termbases\\Products.ttb before translation, from English to German.
