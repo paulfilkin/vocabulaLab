@@ -18,7 +18,7 @@ public static partial class Report
         foreach (var c in r.Comparisons)
         {
             if (sb.Length > 0) sb.Append('\n');
-            sb.Append(Invariant, $"**{Title(c)}** ({(c.Runs.Count == r.RunsAsked ? "" : string.Create(Invariant, $"{c.Runs.Count} of "))}{r.RunsAsked} run{(r.RunsAsked == 1 ? "" : "s")})\n");
+            sb.Append(Invariant, $"**{Title(c)}** ({(c.Runs.Count == r.RunsAsked ? "" : string.Create(Invariant, $"{c.Runs.Count} of "))}{r.RunsAsked} run{(r.RunsAsked == 1 ? "" : "s")}{(r.CleanedTermbase is not { } second ? "" : c.Cleaned is null ? $", against the original termbase {Path.GetFileName(r.Termbase)}" : $", against the cleaned termbase {Path.GetFileName(second)}")})\n");
             // The forms found end with "…" when there are more, which needs no full stop.
             foreach (var line in ShortLines(c)) sb.Append("- ").Append(line.Replace("….", "…", StringComparison.Ordinal)).Append('\n');
         }
@@ -128,6 +128,8 @@ public static partial class Report
             foreach (var line in ShortInflection(forms, c)) yield return line;
         if (c.Repair is { } repair)
             foreach (var line in ShortRepair(repair, c)) yield return line;
+        if (c.Cleaned is { } cleaned)
+            foreach (var line in ShortCleaned(cleaned, c)) yield return line;
         foreach (var line in ShortReference((c.Baseline, c.Condition), c.Reference)) yield return line;
     }
 

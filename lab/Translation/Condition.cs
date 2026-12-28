@@ -27,6 +27,9 @@ public sealed record Condition(string Name, string? ComparedWith, string? Paragr
     /// <summary>Whether it corrects the translation of <see cref="Without"/> in the same run, sending only the segments that need it (<see cref="DraftCheck"/>).</summary>
     public bool Repairs { get; init; }
 
+    /// <summary>Whether it sends the terms of a second termbase, which the run then needs (<see cref="CleanedTermbase"/>).</summary>
+    public bool SendsCleaned { get; init; }
+
     public static Condition Without { get; } = new("without", null, null, _ => []);
 
     public static Condition With { get; } = new("with", Without.Name,
@@ -95,6 +98,12 @@ public sealed record Condition(string Name, string? ComparedWith, string? Paragr
         Each segment already has a "translation", which lacks some of the approved terminology from the client's termbase under "terms".  Correct it: for each term, use one of its "preferred" target terms, inflected as the sentence needs.  Use an "admitted" term only where no preferred term fits.  Never use a term listed under "doNotUse".  Change only what the terms need, such as the articles and endings around them, and keep the rest of the translation as it is.
         """, With.Terms) { Repairs = true };
 
+    /// <summary>
+    /// <see cref="With"/> and the terms of a second termbase (#125), the same one after a clean-up: the same prompt, so it
+    /// shows whether the clean-up changes the translations.
+    /// </summary>
+    public static Condition Cleaned { get; } = new("cleaned", With.Name, With.Paragraph, unit => unit.Cleaned) { SendsCleaned = true };
+
     /// <summary>What a run has when no condition is named.</summary>
     public static IReadOnlyList<Condition> Default { get; } = [Without, With];
 
@@ -106,7 +115,7 @@ public sealed record Condition(string Name, string? ComparedWith, string? Paragr
     {
         var asked = (names ?? []).Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n.Trim()).ToList();
         if (asked.Count == 0) return Default;
-        IReadOnlyList<Condition> known = [.. Default, Unrelated, Whole, .. Wrong, NoForbidden, Definitions, Inflected, Repair, .. Added];
+        IReadOnlyList<Condition> known = [.. Default, Unrelated, Whole, .. Wrong, NoForbidden, Definitions, Inflected, Repair, Cleaned, .. Added];
         var found = asked.Select(n => known.FirstOrDefault(c => string.Equals(c.Name, n, StringComparison.OrdinalIgnoreCase))
             ?? throw new CheckException($"There is no condition '{n}'.  The conditions are: {string.Join(", ", known.Select(c => c.Name))}.")).ToList();
         if (found.GroupBy(c => c.Name).FirstOrDefault(g => g.Count() > 1) is { } twice)

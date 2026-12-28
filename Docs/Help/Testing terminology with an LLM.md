@@ -212,6 +212,12 @@ the condition "inflected" too, and give the path of a text file with the example
 those examples.  Someone who knows the target language writes them, with terms that aren't in the text.  It matters most in a
 language with many forms.  The help has more, with an example of the file (section 8, "Examples of inflected terms").
 
+**Optional: before and after a clean-up.**  To see whether cleaning up a termbase changes the translations, name the condition
+"cleaned" too, and give the path of the cleaned termbase beside that of the original.  It is `with`, with the terms of the cleaned
+one.  Copy the termbase file first and clean up the copy, as the entries are matched by their number.  The answer gives how many of the
+entries in the text differ.  This is a second comparison, so the test by entry needs at least seven that change.  The help
+has more (section 8, "Before and after a clean-up").
+
 **Optional: correcting only the segments that need it.**  To see whether the terms can be put in with fewer changes to the
 text, name the condition "repair" too.  It takes the translation of `without` from the same run and sends only the segments
 that lack a preferred term again, with their terms and that translation.  In our runs of the example, that would have been
@@ -290,6 +296,11 @@ review the pair `with` and `definitions` in steps 5 and 6.
 "'inflected' against 'with'" shows whether the examples change the forms of the terms.  Look at how often the preferred term is
 in another form than the termbase's: the share of the preferred term itself counts every form.  Neither shows whether a form is
 right, so review the pair `with` and `inflected` in steps 5 and 6.
+
+"'cleaned' against 'with'" shows whether the model follows the changes of a clean-up.  It is checked against the cleaned termbase,
+so it favours `cleaned` wherever a target term has changed: a higher share alone isn't a better translation.  Read the
+share of the entries that differ, and the same share against the original termbase beside it.  Then review the pair `with`
+and `cleaned` in steps 5 and 6: that shows whether the clean-up made the translations better.
 
 "'repair' against 'with'" shows whether correcting a translation does as well as translating with the terms.  Read two things
 together: how many of the places without their preferred term have it now, and how many segments have another text than in

@@ -35,7 +35,7 @@ public static partial class Report
         {
             sb.Append(Invariant, $"\nThe {r.Comparisons.Count} comparisons, by the preferred term's share (the mean of the runs) and the test by entry:\n");
             foreach (var c in r.Comparisons)
-                sb.Append(Invariant, $"- {Title(c)}: {SideBySide((c.Baseline, c.Condition), Rate(c.Figures[0].First?.Mean), Rate(c.Figures[0].Second?.Mean))}; change {Points(c.Figures[0].Change)}; entries changed {c.ByEntry.Changed.Count}; {TestText(c.ByEntry)}: {Verdict(c.ByEntry)}\n");
+                sb.Append(Invariant, $"- {Title(c)}{Against(r, c)}: {SideBySide((c.Baseline, c.Condition), Rate(c.Figures[0].First?.Mean), Rate(c.Figures[0].Second?.Mean))}; change {Points(c.Figures[0].Change)}; entries changed {c.ByEntry.Changed.Count}; {TestText(c.ByEntry)}: {Verdict(c.ByEntry)}\n");
             sb.Append("- ").Append(SeveralNote).Append('\n');
             foreach (var c in r.Comparisons)
             {
@@ -73,6 +73,7 @@ public static partial class Report
         ForbiddenSummary(sb, r);
         DefinitionSummary(sb, r);
         InflectionSummary(sb, r);
+        CleanedSummary(sb, r);
         RepairSummary(sb, r);
         AddedSummary(sb, r, sides, names);
         ReferenceSummary(sb, r.Reference, sides.First, sides.Second, names);
@@ -101,7 +102,7 @@ public static partial class Report
             sb.Append(Invariant, $"## The comparisons\n\nThe preferred term's share, the mean of the runs, and the test by entry.  {SeveralNote}\n\n");
             sb.Append("| Comparison | Runs | Baseline | Condition | Change | Entries changed | p | Corrected p | Result |\n|---|---|---|---|---|---|---|---|---|\n");
             foreach (var c in r.Comparisons)
-                sb.Append(Invariant, $"| {Cell(Title(c))} | {c.Runs.Count} of {r.RunsAsked} | {Rate(c.Figures[0].First?.Mean)} | {Rate(c.Figures[0].Second?.Mean)} | {Points(c.Figures[0].Change)} | {c.ByEntry.Changed.Count} | {(c.ByEntry.P is { } p ? PValue(p) : "n/a")} | {(c.ByEntry.CorrectedP is { } corrected ? PValue(corrected) : "n/a")} | {Verdict(c.ByEntry)} |\n");
+                sb.Append(Invariant, $"| {Cell(Title(c) + Against(r, c))} | {c.Runs.Count} of {r.RunsAsked} | {Rate(c.Figures[0].First?.Mean)} | {Rate(c.Figures[0].Second?.Mean)} | {Points(c.Figures[0].Change)} | {c.ByEntry.Changed.Count} | {(c.ByEntry.P is { } p ? PValue(p) : "n/a")} | {(c.ByEntry.CorrectedP is { } corrected ? PValue(corrected) : "n/a")} | {Verdict(c.ByEntry)} |\n");
             foreach (var c in r.Comparisons)
             {
                 sb.Append(Invariant, $"\n## {Cell(Title(c))}\n\n");
@@ -129,6 +130,7 @@ public static partial class Report
         ForbiddenMarkdown(sb, r, level);
         DefinitionMarkdown(sb, r, level);
         InflectionMarkdown(sb, r, level);
+        CleanedMarkdown(sb, r, level);
         RepairMarkdown(sb, r, level);
         AddedMarkdown(sb, r, sides, level);
         ReferenceMarkdown(sb, r.Reference, sides.First, sides.Second, level);
@@ -185,7 +187,8 @@ public static partial class Report
         sb.Append(Invariant, $"Model: {r.Provider} {r.Model}; returned: {(r.ModelsReturned.Count == 0 ? "no name" : string.Join(", ", r.ModelsReturned.Keys))}{end}");
         sb.Append(Invariant, $"Source: {r.Source}{end}");
         if (r.Comparisons[0].Reference is { } reference) sb.Append(Invariant, $"Reference: {reference.Path}{end}");
-        sb.Append(Invariant, $"Termbase: {r.Termbase}{end}");
+        sb.Append(Invariant, $"{(r.CleanedTermbase is null ? "Termbase" : "Original termbase")}: {r.Termbase}{end}");
+        if (r.CleanedTermbase is { } cleaned) sb.Append(Invariant, $"Cleaned termbase: {cleaned}{end}");
         sb.Append(Invariant, $"Source language: {r.SourceLanguage}; target language: {r.TargetLanguage}{end}");
         if (r.Comparisons is [var only]) RunsCompared(sb, r, only, end);
     }
@@ -194,6 +197,7 @@ public static partial class Report
     {
         sb.Append(Invariant, $"Runs compared: {c.Runs.Count} of {r.RunsAsked}.{end}");
         if (c.Runs.Count == 1) sb.Append(Invariant, $"{OneRunNote}{end}");
+        if (r.CleanedTermbase is not null) sb.Append(Invariant, $"Checked against: the {(c.Cleaned is null ? "original" : "cleaned")} termbase.{end}");
     }
 
     private static IEnumerable<(string, Variation)> VariationRows(RunsComparison r, Sides sides) =>

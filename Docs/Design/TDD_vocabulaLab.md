@@ -676,10 +676,10 @@ and a record.
   deprecated or superseded target terms.  Errors here are refused at once, before anything runs.
 - **The conditions** (`Condition.cs`, #91): a condition is one way of translating the source.  It has a name, the
   condition it is compared with (none for a baseline), its paragraph of the system prompt and the terms it sends with a
-  segment.  There are eleven: `without`, the baseline, with neither paragraph nor terms; `with`, compared with `without`,
+  segment.  There are twelve: `without`, the baseline, with neither paragraph nor terms; `with`, compared with `without`,
   with each segment's terms; and `unrelated`, `whole`, `wrong10`, `wrong25`, `wrong50`, `noforbidden`, `definitions`,
-  `inflected` and `repair`, all compared with `with`, with other terms, fewer, more about them or a translation to correct
-  (below).  A run makes those named in
+  `inflected`, `cleaned` and `repair`, all compared with `with`, with other terms, fewer, more about them or a translation to
+  correct (below).  A run makes those named in
   `conditions`, or `without` and `with` when none is.  A name that isn't known or is given twice is refused.  A new
   condition is one more entry in that list: the run, its record, the comparisons and the scores take any number.
 - **Unrelated entries** (`UnrelatedTerms.cs`, #93): a control that shows whether a gain comes from the right terms or
@@ -785,6 +785,23 @@ and a record.
     with it, over the places where both have the term.  So sending the terms in their dictionary form didn't bring in more
     dictionary forms.  qwen3 8B had 38.7% and 36.5% on one text.  The WMT 2026 terminology task found only slight trends towards
     dictionary forms, in Basque and Polish.
+- **A cleaned termbase** (`CleanedTermbase.cs`, `Condition.Cleaned`, `Condition.SendsCleaned`, #125): whether a clean-up changes
+  the translations.  `cleaned` has the prompt of `with` and the terms of a second termbase (`cleanedTermbase`), found in the
+  segments in the same way (`TranslationRun.Entries`).  Everything else in the run uses the first one, the original.
+  - **Which entries differ**: they are matched by their number.  One has **changed** when what is sent for it differs in at least
+    one segment: the source term found, or the preferred, admitted or forbidden target terms.  The order of the terms doesn't
+    count, and neither do definitions, notes or other languages.  One that is sent from one of the two termbases only is
+    **only in** that one, also when the other has it without a preferred target term.
+  - **The languages** are found by the locale, then by the name, so the two termbases can name them differently.
+  - **The numbers have to be those of the same entries.**  vocabula gives an entry a new number whenever it adds it to a termbase, so
+    a termbase made from an export has others.  Of the entries in the text whose number is in both termbases, those without a
+    term in common in the two languages are counted.  From half of them on, the run is refused, with what to do
+    instead.  Below that they count as entries that differ, and the answer has a warning with their numbers.
+  - **Refused** too: the condition without a second termbase, a second termbase without the condition, the same file twice (by its
+    SHA-256, so also a copy), one without the run's languages, and a text in which no entry differs.
+  - **Counted before it runs**: the answer and `run.json` (`cleaned`) have the entries in the text, those changed, those only in the
+    original and those only in the cleaned one.  With fewer than `EntryEffect.FewestToTell` that are in the cleaned one, the
+    answer has a note that the test by entry can't show a difference.
 - **Correcting a translation** (`DraftCheck.cs`, `Condition.Repair`, `Condition.Repairs`, #99): whether the terms can be put in
   with less change to the rest.  `repair` starts from the same run's translation of `without`, the draft, and sends only the
   segments that lack a preferred term again.  The others stay as they are.
@@ -835,17 +852,20 @@ and a record.
   those drawn for each segment; for `whole`, `whole`: the entries sent, those in the text and the terms as sent; for the
   `wrong` conditions, `wrong`: the seed, the share, the entries in the text, those wrong in each run, those missing,
   whose terms each one was given, and the entries of each run; for `noforbidden`, `forbidden`, for `definitions`,
-  `definitions`, for `inflected`, `examples`, and for `repair`, `corrects`: the condition it starts from), and per file the run, condition,
+  `definitions`, for `inflected`, `examples`, for `cleaned`, `cleaned`: the second termbase, its SHA-256 and languages, and the
+  numbers of the entries that differ; and for `repair`, `corrects`: the condition it starts from), and per file the run, condition,
   translated and failed segments, those sent again (`sentAgain`, for `repair`), requests, tokens,
   seconds, the model names returned with how many responses each, fingerprints, stop reasons and the failures (segment,
   location, source, why).  A record from before #91 has the two prompts as `systemPromptWithout` and `systemPromptWith`
   and no `conditions`: it is read as a run of `without` and `with`.
 - **Tools** (`lab/Tools/TranslateTools.cs`): `run_translations(source, termbase, provider, model, sourceLanguage,
   targetLanguage, runs, batchSize, temperature, seed, instructions, address, keyVariable, conditions, drawSeed, maxEntries,
-  examples)` prepares the run,
+  examples, cleanedTermbase)` prepares the run,
   starts it on a task of its own (`TranslationJobs`) and returns at once with the run ID (date, time and model), the
   segments, those with terms, the translations and requests to come over all the conditions ("at most" with `repair`), and the folder
   (`reports\runs\<run ID>`).  It is marked as writing and reaching outside services, so vocabula asks before each call.
+  Its description has every condition, and a client may cut a long one off.  So what holds for all of them is there once, and a
+  test keeps it at no more than 7,026 characters, 10,022 with the parameters, as it was before `cleaned`.
   `translation_status(runId)` gives the state, the segments done and each file's figures and returned models from
   `run.json`; without an ID it lists the runs this server started.  A run whose server stopped keeps its finished files,
   and its record still says running, which the status reports as stopped with the server.
@@ -887,6 +907,12 @@ the refusals, for a missing, an empty, a long, a Latin-1 and a UTF-16 file; the 
 sentences and the examples, and every other prompt and message unchanged; the entries of the text named by a source or a
 target term, also inflected; the record; and the figures and the test by entry of two runs against values worked out by
 hand, with `with`, `without` and `inflected` as the baseline, with no place to compare, and in Polish, which has none.
+The cleaned termbase (`CleanedTermbaseTests` too): the terms sent in each condition, for an entry with its terms in another
+order, one changed, one deleted, one that lost its preferred term, one that got one and one that isn't in the text; a source
+term added in and out of the text, and a target term of each status; every refusal, with a copy of the same file and with
+numbers of other entries, half of them and fewer; the record, with other names for the languages; and the figures of two runs
+against both termbases worked out by hand, `with` against `without` as in the same run without `cleaned`, with other
+baselines, a reference, no entry in the cleaned termbase, and each termbase changed or moved.
 The corrections (`RepairTests` too): a segment that passes, one repaired, one with only an admitted term, one that still
 fails, one that loses another term, one without a term and one without a draft; exactly what is sent for each; the
 paragraph in place of that of `with`, and the other messages unchanged; the order in four sets of conditions; two runs
@@ -897,8 +923,8 @@ out by hand, with `with`, `without` and `repair` as the baseline, and with an un
 ### Figures across the runs (`lab/Checks/RunsCheck.cs`, `RunsReport.cs`, `Statistics.cs`; tool `compare_runs`) (#52)
 
 One run of each condition can't tell the termbase's effect from the model's own variation.  `compare_runs(run,
-termbase, reference, baseline)` takes a run's ID or folder and reads the source, termbase, languages and conditions from
-its `run.json`.
+termbase, reference, baseline, cleanedTermbase)` takes a run's ID or folder and reads the source, termbase, languages and
+conditions from its `run.json`.  The two termbases are given only when they have moved.
 
 - **The comparisons** (`RunsComparison`, #91): each condition with the one its record names, so `with` with `without`.
   With a `baseline`, every other condition is compared with that one instead.  A comparison uses every run that has both
@@ -973,6 +999,20 @@ its `run.json`.
   - It shows whether the forms changed, not whether they are right: the blind review does, and the short answer has that in bold.
   - In a language without a stemmer (section 3) other forms aren't found, so there is no share.  The answers to `run_translations`
     and `compare_runs` have a sentence about it.
+- **A cleaned termbase** (`RunsComparison.Cleaned`, `CleanedUse`, #125): a comparison with `cleaned` is checked against the cleaned
+  termbase, as that is what the person now takes to be right.  All the figures above are then against that one, and it is the
+  test in Holm's correction.  Every other comparison is checked against the original, so `with` against `without` has the figures of a
+  run without `cleaned`.  `with` can so have two shares in one answer, and each comparison names its termbase.
+  - **The entries that differ** (`run.json`): the share of their places with the preferred term and the change by entry with a
+    test of its own, as for the forbidden terms, against the cleaned termbase.
+  - **Against the original**: the same files are checked against that one too, for the five shares over all the entries and the
+    preferred term's share of those that differ, without a test.  An entry that is only in the original has figures only there.
+  - **What it favours**: `with` wasn't sent a changed target term, so the check against the cleaned termbase favours `cleaned` there,
+    and the one against the original `with`.  The share shows whether the model followed the changes, and the blind review which
+    translation is better.  The answers and the report have that sentence, the short answer in bold, when `with` is one of the two.
+  - **Which comparisons**: `cleaned` with `with`, and with a baseline also with `without`.  With any other condition, both the
+    termbase and the method would differ, so that comparison is left out with a warning, whichever of the two is the
+    baseline.  `score_translations` makes the same comparisons.
 - **The segments sent again** (`RunsComparison.Repair`, `RepairUse`, #99): when one of the two conditions has `corrects` in
   `run.json`.  Its draft, the run's file of the condition named there, is checked too, and each of the two conditions is counted
   against it (only one of them when the other is the draft).  In a run, as mean, lowest and highest:
@@ -986,7 +1026,7 @@ its `run.json`.
 - **Warnings**: a language whose inflected terms can't be recognised (section 3), which comes first; a condition whose
   partner isn't in the run; a run without both files or with nothing translated in one (left out), and one of several
   comparisons that has no run left; untranslated segments; a run not finished; a termbase whose SHA-256 isn't the
-  record's; and more than one model name returned.  The short answer also has a note there when there is one run only.
+  record's, with which of the two it is in a run with `cleaned`; and more than one model name returned.  The short answer also has a note there when there is one run only.
 - **Beside a reference** (`RunsComparison.Reference`): section 4's table for all the runs, when one is given.
 - **Report**: `runs_<run ID>_<yyyyMMdd-HHmmss>.md`.  With several comparisons, a table with all of them comes first
   (shares, change, entries changed, p, corrected p, result), and then each one's figures.  `with` against `without` is
@@ -1006,7 +1046,8 @@ its `run.json`.
     three shares of the wrong entries; the entries with a forbidden term, in place of the share over all the places, and
     what the run can't show; the entries with a definition or a note, that such entries can share a source term, and,
     when an entry has its preferred term less often with them, why that isn't necessarily worse; how often the
-    preferred term is in another form, and that this doesn't show whether the form is right; or the segments sent again,
+    preferred term is in another form, and that this doesn't show whether the form is right; the entries that differ
+    between two termbases, the shares against the original, and what the check favours; or the segments sent again,
     what became of their terms and how much of the text changed, and that fewer changes aren't necessarily better.  A reference's shares
     and terms follow.  The warnings and the report's path come last.
   - The reason: the Assistant is told to reply briefly and chose from about 90 lines.  It left out figures that the
@@ -1022,7 +1063,7 @@ It measures terminology only.  The blind review (section 5) is of one run's pair
 
 **Tests** (`RunsCheckTests`, `TranslationTests`): the short answer word for word for two comparisons with a reference,
 and each condition's own lines against values worked out by hand (also in `UnrelatedTermsTests`, `WrongTermsTests`,
-`ForbiddenTermsTests`, `DefinitionsTests`, `InflectionTests` and `RepairTests`), its warnings, the results by entry, no entry to compare, the mark and an
+`ForbiddenTermsTests`, `DefinitionsTests`, `InflectionTests`, `CleanedTermbaseTests` and `RepairTests`), its warnings, the results by entry, no entry to compare, the mark and an
 error; three runs against figures worked out by hand, run to run and between the conditions; the change by entry over
 the runs; Student's t against published tables; untranslated segments, a missing file, a failed condition, a changed
 model, termbase and state; one run; a run made by `run_translations`; the tool by ID and by folder; three conditions
