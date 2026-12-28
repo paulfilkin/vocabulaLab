@@ -38,7 +38,7 @@ If there is no Unblock box in Properties, the zip isn't marked and there is noth
    the key.  vocabula keeps the values encrypted.  You can add a key later; switch the server off and on after.
 6. Make sure "On: connect and offer its tools" is ticked, and save.
 
-The server's status should read "Connected, 14 tools".
+The server's status should read "Connected, 15 tools".
 
 ## 4. Check it works
 
@@ -76,8 +76,11 @@ The other checks, in your own words:
 - **Compare all the runs** of a translation run: the termbase's effect over the runs, and how much the model varies by
   itself.  This takes a reference too.
 - **Score translations** against a person's translation of the same source: a whole translation run, or two files.
+- **Write a termbase copy with planted errors**, for a study or a course on whether people notice wrong entries, with a key
+  for you.
 
-Termbases must be vocabula `.ttb` files.  Save an `.sdltb` as `.ttb` in vocabula first.  The Lab only reads them.
+Termbases must be vocabula `.ttb` files.  Save an `.sdltb` as `.ttb` in vocabula first.  The Lab never
+changes them: planting errors writes a new file.
 
 Never type a key into the chat: the Lab reads it from the server's Environment only.
 
@@ -98,7 +101,7 @@ into File Explorer's address bar to open the folder.
 
 1. In vocabula, switch the server off: untick "On" in its settings.
 2. Download the new release, unblock it as in section 2, and unpack it over the old files.
-3. Tick "On" again.  The status should read "Connected, 14 tools".  Fewer means that vocabula still starts an older
+3. Tick "On" again.  The status should read "Connected, 15 tools".  Fewer means that vocabula still starts an older
    copy: check the path in Command.
 
 Your settings, keys and earlier reports stay as they are.  The PDFs in the zip belong to the release they came with, so

@@ -259,9 +259,7 @@ public static partial class TranslationRun
             if (second.Value.Sha256 == Sha256(termbasePath))
                 throw new CheckException($"The two termbases are the same, so the condition '{Condition.Cleaned.Name}' would be the same as '{Condition.With.Name}': give the cleaned one as cleanedTermbase, and the original one as termbase.");
         }
-        var kind = SourceFiles.KindOf(sourcePath);
-        if (kind is not (SourceKind.Document or SourceKind.Sdlxliff or SourceKind.Tmx) && !Inputs.IsProject(sourcePath))
-            throw new CheckException($"{Path.GetFileName(sourcePath)} isn't a source that can be read: .docx, .xlsx, .pptx, .txt, HTML, XML, .sdlxliff, .tmx, or a Studio project (.sdlproj, .sdlppx, .sdlrpx).");
+        MustBeReadable(sourcePath);
         var sourceAsked = Inputs.SourceOf(sourcePath, sourceLanguage,
             "Translating needs the source language: its name in the termbase (English), its locale (EN-GB) or a language code (en).");
         var targetAsked = Inputs.TargetOf(sourcePath, targetLanguage,
@@ -273,16 +271,7 @@ public static partial class TranslationRun
         var sourceCulture = DocumentCheck.Wanted(sourceAsked, source);
         var targetCulture = DocumentCheck.Wanted(targetAsked, target);
 
-        List<SourceSegment> read;
-        if (Inputs.IsProject(sourcePath))
-        {
-            (read, _) = Inputs.Project(sourcePath, sourceCulture, targetCulture, needTarget: false);
-            read = read.Select(s => s with { Location = $"{s.Document} {s.Location}" }).ToList();
-        }
-        else read = DocumentCheck.Segments(sourcePath, sourceCulture).ToList();
-        read = read.Where(s => s.Source.Length > 0).ToList();
-        if (read.Count == 0) throw new CheckException($"{Path.GetFileName(sourcePath)} has no source text to translate.");
-
+        var read = Read(sourcePath, sourceCulture, targetCulture);
         var sources = read.Select(s => s.Source).ToList();
         var terms = sources.Select(_ => new List<SegmentTerm>()).ToList();
         var candidates = new List<UnrelatedTerms.Candidate>();
@@ -378,6 +367,29 @@ public static partial class TranslationRun
             Examples = examples is null ? null : examples with { InText = inExamples }, Cleaned = cleaned,
             FormWarnings = (WordForms.InSource(source), WordForms.InTarget(target)),
         };
+    }
+
+    /// <summary>Refuses a file that isn't a document, translation file or Studio project with a source text.</summary>
+    internal static void MustBeReadable(string sourcePath)
+    {
+        var kind = SourceFiles.KindOf(sourcePath);
+        if (kind is not (SourceKind.Document or SourceKind.Sdlxliff or SourceKind.Tmx) && !Inputs.IsProject(sourcePath))
+            throw new CheckException($"{Path.GetFileName(sourcePath)} isn't a source that can be read: .docx, .xlsx, .pptx, .txt, HTML, XML, .sdlxliff, .tmx, or a Studio project (.sdlproj, .sdlppx, .sdlrpx).");
+    }
+
+    /// <summary>The source text's segments, those without text left out; one with none is refused.</summary>
+    internal static List<SourceSegment> Read(string sourcePath, CultureInfo sourceCulture, CultureInfo targetCulture)
+    {
+        List<SourceSegment> read;
+        if (Inputs.IsProject(sourcePath))
+        {
+            (read, _) = Inputs.Project(sourcePath, sourceCulture, targetCulture, needTarget: false);
+            read = read.Select(s => s with { Location = $"{s.Document} {s.Location}" }).ToList();
+        }
+        else read = DocumentCheck.Segments(sourcePath, sourceCulture).ToList();
+        read = read.Where(s => s.Source.Length > 0).ToList();
+        if (read.Count == 0) throw new CheckException($"{Path.GetFileName(sourcePath)} has no source text to translate.");
+        return read;
     }
 
     /// <summary>

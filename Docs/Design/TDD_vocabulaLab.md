@@ -1057,8 +1057,8 @@ conditions from its `run.json`.  The two termbases are given only when they have
     So the description has one rule in place of those: give the short answer word for word, unless the person has
     already seen it.  A program that doesn't show marked parts depends on that rule.
   - The report on disk doesn't have it, as it has every figure.  An error is one part without a mark, as for the other
-    tools.  `compare_translations` (section 4), `check_termbase` (section 9), `check_edits` (section 10) and
-    `write_results_pack` (section 11) have one too.
+    tools.  `compare_translations` (section 4), `check_termbase` (section 9), `check_edits` (section 10),
+    `write_results_pack` (section 11) and `plant_errors` (section 12) have one too.
   - In the code, `CompareTools.CompareRunsForPerson` is the tool, and `CompareRuns` gives the full text by itself.
 
 It measures terminology only.  The blind review (section 5) is of one run's pair, chosen before the figures are read.
@@ -1428,7 +1428,52 @@ for it in every file of a pack of a run with ten conditions.  Also checked on th
 more: each pack was searched for its run's segments, terms and paths, and the only matches were words of the Lab's own
 prompts and headings.
 
-## 12. Not built yet
+## 12. Planted errors (`lab/Translation/PlantedErrors.cs`, `TermbaseCopy.cs`, `lab/Checks/PlantedReport.cs`; tool `plant_errors`) (#140)
+
+`plant_errors(termbase, copy, source, sourceLanguage?, targetLanguage?, errors?, count?, drawSeed?)` writes a copy of a
+termbase in which some of the entries that a text uses have a wrong target term, to find out whether people notice them.
+The conditions `wrong10` to `wrong50` (section 7) do the same for a model, without a file.
+
+- **The one tool that writes a termbase.**  The copy is always a new file, and an existing one is refused, with a `-wal` or
+  `-shm` file of that name too.  The original is opened read-only, by the library and by SQLite.  The tool isn't marked as
+  read-only, so vocabula asks the person before each call.
+- **The entries** are those of a run's terms (`TranslationRun.Entries`): a source term in the text and a preferred target term.
+- **The wrong terms** are a list or a draw, never both.
+  - The draw is that of `wrong10` to `wrong50` for one run (`WrongTerms.Draw`), and `First` gives the first entries of its
+    order.  So with the same seed, a number and a share that come to the same count have the same entries.  The planted
+    term is the other entry's first preferred one.  The call is refused when fewer entries can take one.
+  - A list is a UTF-8 text file with `source term = wrong term` or `number = wrong term` on each line.  A left side of digits
+    only is a number.  Source terms are compared by their words (`DocumentCheck.WordsKey`), and one in several entries is
+    refused.  So is a wrong term that the entry has already, forbidden ones included, or that has an approved term in it or is
+    in one, by the check's own matching: `check_edits` couldn't tell the two apart.  All the lines that can't be used are
+    named in one message, and nothing is written.
+- **A planted entry.**  The wrong term replaces the text of the first preferred term, whose fields stay.  The other preferred
+  terms and the admitted ones are removed, and the forbidden ones stay.
+- **No trace** (`TermbaseCopy`).  In a temporary folder, `VACUUM INTO` makes a working file with what is still in the original's
+  `-wal`.  The change history, the search statistics and the locks are removed.  Every entry, planted or not, is then saved by
+  the library with one date (today, without a time) and the user name "user", at entry, term and field level.  A second
+  `VACUUM INTO` writes the copy, as the free pages of the working file still have the old text.  Saving marks an entry as
+  complete, so the mark of incomplete ones is put back.  Entry numbers stay, with their gaps.
+- **After an error** or a cancelled call, no copy is left.  A file that appeared under the copy's name in the meantime isn't
+  replaced or deleted.
+- **The key** is `key_<copy>_<time>.md` and `.json` in the reports folder, where the copy is refused.  It has the checksums of the
+  termbase and the text, the seed or the list, and for each error the entry, the terms, the entry drawn from, the fields the
+  planted term has from the right one, and the places where a right term is still in the copy, as it is or inflected: among
+  the target terms of any entry, and in any field, with a mark when that entry has the same source term.
+- **The answer** has two parts, as in `compare_runs`.  Neither names the entries or terms, only how many there are and where the
+  files are, as the conversation can be seen by others and goes to the Assistant's model.
+
+Limits:
+
+- Fields that name the right term aren't changed: the key lists them.
+- The file shows that all its entries were saved on one day.  Somebody who has the original can compare the two.
+- Every entry is saved, so a termbase of 20,000 entries takes about 20 seconds.
+- A wrong term from a list isn't compared with other entries: it can be the right term of one.
+
+The tests search the bytes of the copy for the right terms, a term from the change history and the user names.  Also checked
+in December 2026 on two of the example termbases and on a made-up one of 20,000 entries.
+
+## 13. Not built yet
 
 - Comparing two Studio projects, and suggested categories for the person to confirm.
 - Comparing two scored after check workbooks.  The blind review (section 5) gives both translations' MQM figures side by

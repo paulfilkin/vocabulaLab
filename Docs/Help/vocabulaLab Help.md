@@ -19,18 +19,21 @@ parts take part in every check:
 | vocabulaLab | Reads the termbase and the document, measures, and returns figures and the path of a full report. |
 
 The Lab measures; the model doesn't judge.  Every figure comes from the same rules each time: the same document and
-termbase always give the same result.  Three things are drawn at random, each with a seed that is recorded: the sample
-of the term check (section 5), which translation is A in a blind review workbook (section 7), and the entries for
-`unrelated` and the `wrong` conditions (section 8).  The sample and the entries can be drawn again with their seed.  The
+termbase always give the same result.  Four things are drawn at random, each with a seed that is recorded: the sample
+of the term check (section 5), which translation is A in a blind review workbook (section 7), the errors planted in a
+copy of a termbase (section 7), and the entries for `unrelated` and the `wrong` conditions (section 8).  All but the
+workbook's can be drawn again with their seed.  The
 model only chooses the tool, passes your paths and languages, and puts the answer into words.  When the model's summary
 and the report differ, the report is right.  Comparing two translations (section 7) or the runs of an experiment
 (section 8), checking what an editor did (section 7) and checking a termbase against your texts (section 10) also give a
-short answer that the Lab has written itself.  So does writing a results pack (section 8).
+short answer that the Lab has written itself.  So do planting errors (section 7) and writing a results pack (section 8).
 
-The Lab only reads.  It opens termbases read-only, changes no document, project or termbase, and writes its reports to a
-folder of its own.  The one exception is translating (section 8): it sends the source text and the terms for it to the
-LLM service you name, which costs money, and writes the translations to its own folder.  Some conditions send more, such
-as definitions and notes.
+The Lab changes none of your files.  It opens termbases and documents read-only, and writes its reports to a folder of its
+own.  Two tools do more than read and report:
+
+- **Translating** (section 8) sends the source text and the terms for it to the LLM service you name, which costs money,
+  and writes the translations to the Lab's own folder.  Some conditions send more, such as definitions and notes.
+- **Planting errors** (section 7) writes a changed copy of a termbase, always as a new file, where you ask for it.
 
 ### The tools
 
@@ -42,6 +45,7 @@ as definitions and notes.
 | `check_termbase` | A termbase against your texts in one language, however many: which entries they use and how often, which they never use, which forbidden terms are still in use, and which terms the termbase lacks.  With a target language, also how often the translations use each entry's preferred term, and suggested translations of the terms it lacks.  Also writes an Excel workbook with a row for every entry and every missing term. |
 | `compare_translations` | Two translations of the same source, side by side: for example with and without the termbase, or human and machine, with the termbase's effect in percentage points and, if you have one, a person's translation beside them.  Also writes a blind review workbook. |
 | `check_edits` | A machine translation and one or more edited versions of it: which terms the editor kept, corrected, made worse, changed without need or didn't correct.  Also writes an Excel workbook with a row for every place that wasn't kept. |
+| `plant_errors` | A study or a course on whether people notice a wrong termbase entry: a copy of a termbase in which some entries have a wrong term, and a key for you. |
 | `list_studio_projects` | The Trados Studio projects on this computer, so you can pick one instead of typing a path. |
 | `summarise_review` | A review workbook a person has filled in: the counts, the penalties and the MQM quality score.  For a blind comparison, both translations and the difference. |
 | `sample_term_check` | How often the term check itself is wrong: a random sample of its results in an Excel workbook, for a person to judge.  `summarise_review` then works out the error rates. |
@@ -542,6 +546,68 @@ may have been changed for a good reason.
 **The outcomes don't judge the translation or the editor.**  They are counted against the termbase.  An editor can be right to
 write a pronoun or a synonym, or to leave a term that the termbase has for another sense.  Read the places in the workbook
 before you draw a conclusion.
+
+### A termbase with planted errors
+
+To find out whether translators, editors or students notice a wrong termbase entry, give them a copy of the termbase with
+errors that you know.  Name the termbase, the copy to write, the text they will work on, and how many entries should be
+wrong:
+
+> Write a copy of C:\Work\Company.ttb with errors in 5 of the entries that C:\Work\guide.docx uses, from English to
+> German.  Save it as C:\Work\Study\Company 2027.ttb.
+
+vocabula asks you before the Lab writes the file.  Your termbase isn't changed, and an existing file is never replaced.  You
+get three files:
+
+| File | What it is |
+|---|---|
+| The copy | For the participants.  It opens in vocabula like any other termbase. |
+| `key_` and the copy's name, `.md` | The key: every wrong entry with its planted term and the right terms.  For you only. |
+| The same name, `.json` | The key for a program. |
+
+The key is in the Lab's reports folder (section 11), and the copy can't go there, so that the two aren't handed out
+together.  The Assistant's answer doesn't name the wrong entries either.
+
+**The wrong terms** come from one of two places:
+
+- **A random draw.**  You give the number of entries, and each gets the preferred term of another entry, as for the `wrong`
+  conditions (section 8).  The key has the seed, and with the same seed, number, text and termbase you get the same errors.
+- **Your own list**, for errors that are harder to notice, such as an outdated or a nearly right term.  Write a plain text
+  file (UTF-8) with one error on each line: the source term, an equals sign and the wrong term.  When a source term is in more
+  than one entry, use the entry's number:
+
+  ```
+  printer = Locher
+  12 = Netzteil
+  ```
+
+  Then ask for the copy with the errors in that file, and give no number of entries.
+
+Only entries that the text uses, and that have a preferred target term, can be wrong.  A wrong term from your list is refused
+when the entry already has it, or when it has a right term of the entry inside it or is inside one, as nobody could then tell
+which of the two a translation uses.
+
+**In a wrong entry** the planted term takes the place of the preferred one, with its status and its other fields.  Other
+preferred terms and the admitted ones are taken out, as they would show the mistake.  Forbidden terms stay.
+
+**Nothing in the file shows which entries are wrong.**  Every entry, term and field has the same date and the user name "user",
+and the copy has neither the change history nor the record of past searches.  The right terms aren't left in hidden parts of
+the file.
+
+**Read the key before you hand out the copy.**  It lists what can still give an error away, which the Lab doesn't change:
+
+- the fields that the planted term has from the right one, such as a gender or a source that doesn't fit;
+- the places where a right term is still in the copy, such as a definition, or another entry with the same source term.
+
+Two more things can give an error away, and the key doesn't list them:
+
+- **Other languages keep their right terms.**  In a termbase with French too, a wrong German entry for "printer" still has
+  "imprimante".
+- **A small termbase repeats the same wrong term.**  A random draw can give several entries the term of the same other entry.
+  Use a larger termbase, or your own list.
+
+Use the copy for the study only, and delete it afterwards, so that nobody translates with it.  Tell the participants about the
+errors as your institution requires.  To test a model rather than people, use the `wrong` conditions (section 8).
 
 ## 8. Translating with an LLM
 
@@ -1219,6 +1285,7 @@ time, the third `-3`, and so on:
 | `termbase_` | A termbase against your texts.  Its workbook with a row for every entry and every missing term has the same name and `.xlsx`. |
 | `compare_` | A comparison of two translations.  Its blind review workbook has the same name and `.xlsx`. |
 | `edits_` | What editors did with the terms.  Its workbook with every place that wasn't kept has the same name and `.xlsx`. |
+| `key_` | The key to a termbase copy with planted errors.  The key for a program has the same name and `.json`. |
 | `sample_` | A sample of the term check's results: an Excel workbook, without a report. |
 | `review_` | The summary of a review workbook or of a filled-in sample. |
 | `combined_reviews_` | Several blind reviews together. |
@@ -1404,6 +1471,12 @@ The Lab stops with a message that explains what to do.  The Assistant passes it 
 | … have different severity weights | The weights on the Settings sheets differ.  Set the same ones in every workbook, then combine again. |
 | … compares '…' with '…' and … compares '…' with '…' | The workbooks are of different conditions.  Combine those of the same two conditions, the same one first. |
 | … compare the same two translations the other way round | One comparison had the translations in the other order.  Compare them again with the same one first. |
+| Give either the person's list of wrong terms or the number of entries | Planting errors takes one of the two: your list, or a number of entries to draw. |
+| There is already a file … and the copy never replaces one | Give another name for the copy. |
+| The copy can't go in the Lab's reports folder | The key is there, and the two mustn't be handed out together.  Name another folder. |
+| … uses … entries of the termbase, so an error can't be planted in … | Ask for fewer wrong entries, or use a longer text. |
+| Only … of the … entries can take a term from another entry | Ask for fewer, use a termbase with more entries, or give a list of wrong terms. |
+| No copy was written, as a line of … can't be used | The message names each line and what is wrong with it.  Correct the list and ask again. |
 | No pack was written, as a model's name can identify a client | Give the name to publish for that model: its own, or another one (section 8). |
 | … isn't a review of one of the runs in this pack | The message names the two translations the workbook compares.  Give their run too, or leave the workbook out. |
 | There are … runs and … references (or model names, or termbases) | Give one for each run, in the same order. |
