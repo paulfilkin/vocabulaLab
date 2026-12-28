@@ -66,6 +66,11 @@ public static partial class Report
         if (r.Untranslated > 0) sb.Append("- ").Append(UntranslatedLine(r)).Append('\n');
         if (r.LeftOut.Count > 0) sb.Append(Invariant, $"- {LeftOutTitle}: {Many(r.LeftOut.Count, "file")}.\n");
         sb.Append("- ").Append(NotFoundNote).Append('\n');
+        if (r.TargetLanguage is not null)
+        {
+            sb.Append(Invariant, $"\n**The translations into {r.TargetLanguage}**\n");
+            foreach (var line in TranslationFigures(r)) sb.Append("- ").Append(line).Append('\n');
+        }
 
         var notRead = r.NotRead.Take(filesNamed).Select(f => $"Not read: {f.Name}.  {f.Reason}")
             .Concat(r.NotRead.Count > filesNamed ? [$"{Many(r.NotRead.Count - filesNamed, "more file")} not read.  The report lists them."] : Array.Empty<string>());

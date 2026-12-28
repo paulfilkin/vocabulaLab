@@ -39,7 +39,7 @@ as definitions and notes.
 | `check_document`, mode **before** | A document being prepared for translation: which termbase terms it uses, how often, and which frequent terms the termbase lacks. |
 | `check_document`, mode **after** | A translation: whether each segment used the termbase's preferred target term.  Also writes an Excel review workbook. |
 | `check_document`, mode **target only** | A translation without its source: which of the termbase's terms it uses, by status. |
-| `check_termbase` | A termbase against your texts in one language, however many: which entries they use and how often, which they never use, and which forbidden terms are still in use.  Also writes an Excel workbook with a row for every entry. |
+| `check_termbase` | A termbase against your texts in one language, however many: which entries they use and how often, which they never use, and which forbidden terms are still in use.  With a target language, also how often the translations use each entry's preferred term.  Also writes an Excel workbook with a row for every entry. |
 | `compare_translations` | Two translations of the same source, side by side: for example with and without the termbase, or human and machine, with the termbase's effect in percentage points and, if you have one, a person's translation beside them.  Also writes a blind review workbook. |
 | `list_studio_projects` | The Trados Studio projects on this computer, so you can pick one instead of typing a path. |
 | `summarise_review` | A review workbook a person has filled in: the counts, the penalties and the MQM quality score.  For a blind comparison, both translations and the difference. |
@@ -942,7 +942,8 @@ Use it to see which entries of a termbase your texts use, how often, and which t
 
 > Check the termbase C:\\Work\\Termbases\\Products.ttb against the texts in C:\\Work\\Manuals, in English.
 
-Name the termbase, the texts and one language.
+Name the termbase, the texts and one language.  Name a target language too when you want to know how often the translations
+follow the entries (see below).
 
 **The texts** can be files, folders and Trados Studio projects or packages, in any mix:
 
@@ -983,6 +984,43 @@ of one subject field that are never found.  The report doesn't list the entries 
 - **Every occurrence counts**, in repeated sentences too, as they are in the texts.
 - **A term inside a longer one of the same entry** counts as the longer one: "printing ink" isn't also "ink".  In another
   entry, "ink" counts there too.
+
+### How often the translations follow each entry
+
+Use it to find the entries that your translators don't follow.  It can be the entry that needs changing, not the
+translations.  Add the target language to the request:
+
+> Check the termbase C:\\Work\\Termbases\\Products.ttb against the texts in C:\\Work\\Projects, in English, with German as the
+> target language.  Which entries don't the translators follow?
+
+The translations come from the `.sdlxliff` and `.tmx` files and the Studio projects and packages that are translated from
+your language into the target language.  The other texts still count for how often the terms are used, and the report has
+the reason for each one without translations.
+
+**Which segments count**: those that are translated, approved or signed off in Studio, locked segments whatever their
+status, and everything in a `.tmx` file.  Drafts and rejected segments are left out, and the answer has their number.
+
+**What comes back**, after the figures above:
+
+- **The share with the preferred term**, as the termbase has it or in another form, then the shares with an admitted term,
+  with only a forbidden term and with none of them.  A place is a segment and an entry in it, so a segment with three
+  entries is three places.
+- **Entries to review**: those whose preferred term is in fewer than 50% of at least 5 translated segments, the lowest share
+  first.  The report lists the first 50 with up to three segments each, and the workbook marks them all.
+- **Entries that can't be checked**, as they have no preferred target term.
+
+The workbook then has the figures of every entry, and the first segment without its preferred term.
+
+**How to read it:**
+
+- **A low share isn't proof against the entry.**  The translation can have a pronoun, a shorter form or a right synonym.
+  Read the segments before you change anything.
+- **The source term in another form** is a column in the report.  When its number is close to the number of segments, the
+  text may have another word with the same stem: "marketing" is also found in "placed on the market".
+- **The same source term as another entry** is a column too.  The text can mean the other entry, and then its
+  translation is right although this one's share is low.
+- **An admitted term in most of the segments** can mean that it should be the preferred one.
+- **The after check** (section 4) counts drafts too, so its figures for a file with drafts are different.
 
 A termbase of 38,000 entries and texts of a million words take less than a minute.  The check calls no service.  The
 Assistant's model sees the figures, terms and file names in the answer, not your texts.
@@ -1039,7 +1077,7 @@ readiness findings.
 - **Accents count**: "Druckér" isn't "Drucker".  In German, a word that differs only by an umlaut can count as another
   form, such as "Drücker" for "Drucker".
 - **A segment counts once per entry**, however often the term is in it.  Only the check of a termbase against your texts
-  (section 10) counts every occurrence.
+  (section 10) counts every occurrence, and its figures on the translations count a segment once per entry too.
 - **Not used is not an error.**  It means the term wasn't found.  A synonym, a pronoun or a rephrasing all give Not
   used.  A person decides, in the review workbook.
 - **The check can be wrong.**  It compares words and doesn't understand them.  Section 5 shows how to measure how often
@@ -1128,6 +1166,8 @@ The Lab stops with a message that explains what to do.  The Assistant passes it 
 | The language of the texts is needed | Checking a termbase takes one language.  Give it as the termbase names it. |
 | There is no text in … to check | None of the files could be read, or none has text in that language.  The message gives the reason for the first five. |
 | The termbase has no terms in … | The language is there, but no entry has a term in it.  Name another language, or another termbase. |
+| The target language is the language of the texts | Give the language they are translated into, or leave the target language out. |
+| No entry with a term in … has one in … | The termbase has nothing to check the translations with in that target language.  Name another one, or leave it out. |
 | … needs the source (or target) language | Give it.  A `.txt`, Office file or TMX doesn't name its languages. |
 | … has more than one target language | Name the target language to check. |
 | … is … to …, not …, or has no … text | The languages asked for aren't the file's.  Give the languages the file has. |

@@ -8,10 +8,56 @@ using Vocabula.Terminology.Storage;
 namespace VocabulaLab.Checks;
 
 /// <summary>A text's figures: its segments and words, the segments with a termbase term, and those without a translation, left out.</summary>
-public sealed record CheckedText(string Name, int Segments, long Words, int WithTerms, int Untranslated);
+public sealed record CheckedText(string Name, int Segments, long Words, int WithTerms, int Untranslated)
+{
+    /// <summary>Its translations into the target language, or why it has none; both null without a target language.</summary>
+    public TextTranslations? Translations { get; init; }
+    public string? NoTranslations { get; init; }
+}
 
 /// <summary>Where a term is first: the text, the place in it and the segment.</summary>
 public sealed record FirstPlace(string Text, string Location, string Segment);
+
+/// <summary>A segment whose translation doesn't have an entry's preferred term: the text, the place in it, the segment and its translation.</summary>
+public sealed record MissedPlace(string Text, string Location, string Segment, string Translation);
+
+/// <summary>
+/// What the translations have for an entry (#123), over the translated segments whose source has it, each counted once.
+/// The five outcomes add up to them: a preferred term as it is or in another form, an admitted one, only a forbidden one,
+/// or none.  An entry that can't be checked has <see cref="Unchecked"/> (why) and no outcomes.
+/// </summary>
+public sealed record EntryTranslations(int Segments, int Used, int Inflected, int Admitted, int OnlyForbidden, int None)
+{
+    /// <summary>An entry is to be reviewed when fewer than half of at least this many segments have its preferred term.</summary>
+    public const int FewestSegments = 5;
+
+    /// <summary>How many of the segments without the preferred term are kept.</summary>
+    public const int MissedKept = 3;
+
+    /// <summary>Its preferred target terms.</summary>
+    public IReadOnlyList<string> Preferred { get; init; } = [];
+
+    public string? Unchecked { get; init; }
+
+    /// <summary>The segments with a forbidden term beside a preferred or admitted one.</summary>
+    public int ForbiddenBeside { get; init; }
+
+    /// <summary>The segments whose source has the entry only in another form, which can be another word.</summary>
+    public int SourceInOtherForm { get; init; }
+
+    /// <summary>The other entries with one of its source terms: where the text means one of them, this one's term isn't expected.</summary>
+    public IReadOnlyList<int> SameTerm { get; init; } = [];
+
+    /// <summary>The first segments without its preferred term.</summary>
+    public IReadOnlyList<MissedPlace> Missed { get; init; } = [];
+
+    public int WithPreferred => Used + Inflected;
+
+    /// <summary>The share of the segments with a preferred term, 0 to 1; null when there is nothing to share.</summary>
+    public double? Share => Unchecked is not null || Segments == 0 ? null : (double)WithPreferred / Segments;
+
+    public bool ToReview => Unchecked is null && Segments >= FewestSegments && 2 * WithPreferred < Segments;
+}
 
 /// <summary>
 /// A term of an entry, with its other spellings (a forbidden spelling is a term of its own), and how often the texts have
@@ -41,6 +87,9 @@ public sealed record EntryCount(int Entry, IReadOnlyList<TermCount> Terms, int S
     public IReadOnlyList<string> PartsOfSpeech { get; init; } = [];
     public IReadOnlyList<string> SubjectFields { get; init; } = [];
     public IReadOnlyList<string> TermTypes { get; init; } = [];
+
+    /// <summary>What the translations have for it; null without a target language.</summary>
+    public EntryTranslations? Translations { get; init; }
 }
 
 /// <summary>A forbidden term that the texts have, its entry and how often they have the entry's preferred terms.</summary>
@@ -94,7 +143,26 @@ public sealed record TermbaseCheckResult(
     /// <summary>Where the files' locales differ by region from the termbase's, the line that names them.</summary>
     public string? Regions { get; init; }
 
-    /// <summary>The warning for a language whose inflected terms can't be recognised (<see cref="WordForms"/>); empty when there is none.</summary>
+    /// <summary>The target language, when the translations were checked too (#123); null otherwise, and then no entry and no text has any.</summary>
+    public string? TargetLanguage { get; init; }
+
+    /// <summary>As <see cref="Regions"/>, for the translations.</summary>
+    public string? TargetRegions { get; init; }
+
+    /// <summary>The segments whose translation counts, those without a translation and those whose translation isn't finished.</summary>
+    public int Translated => Texts.Sum(t => t.Translations?.Counted ?? 0);
+    public int NotTranslated => Texts.Sum(t => t.Translations?.Untranslated ?? 0);
+    public int NotFinished => Texts.Sum(t => t.Translations?.NotFinished ?? 0);
+
+    /// <summary>The entries in the translated segments that can be checked, and those that can't.</summary>
+    public IReadOnlyList<EntryCount> InTranslated => Entries.Where(e => e.Translations is { Unchecked: null, Segments: > 0 }).ToList();
+    public IReadOnlyList<EntryCount> NotCheckable => Entries.Where(e => e.Translations is { Unchecked: not null, Segments: > 0 }).ToList();
+
+    /// <summary>The entries the translations don't follow (<see cref="EntryTranslations.ToReview"/>), the lowest share first, then the most segments.</summary>
+    public IReadOnlyList<EntryCount> ToReview => Entries.Where(e => e.Translations is { ToReview: true })
+        .OrderBy(e => e.Translations!.Share).ThenByDescending(e => e.Translations!.Segments).ThenBy(e => e.Entry).ToList();
+
+    /// <summary>The warnings for a language whose inflected terms can't be recognised (<see cref="WordForms"/>); empty when there are none.</summary>
     public IReadOnlyList<string> FormWarnings { get; init; } = [];
 
     /// <summary>Whether the language separates its words, so that they can be counted.</summary>
@@ -174,13 +242,20 @@ public sealed record TermbaseCheckResult(
 /// Where one of an entry's terms is inside a longer one of the same entry (ink in printing ink), the place is the longer
 /// one's, so that a preferred term doesn't count as the forbidden one inside it, and no place counts twice for an entry.
 /// </para>
+/// <para>
+/// With a target language (#123), each translated segment an entry is in is judged as the after check judges it
+/// (<see cref="AfterCheck.Judge"/>), and counts once for the entry.
+/// </para>
 /// </summary>
 public static class TermbaseCheck
 {
     /// <summary>Languages written without spaces between words, whose words can't be counted.</summary>
     private static readonly HashSet<string> WithoutSpaces = new(StringComparer.OrdinalIgnoreCase) { "zh", "ja", "th", "lo", "km", "my" };
 
-    public static TermbaseCheckResult Run(string termbasePath, IReadOnlyList<string> texts, string language, CancellationToken cancel = default)
+    /// <summary>The target language as the translations are judged in it.</summary>
+    private sealed record Target(TermIndex Index, CultureInfo Culture, Stemmer? Stemmer);
+
+    public static TermbaseCheckResult Run(string termbasePath, IReadOnlyList<string> texts, string language, CancellationToken cancel = default, string? targetLanguage = null)
     {
         DocumentCheck.TermbaseMustExist(termbasePath);
         if (string.IsNullOrWhiteSpace(language))
@@ -192,6 +267,9 @@ public static class TermbaseCheck
         var index = DocumentCheck.Language(termbase, language);
         var culture = DocumentCheck.CultureOf(index.Locale) ?? CultureInfo.InvariantCulture;
         var stemmer = Stemmers.For(culture);
+        var target = string.IsNullOrWhiteSpace(targetLanguage) ? null : TargetOf(DocumentCheck.Language(termbase, targetLanguage));
+        if (target?.Index.Id == index.Id)
+            throw new CheckException($"The target language is the language of the texts, {DocumentCheck.Name(index)}.  Give the language they are translated into, or leave it out.");
         var threads = new ParallelOptions { CancellationToken = cancel };
 
         string? FieldOf(DataCategory category) => termbase.Definition.Fields.FirstOrDefault(f => DataCategories.OfField(f.Name) == category)?.Name;
@@ -199,6 +277,7 @@ public static class TermbaseCheck
             FieldOf(DataCategories.SubjectField), FieldOf(DataCategories.TermType));
         var ids = termbase.EntryIds();
         var read = new Counted?[ids.Count];
+        var anyTarget = false;
         Parallel.For(0, ids.Count, threads, i =>
         {
             // The text is read here and made an entry outside the termbase's lock.
@@ -206,40 +285,51 @@ public static class TermbaseCheck
             var entry = Entry.FromStored(stored);
             var terms = TargetOnlyCheck.Statuses(entry, index.Name, status);
             if (terms.Count == 0) return;
+            var item = target is null ? null : TranslationCheck.Item(entry, index.Name, target.Index.Name, status, null);
             read[i] = new Counted(ids[i], terms, culture, stemmer)
             {
                 PartsOfSpeech = Values(entry, index.Name, partOfSpeech), SubjectFields = Values(entry, index.Name, subject), TermTypes = Values(entry, index.Name, termType),
+                Expected = item, Unchecked = target is null || item is not null ? null : DocumentCheck.Targets(entry, index.Name, target.Index.Name, status).Item2,
+                Keys = target is null ? [] : terms.Select(t => DocumentCheck.WordsKey(t.Term, culture)).Distinct(StringComparer.Ordinal).ToList(),
             };
+            if (target is not null && entry.Language(target.Index.Name)?.Terms.Any(t => t.Text.Trim().Length > 0) == true) Volatile.Write(ref anyTarget, true);
         });
         var entries = read.OfType<Counted>().ToList();
         if (entries.Count == 0) throw new CheckException($"The termbase has no terms in {DocumentCheck.Name(index)}.");
+        if (target is not null && !anyTarget) throw new CheckException($"No entry with a term in {DocumentCheck.Name(index)} has one in {DocumentCheck.Name(target.Index)}, so the translations can't be checked.");
 
         // A folder can have thousands of files: only the entries a text can have are looked for in it.
         var byWord = entries.SelectMany(e => e.Words.Select(w => (Word: w, Entry: e))).ToLookup(x => x.Word, x => x.Entry, StringComparer.Ordinal);
         var anyText = entries.Where(e => e.InAnyText).ToList();
         var folded = entries.Any(e => e.NeedsFolded);
 
-        var collection = new Texts(texts, DocumentCheck.Wanted(language, index));
+        var collection = new Texts(texts, DocumentCheck.Wanted(language, index), target is null ? null : DocumentCheck.Wanted(targetLanguage!, target.Index));
         var figures = new List<CheckedText>();
         var locales = new List<string>();
         var different = new HashSet<string>(StringComparer.Ordinal);
         foreach (var text in collection.Read(cancel))
         {
-            var search = new Search(text, culture, stemmer, folded);
+            var search = new Search(text, culture, stemmer, folded, target);
             Parallel.ForEach(anyText.Concat(search.Postings.Keys.SelectMany(w => byWord[w])).Distinct().ToList(), threads, e => e.Count(search));
             different.UnionWith(text.Segments.Select(s => s.Text));
-            figures.Add(new CheckedText(text.Name, text.Segments.Count, text.Segments.Sum(s => (long)TermKey.Words(s.Text).Count), search.WithTerms, text.Untranslated));
+            figures.Add(new CheckedText(text.Name, text.Segments.Count, text.Segments.Sum(s => (long)TermKey.Words(s.Text).Count), search.WithTerms, text.Untranslated)
+            {
+                Translations = text.Translations, NoTranslations = text.NoTranslations,
+            });
             if (text.Locale is not null) locales.Add(text.Locale);
         }
         if (figures.Count == 0)
             throw new CheckException($"There is no text in {DocumentCheck.Name(index)} to check.  {string.Join("  ", collection.NotRead.Take(5).Select(n => $"{n.Name}: {n.Reason}"))}{(collection.NotRead.Count > 5 ? $"  And {collection.NotRead.Count - 5} more." : "")}".TrimEnd());
 
+        var byKey = target is null ? null : entries.SelectMany(e => e.Keys.Select(k => (Key: k, e.Entry))).ToLookup(x => x.Key, x => x.Entry, StringComparer.Ordinal);
         return new TermbaseCheckResult(termbasePath, DocumentCheck.Name(index), texts.Where(t => !string.IsNullOrWhiteSpace(t)).Select(t => t.Trim()).ToList(), figures, ids.Count,
-            entries.Select(e => e.Result()).ToList())
+            entries.Select(e => e.Result(byKey)).ToList())
         {
+            TargetLanguage = target is null ? null : DocumentCheck.Name(target.Index),
+            TargetRegions = target is null ? null : Regions(figures.Select(f => f.Translations?.Locale).OfType<string>().ToList(), target.Index, "translations into"),
             Repeated = figures.Sum(f => f.Segments) - different.Count,
             NotRead = collection.NotRead, LeftOut = collection.LeftOut, OtherKinds = collection.OtherKinds,
-            Regions = Regions(locales, index), FormWarnings = WordForms.Of(WordForms.Alone(index)),
+            Regions = Regions(locales, index, "texts in"), FormWarnings = WordForms.Of(WordForms.Alone(index), target is null ? null : WordForms.InTarget(target.Index)),
             WordsCounted = !WithoutSpaces.Contains(culture.TwoLetterISOLanguageName),
             PartOfSpeechField = partOfSpeech, SubjectField = subject, TermTypeField = termType,
         };
@@ -255,10 +345,16 @@ public static class TermbaseCheck
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
-    private static string? Regions(IReadOnlyList<string> locales, TermIndex index)
+    private static Target TargetOf(TermIndex index)
+    {
+        var culture = DocumentCheck.CultureOf(index.Locale) ?? CultureInfo.InvariantCulture;
+        return new Target(index, culture, Stemmers.For(culture));
+    }
+
+    private static string? Regions(IReadOnlyList<string> locales, TermIndex index, string what)
     {
         var others = locales.Where(l => Inputs.Regions(l, null, index, null) is not null).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
-        return others.Count == 0 ? null : $"Regions differ: there are texts in {string.Join(", ", others)}; the termbase has {index.Locale}.  Terms were matched by language.";
+        return others.Count == 0 ? null : $"Regions differ: there are {what} {string.Join(", ", others)}; the termbase has {index.Locale}.  Terms were matched by language.";
     }
 
     /// <summary>One text, ready to be searched: its words' index and, for terms that aren't found by their words, its folded segments.</summary>
@@ -266,9 +362,10 @@ public static class TermbaseCheck
     {
         private readonly bool[] _withTerms;
 
-        public Search(ReadText text, CultureInfo culture, Stemmer? stemmer, bool folded)
+        public Search(ReadText text, CultureInfo culture, Stemmer? stemmer, bool folded, Target? target)
         {
             Text = text;
+            Target = target;
             Culture = culture;
             Stemmer = stemmer;
             Segments = text.Segments.Select(s => s.Text).ToList();
@@ -278,6 +375,7 @@ public static class TermbaseCheck
         }
 
         public ReadText Text { get; }
+        public Target? Target { get; }
         public CultureInfo Culture { get; }
         public Stemmer? Stemmer { get; }
         public IReadOnlyList<string> Segments { get; }
@@ -354,6 +452,11 @@ public static class TermbaseCheck
         private int _segments, _texts;
         private FirstPlace? _first;
 
+        // Over the translated segments: how many there are, what they have, and those whose source has another form.
+        private readonly int[] _outcomes = new int[4];
+        private int _translated, _onlyForbidden, _forbiddenBeside, _sourceInOtherForm;
+        private readonly List<MissedPlace> _missed = [];
+
         public Counted(int entry, IReadOnlyList<(string Term, TermStatus Status)> terms, CultureInfo culture, Stemmer? stemmer)
         {
             _entry = entry;
@@ -377,6 +480,15 @@ public static class TermbaseCheck
         public required IReadOnlyList<string> PartsOfSpeech { get; init; }
         public required IReadOnlyList<string> SubjectFields { get; init; }
         public required IReadOnlyList<string> TermTypes { get; init; }
+
+        /// <summary>The target terms expected, or why there are none; both null without a target language.</summary>
+        public required TranslationTestItem? Expected { get; init; }
+        public required string? Unchecked { get; init; }
+
+        /// <summary>Its terms by their words, the same for two spellings, to find the other entries with one of them; none without a target language.</summary>
+        public required IReadOnlyList<string> Keys { get; init; }
+
+        public int Entry => _entry;
 
         public bool NeedsFolded => _groups.Any(g => g.ByText);
         public bool InAnyText => _groups.Any(g => g.InAnyText);
@@ -402,7 +514,10 @@ public static class TermbaseCheck
             foreach (var (i, groups) in places)
             {
                 text.Covers(i);
-                foreach (var spans in InSegment(text.Segments[i], groups, text.Culture, text.Stemmer).GroupBy(s => s.Term))
+                var inSegment = InSegment(text.Segments[i], groups, text.Culture, text.Stemmer);
+                if (text.Target is { } target && text.Text.Segments[i] is { Translation: { } translation } segment)
+                    Judge(segment, translation, !inSegment.Any(s => s.AsItIs), text.Text.Name, target);
+                foreach (var spans in inSegment.GroupBy(s => s.Term))
                 {
                     var term = spans.Key;
                     var asItIs = spans.Count(s => s.AsItIs);
@@ -415,9 +530,34 @@ public static class TermbaseCheck
             }
         }
 
-        public EntryCount Result() => new(_entry, _terms.Select(t => t.Result()).ToList(), _segments, _texts, _first)
+        /// <summary>What the translation of a segment with the entry has for it, as the after check judges it.</summary>
+        private void Judge(TextSegment segment, string translation, bool inOtherForm, string text, Target target)
+        {
+            _translated++;
+            if (inOtherForm) _sourceInOtherForm++;
+            if (Expected is null) return;
+            var (outcome, _) = AfterCheck.Judge(Expected, translation, target.Culture, target.Stemmer);
+            _outcomes[(int)outcome]++;
+            if (Expected.Forbidden.Any(f => AfterCheck.Has(translation, f, target.Culture, target.Stemmer)))
+            {
+                if (outcome == TermOutcome.NotUsed) _onlyForbidden++;
+                else _forbiddenBeside++;
+            }
+            if (outcome is TermOutcome.Admitted or TermOutcome.NotUsed && _missed.Count < EntryTranslations.MissedKept)
+                _missed.Add(new MissedPlace(text, segment.Location, segment.Text, translation));
+        }
+
+        /// <summary>The entry's counts; with a target language, <paramref name="byKey"/> has the entries by their terms (<see cref="Keys"/>).</summary>
+        public EntryCount Result(ILookup<string, int>? byKey) => new(_entry, _terms.Select(t => t.Result()).ToList(), _segments, _texts, _first)
         {
             ShortestWords = _shortestWords, PartsOfSpeech = PartsOfSpeech, SubjectFields = SubjectFields, TermTypes = TermTypes,
+            Translations = byKey is null ? null
+                : new EntryTranslations(_translated, _outcomes[(int)TermOutcome.Used], _outcomes[(int)TermOutcome.Inflected], _outcomes[(int)TermOutcome.Admitted],
+                    _onlyForbidden, _outcomes[(int)TermOutcome.NotUsed] - _onlyForbidden)
+                {
+                    Preferred = Expected?.Preferred ?? [], Unchecked = Unchecked, ForbiddenBeside = _forbiddenBeside, SourceInOtherForm = _sourceInOtherForm,
+                    SameTerm = Keys.SelectMany(k => byKey[k]).Where(e => e != _entry).Distinct().Order().ToList(), Missed = _missed,
+                },
         };
     }
 

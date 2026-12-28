@@ -8,7 +8,7 @@ namespace VocabulaLab.Checks;
 /// <summary>
 /// The workbook beside a termbase check's report (#122): a row for every entry with a term in the language, those never
 /// found too, to sort and filter in Excel.  Its rows are written one at a time, as a termbase can have tens of thousands
-/// of entries.
+/// of entries.  With a target language (#123), more columns have what the translations have for each entry.
 /// </summary>
 public static class TermbaseWorkbook
 {
@@ -19,6 +19,14 @@ public static class TermbaseWorkbook
     [
         "Entry", "Terms", "Occurrences", "As in the termbase", "In another form", "Segments", "Texts", "Found", "Terms found", "Only by a forbidden term", "Forbidden terms found",
         "First text", "First segment", "Words in the shortest term", "Number of terms", "Part of speech", "Subject field", "Term type",
+    ];
+
+    /// <summary>The columns that follow those when there is a target language.</summary>
+    public static readonly string[] TranslationColumns =
+    [
+        "Preferred target terms", "Translated segments", "With the preferred term", "Share (%)", "Preferred term in another form", "With an admitted term", "With only a forbidden term",
+        "With none", "Forbidden beside another", "To review", "Not checked", "Source in another form", "Same source term as entry",
+        "First text without it", "First segment without it", "Its source", "Its translation",
     ];
 
     /// <summary>The most characters Excel takes in a cell.</summary>
@@ -32,17 +40,20 @@ public static class TermbaseWorkbook
         book.Workbook = new Workbook();
         book.AddNewPart<WorkbookStylesPart>().Stylesheet = ReviewWorkbook.Styles();
 
-        var range = $"A1:{ReviewWorkbook.ColumnName(Columns.Length - 1)}{Math.Max(2, r.Entries.Count + 1).ToString(CultureInfo.InvariantCulture)}";
+        var translations = r.TargetLanguage is not null;
+        string[] columns = translations ? [.. Columns, .. TranslationColumns] : Columns;
+        var range = $"A1:{ReviewWorkbook.ColumnName(columns.Length - 1)}{Math.Max(2, r.Entries.Count + 1).ToString(CultureInfo.InvariantCulture)}";
         var entries = book.AddNewPart<WorksheetPart>();
         using (var writer = OpenXmlWriter.Create(entries))
         {
             writer.WriteStartElement(new Worksheet());
             writer.WriteElement(new SheetViews(new SheetView(new Pane { HorizontalSplit = 2, VerticalSplit = 1, TopLeftCell = "C2", ActivePane = PaneValues.BottomRight, State = PaneStateValues.Frozen }) { WorkbookViewId = 0 }));
-            writer.WriteElement(new Columns(ReviewWorkbook.Widths([8, 40, 12, 18, 15, 10, 8, 18, 40, 23, 30, 30, 14, 26, 17, 18, 30, 18])));
+            writer.WriteElement(new Columns(ReviewWorkbook.Widths([8, 40, 12, 18, 15, 10, 8, 18, 40, 23, 30, 30, 14, 26, 17, 18, 30, 18,
+                .. translations ? new[] { 40, 20, 23, 11, 30, 22, 27, 11, 24, 11, 30, 23, 26, 30, 24, 60, 60 } : []])));
             writer.WriteStartElement(new SheetData());
-            writer.WriteElement(ReviewWorkbook.Row(1, Columns.Select(c => ReviewWorkbook.Text(c, ReviewWorkbook.Bold))));
+            writer.WriteElement(ReviewWorkbook.Row(1, columns.Select(c => ReviewWorkbook.Text(c, ReviewWorkbook.Bold))));
             uint n = 2;
-            foreach (var e in r.Entries.OrderByDescending(e => e.Occurrences).ThenBy(e => e.Entry)) writer.WriteElement(ReviewWorkbook.Row(n++, Cells(e)));
+            foreach (var e in r.Entries.OrderByDescending(e => e.Occurrences).ThenBy(e => e.Entry)) writer.WriteElement(ReviewWorkbook.Row(n++, e.Translations is { } t ? Cells(e).Concat(Cells(t)) : Cells(e)));
             writer.WriteEndElement();
             writer.WriteElement(new AutoFilter { Reference = range });
             writer.WriteEndElement();
@@ -71,8 +82,39 @@ public static class TermbaseWorkbook
         Cut(string.Join("; ", e.PartsOfSpeech)), Cut(string.Join("; ", e.SubjectFields)), Cut(string.Join("; ", e.TermTypes)),
     ];
 
+    /// <summary>What the translations have for an entry.  An entry that isn't in them, or can't be checked, has no counts, so that a filter on them doesn't find it.</summary>
+    private static IEnumerable<Cell> Cells(EntryTranslations t)
+    {
+        Cell Count(int n) => t.Share is null ? Cut("") : ReviewWorkbook.Number(n);
+        return
+        [
+            Cut(string.Join("; ", t.Preferred)), ReviewWorkbook.Number(t.Segments), Count(t.WithPreferred),
+            t.Share is { } share ? new Cell(new CellValue(Math.Round(100 * share, 1))) { DataType = CellValues.Number } : Cut(""),
+            Count(t.Inflected), Count(t.Admitted), Count(t.OnlyForbidden), Count(t.None), Count(t.ForbiddenBeside),
+            Cut(t.ToReview ? "yes" : ""), Cut(t.Unchecked ?? ""), ReviewWorkbook.Number(t.SourceInOtherForm),
+            Cut(string.Join(", ", t.SameTerm.Select(e => e.ToString(CultureInfo.InvariantCulture)))),
+            Cut(t.Missed.Count == 0 ? "" : t.Missed[0].Text), Cut(t.Missed.Count == 0 ? "" : t.Missed[0].Location),
+            Cut(t.Missed.Count == 0 ? "" : t.Missed[0].Segment), Cut(t.Missed.Count == 0 ? "" : t.Missed[0].Translation),
+        ];
+    }
+
     /// <summary>What was checked, and what the columns mean.</summary>
-    private static IEnumerable<(string Name, string Text)> About(TermbaseCheckResult r) =>
+    private static IEnumerable<(string Name, string Text)> About(TermbaseCheckResult r) => r.TargetLanguage is null ? AboutTexts(r) : AboutTexts(r).Concat(
+    [
+        ("Target language", r.TargetLanguage),
+        ("Preferred target terms", "The terms the translations are expected to have for the entry."),
+        ("Translated segments", "The translated segments whose source has the entry, each counted once.  Drafts and rejected segments of a Studio file aren't counted, unless they are locked."),
+        ("With the preferred term", "Those whose translation has a preferred term, in the termbase's form or in another one.  The share is of all the translated segments with the entry."),
+        ("With an admitted term, with only a forbidden term, with none", "The other translated segments with the entry.  With those that have the preferred term, they add up to all of them."),
+        ("Forbidden beside another", "The segments with a forbidden term beside a preferred or admitted one.  They are counted with that one too."),
+        ("To review", $"yes: the preferred term is in fewer than 50% of at least {EntryTranslations.FewestSegments} translated segments.  Filter the share and the segments for other limits.  A low share isn't proof against the entry: the translation can have a pronoun, a shorter form or a right synonym."),
+        ("Not checked", "Why the entry can't be checked."),
+        ("Source in another form", "The translated segments whose source has the entry only in another form, which can be another word."),
+        ("Same source term as entry", "The other entries with one of this entry's terms.  Where the text means one of those, this entry's target term isn't expected."),
+        ("First text without it", "Where the first translated segment without the preferred term is, with its source and its translation."),
+    ]);
+
+    private static IEnumerable<(string Name, string Text)> AboutTexts(TermbaseCheckResult r) =>
     [
         ("Termbase", r.Termbase),
         ("Language", r.Language),
