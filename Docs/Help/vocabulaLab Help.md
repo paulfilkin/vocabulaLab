@@ -39,7 +39,7 @@ as definitions and notes.
 | `check_document`, mode **before** | A document being prepared for translation: which termbase terms it uses, how often, and which frequent terms the termbase lacks. |
 | `check_document`, mode **after** | A translation: whether each segment used the termbase's preferred target term.  Also writes an Excel review workbook. |
 | `check_document`, mode **target only** | A translation without its source: which of the termbase's terms it uses, by status. |
-| `check_termbase` | A termbase against your texts in one language, however many: which entries they use and how often, which they never use, and which forbidden terms are still in use.  With a target language, also how often the translations use each entry's preferred term.  Also writes an Excel workbook with a row for every entry. |
+| `check_termbase` | A termbase against your texts in one language, however many: which entries they use and how often, which they never use, which forbidden terms are still in use, and which terms the termbase lacks.  With a target language, also how often the translations use each entry's preferred term, and suggested translations of the terms it lacks.  Also writes an Excel workbook with a row for every entry and every missing term. |
 | `compare_translations` | Two translations of the same source, side by side: for example with and without the termbase, or human and machine, with the termbase's effect in percentage points and, if you have one, a person's translation beside them.  Also writes a blind review workbook. |
 | `list_studio_projects` | The Trados Studio projects on this computer, so you can pick one instead of typing a path. |
 | `summarise_review` | A review workbook a person has filled in: the counts, the penalties and the MQM quality score.  For a blind comparison, both translations and the difference. |
@@ -937,8 +937,8 @@ To search a folder instead:
 
 ## 10. A termbase against your texts
 
-Use it to see which entries of a termbase your texts use, how often, and which they never use.  The before check
-(section 3) starts from one document.  This starts from the termbase, and takes as many texts as you have.
+Use it to see which entries of a termbase your texts use, how often, which they never use, and which terms it lacks.  The
+before check (section 3) starts from one document.  This starts from the termbase, and takes as many texts as you have.
 
 > Check the termbase C:\\Work\\Termbases\\Products.ttb against the texts in C:\\Work\\Manuals, in English.
 
@@ -967,6 +967,7 @@ follow the entries (see below).
 - **Entries found only by a forbidden term**, and **the forbidden terms still in use**: how often, where first, and how
   often the texts have the entry's preferred term.
 - **The most frequent entries.**
+- **Terms not in the termbase** (see below).
 - **Repeated segments**, and the files left out or not read.
 
 It also writes an Excel workbook with a row for every entry: how often its terms are found, as the termbase has them and
@@ -1022,8 +1023,47 @@ The workbook then has the figures of every entry, and the first segment without 
 - **An admitted term in most of the segments** can mean that it should be the preferred one.
 - **The after check** (section 4) counts drafts too, so its figures for a file with drafts are different.
 
+### Terms the termbase lacks
+
+Use it to find terms to add.  The check always lists them, so there is nothing to ask for:
+
+> Check the termbase C:\\Work\\Termbases\\Products.ttb against the texts in C:\\Work\\Projects, in English, with German as the
+> target language.  Which terms does the termbase lack?
+
+These are words and sequences of up to five words that occur at least twice in your texts, all of them together, and that no
+entry covers.  A term counts as covered when an entry has it in any form, so "paper trays" is covered by "paper tray".
+
+**There are two lists**, each with the most frequent first: terms of one word, and terms of two or more.  The most frequent
+single words are mostly ordinary ones, such as "following" or "apply", so start with the longer terms.  The answer has the
+first of each list, the report 50 of each, and the workbook all of them on the sheet Missing terms.
+
+**With a target language**, each term has up to three suggested translations.  They come from your own translations, from
+the segments that count (see above), without an AI model.  The number beside one is how many of the term's translated
+segments have it in their translation:
+
+- "State aid": "ayudas estatales" in 1,301 of 1,366 is almost certainly right.
+- "one": "países participantes" in 10 of 57 isn't a translation: the two are often in the same sentences, no more.
+- A term in only one translated segment has no suggestion.
+
+**How to read it:**
+
+- **Nothing is judged.**  Terms are found by how often their words recur, and translations by how often both are in the
+  same segments.  Some won't be terms and some suggestions will be wrong, so treat both as lists to consider, not to add.
+- **Repeated sentences count each time.**  When your texts have the same sentence twice, parts of it recur too and are
+  listed, such as "insert the new one".  They are mostly long and have few occurrences.
+- **A term in capitals covers the ordinary word.**  With "AIDS" in the termbase, "aid" isn't listed.
+
+**Terms that occur once** are left out, as many of them aren't terms.  Ask for them when you want them ("also list the
+terms that occur once").  They have a sheet of their own in the workbook, Found once, with the segment and its translation.
+They have at most three words and no suggested translations.  A term that occurs once in a full sentence can be missing
+from them, as the Lab can't tell where the term starts and ends.
+
+With a very large collection, of many millions of words, you can ask for the check without the missing terms.  They take the
+most memory, as the Lab has to hold all the texts together to count them.
+
 A termbase of 38,000 entries and texts of a million words take less than a minute.  The check calls no service.  The
-Assistant's model sees the figures, terms and file names in the answer, not your texts.
+Assistant's model sees the figures, terms and file names in the answer, not your texts.  The terms the termbase lacks and
+their suggested translations are words from your texts, and it sees at most 30 of those terms.
 
 ## 11. Reports
 
@@ -1037,7 +1077,7 @@ time, the third `-3`, and so on:
 | Name starts with | What it is |
 |---|---|
 | the document's name | A before, after or target-only check.  The after check's review workbook has the same name and `.xlsx`. |
-| `termbase_` | A termbase against your texts.  Its workbook with a row for every entry has the same name and `.xlsx`. |
+| `termbase_` | A termbase against your texts.  Its workbook with a row for every entry and every missing term has the same name and `.xlsx`. |
 | `compare_` | A comparison of two translations.  Its blind review workbook has the same name and `.xlsx`. |
 | `sample_` | A sample of the term check's results: an Excel workbook, without a report. |
 | `review_` | The summary of a review workbook or of a filled-in sample. |

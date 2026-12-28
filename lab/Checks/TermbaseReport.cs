@@ -6,8 +6,8 @@ namespace VocabulaLab.Checks;
 /// A termbase checked against texts, in words (#122): the summary for the model and the Markdown report.  The report has
 /// every figure but the entries never found, which can be tens of thousands: those are in the workbook
 /// (<see cref="TermbaseWorkbook"/>).  With a target language (#123), each also has what the translations have for the
-/// entries.  The summary gives only the places of the segments, as the help tells the person that the model doesn't see
-/// their texts.
+/// entries.  Both have the most frequent terms that no entry covers (#124).  The summary gives only the places of the
+/// segments, as the help tells the person that the model doesn't see their texts.
 /// </summary>
 public static partial class Report
 {
@@ -16,6 +16,11 @@ public static partial class Report
 
     /// <summary>The entries to review listed in the report, those named in the short answer, and the entries with the same term named beside one.</summary>
     private const int ToReviewListed = 50, ToReviewNamed = 5, SameTermNamed = 5;
+
+    /// <summary>The missing terms listed in the report, of one word and of more, and those named in the short answer.</summary>
+    private const int MissingListed = 50, MissingNamed = 5;
+
+    private const string SuggestedNote = "Suggested translations are found by the translated segments that have both, and aren't judged either: some will be wrong.";
 
     private const string LowShareNote = "A low share isn't proof against the entry: the translation can have a pronoun, a shorter form or a right synonym, and the text can mean another sense or another word with the same stem.";
 
@@ -58,6 +63,18 @@ public static partial class Report
             foreach (var e in most.Take(top)) sb.Append("- ").Append(EntryCountLine(e)).Append('\n');
             sb.Append(GeneralNote).Append('\n');
         }
+        if (r.Missing is { } missing)
+        {
+            sb.Append(Invariant, $"\nTerms not in the termbase:\n- {MissingCounts(missing)}\n");
+            foreach (var (name, terms) in MissingLists(r))
+            {
+                if (terms.Count == 0) continue;
+                sb.Append(Invariant, $"\nMost frequent {name} (of {Thousands(terms.Count)}):\n");
+                foreach (var m in terms.Take(top)) sb.Append("- ").Append(MissingLine(r, m)).Append('\n');
+            }
+            if (OnceLine(r) is { } once) sb.Append('\n').Append(once).Append('\n');
+            sb.Append(MissingNote(r)).Append('\n');
+        }
         if (r.TargetLanguage is not null)
         {
             sb.Append(Invariant, $"\nThe translations into {r.TargetLanguage}:\n");
@@ -80,7 +97,7 @@ public static partial class Report
         Files(LeftOutTitle, r.LeftOut);
         if (r.OtherKinds.Count > 0) sb.Append('\n').Append(OtherKindsLine(r)).Append('\n');
         sb.Append('\n').Append(NotFoundNote).Append('\n');
-        if (workbookPath is not null) sb.Append(Invariant, $"\nThe workbook, with a row for every entry, those never found too: {workbookPath}\n");
+        if (workbookPath is not null) sb.Append(Invariant, $"\nThe workbook, with a row for every entry, those never found too{(r.Missing is null ? "" : ", and for every term not in the termbase")}: {workbookPath}\n");
         if (reportPath is not null) sb.Append(Invariant, $"\nThe full report: {reportPath}\n");
         return sb.ToString();
     }
@@ -146,6 +163,7 @@ public static partial class Report
         }
         else sb.Append("No entry is in the texts.\n");
 
+        if (r.Missing is not null) MissingMarkdown(sb, r);
         if (r.TargetLanguage is not null) TranslationsMarkdown(sb, r);
 
         sb.Append(Invariant, $"\n## Texts\n\n| Text | Segments |{(r.WordsCounted ? " Words |" : "")} With a termbase term | Share |{(r.Untranslated > 0 ? " Without a translation, left out |" : "")}\n|---|---|{(r.WordsCounted ? "---|" : "")}---|---|{(r.Untranslated > 0 ? "---|" : "")}\n");
@@ -202,6 +220,63 @@ public static partial class Report
         yield return r.ForbiddenTerms == 0 ? NoForbiddenMarked
             : forbidden.Count == 0 ? $"Forbidden terms still in use: none of the {Thousands(r.ForbiddenTerms)}."
             : $"Forbidden terms still in use: {Thousands(forbidden.Count)} of {Thousands(r.ForbiddenTerms)}.  Most often: {string.Join("; ", forbidden.Take(3).Select(ForbiddenText))}.";
+    }
+
+    private static string MissingCounts(MissingTermsResult m) =>
+        $"Candidate terms that occur at least twice: {Thousands(m.Found)}.  Already in the termbase: {Thousands(m.Known)}; not in it: {Thousands(m.Missing.Count)}.";
+
+    /// <summary>
+    /// The missing terms in two lists, as by frequency alone the first ones are nearly all words of the general language.
+    /// In a language written without spaces a term's words can't be counted, so there is one list.
+    /// </summary>
+    private static IEnumerable<(string Name, IReadOnlyList<MissingTerm> Terms)> MissingLists(TermbaseCheckResult r) =>
+        r.Missing is not { } m ? [] : r.WordsCounted ? [("terms of one word", m.OneWord), ("terms of two or more words", m.Longer)] : [("terms", m.Missing)];
+
+    /// <summary>How many terms occur once, or null when they weren't asked for.</summary>
+    private static string? OnceLine(TermbaseCheckResult r) => r.Missing?.Once is not { } once ? null
+        : $"Terms not in the termbase that occur once{(r.WordsCounted ? $", of at most {MissingTerms.MostWordsOnce} words" : "")}: {Thousands(once.Count)}."
+            + (once.Count == 0 ? "" : "  They are in the workbook, on a sheet of their own.  Many won't be terms.");
+
+    private static string MissingNote(TermbaseCheckResult r) => r.TargetLanguage is null ? CandidateNote : $"{CandidateNote}  {SuggestedNote}";
+
+    /// <summary>The missing terms in a few lines, for the short answer: each list's most frequent, with the best suggestion for each.</summary>
+    private static IEnumerable<string> MissingFigures(TermbaseCheckResult r)
+    {
+        yield return MissingCounts(r.Missing!);
+        foreach (var (name, terms) in MissingLists(r))
+            if (terms.Count > 0)
+                yield return $"Most frequent {name} (of {Thousands(terms.Count)}): {string.Join("; ", terms.Take(MissingNamed).Select(m => $"{m.Term} {Times(m.Occurrences)}{Best(m)}"))}.";
+        if (OnceLine(r) is { } once) yield return once;
+        yield return MissingNote(r);
+
+        string Best(MissingTerm m) => m.Suggested.Count == 0 ? "" : $" ({m.Suggested[0].Text} in {Thousands(m.Suggested[0].Segments)} of {Many(m.Translated, "translated segment")})";
+    }
+
+    /// <summary>A missing term with its counts and suggested translations, and the place of its first segment, but not the segment.</summary>
+    private static string MissingLine(TermbaseCheckResult r, MissingTerm m) =>
+        $"{m.Term}: {Times(m.Occurrences)} in {Many(m.Segments, "segment")} of {Many(m.Files, "text")}"
+        + (r.TargetLanguage is null ? "" : m.Suggested.Count == 0 ? "; no suggested translation"
+            : $"; suggested translations, with the segments they share of its {Many(m.Translated, "translated one")}: {SuggestedText(m)}")
+        + $"; first in {m.SampleFile} {m.SampleLocation}";
+
+    private static string SuggestedText(MissingTerm m) => string.Join("; ", m.Suggested.Select(s => $"{s.Text} ({Thousands(s.Segments)})"));
+
+    /// <summary>The report's part on the terms no entry covers: the counts, and each list's most frequent terms with their first segment.</summary>
+    private static void MissingMarkdown(StringBuilder sb, TermbaseCheckResult r)
+    {
+        var translations = r.TargetLanguage is not null;
+        sb.Append(Invariant, $"\n## Terms not in the termbase\n\n{MissingCounts(r.Missing!)}  \n{MissingNote(r)}\n");
+        foreach (var (name, terms) in MissingLists(r))
+        {
+            if (terms.Count == 0) continue;
+            sb.Append(Invariant, $"\n### Most frequent {name}\n\n");
+            if (translations) sb.Append("The number after a suggested translation is that of the translated segments with both.\n\n");
+            sb.Append(Invariant, $"| Term | Forms | Occurrences | Segments | Texts |{(translations ? " Translated segments | Suggested translations |" : "")} First segment |\n|---|---|---|---|---|{(translations ? "---|---|" : "")}---|\n");
+            foreach (var m in terms.Take(MissingListed))
+                sb.Append(Invariant, $"| {Cell(m.Term)} | {Cell(string.Join("; ", m.Forms))} | {Thousands(m.Occurrences)} | {Thousands(m.Segments)} | {Thousands(m.Files)} |{(translations ? $" {Thousands(m.Translated)} | {Cell(SuggestedText(m))} |" : "")} {Cell($"{m.SampleFile} {m.SampleLocation}: {m.Sample}")} |\n");
+            if (terms.Count > MissingListed) sb.Append(Invariant, $"\nThe first {MissingListed} of {Thousands(terms.Count)}.  The workbook has them all.\n");
+        }
+        if (OnceLine(r) is { } once) sb.Append('\n').Append(once).Append('\n');
     }
 
     /// <summary>What the translations have for the entries, a line each: the summary, the short answer and the report have the same ones.</summary>

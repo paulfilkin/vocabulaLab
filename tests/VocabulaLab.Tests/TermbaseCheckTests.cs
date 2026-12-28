@@ -556,7 +556,12 @@ public sealed class TermbaseCheckTests : IDisposable
             - Repeated segments, whose terms count each time: 1 of 11.
             - An entry that isn't found isn't a bad entry: it can be rare or new, or be there to steer writers, and the texts can be too few or the wrong ones for it.
 
-            The workbook, with a row for every entry: {workbook}
+            **Terms not in the termbase**
+            - Candidate terms that occur at least twice: 3.  Already in the termbase: 2; not in it: 1.
+            - Most frequent terms of two or more words (of 1): Check the paper tray 2 times.
+            - Candidates are found by frequency (word sequences that recur), not judged: some won't be terms.
+
+            The workbook, with a row for every entry and for every term not in the termbase: {workbook}
 
             The full report: {report}
 

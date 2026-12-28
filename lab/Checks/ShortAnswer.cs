@@ -66,6 +66,11 @@ public static partial class Report
         if (r.Untranslated > 0) sb.Append("- ").Append(UntranslatedLine(r)).Append('\n');
         if (r.LeftOut.Count > 0) sb.Append(Invariant, $"- {LeftOutTitle}: {Many(r.LeftOut.Count, "file")}.\n");
         sb.Append("- ").Append(NotFoundNote).Append('\n');
+        if (r.Missing is not null)
+        {
+            sb.Append("\n**Terms not in the termbase**\n");
+            foreach (var line in MissingFigures(r)) sb.Append("- ").Append(line).Append('\n');
+        }
         if (r.TargetLanguage is not null)
         {
             sb.Append(Invariant, $"\n**The translations into {r.TargetLanguage}**\n");
@@ -75,7 +80,7 @@ public static partial class Report
         var notRead = r.NotRead.Take(filesNamed).Select(f => $"Not read: {f.Name}.  {f.Reason}")
             .Concat(r.NotRead.Count > filesNamed ? [$"{Many(r.NotRead.Count - filesNamed, "more file")} not read.  The report lists them."] : Array.Empty<string>());
         ShortWarnings(sb, r.FormWarnings.Concat(notRead).ToList());
-        if (workbookPath is not null) sb.Append(Invariant, $"\nThe workbook, with a row for every entry: {workbookPath}\n");
+        if (workbookPath is not null) sb.Append(Invariant, $"\nThe workbook, with a row for every entry{(r.Missing is null ? "" : " and for every term not in the termbase")}: {workbookPath}\n");
         if (reportPath is not null) sb.Append(Invariant, $"\nThe full report: {reportPath}\n");
         return sb.ToString();
     }
