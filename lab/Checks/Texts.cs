@@ -231,7 +231,7 @@ public sealed class Texts
     }
 
     /// <summary>Whether a segment's translation counts: vocabula's rule for pairing, so the two agree on what is translated.</summary>
-    private static bool Counts(SourceSegment segment) =>
+    internal static bool Counts(SourceSegment segment) =>
         !string.IsNullOrWhiteSpace(segment.Target) && TermPairing.Counts(segment, PairingSegments.TranslatedOrLocked);
 
     // ---- the kinds of file ----

@@ -46,6 +46,8 @@ what it finds.
   An Excel workbook has every entry and every missing term.
 - **Compares two translations.**  Without and with the termbase, or human and machine, with the change in percentage
   points and a blind review workbook: the reviewer can't see which translation is which.
+- **Shows what an editor did with the terms.**  For a machine translation and one or more edited versions of it: which terms
+  were kept, corrected, made worse, changed without need or not corrected, with an Excel workbook of every one not kept.
 - **Measures its own term check.**  A person judges a random sample of the check's results in an Excel workbook, and the
   Lab works out how often it is wrong.
 - **Puts several blind reviews together.**  More than one reviewer, run or text in one result, with how far the
@@ -120,6 +122,7 @@ step by step, from choosing the text to drawing a conclusion, so that you can te
 | `check_document` | One document against the termbase, in one of three modes.<br><br>**`before`**, for a document being prepared for translation: the termbase entries its source terms use and in how many segments, the share of segments with a termbase term, each entry's preferred target term, the termbase's readiness for the entries used, and the frequent terms it lacks.<br><br>**`after`**, for a translation: for each segment whose source has an entry's term, whether the target used the preferred term (as it is or inflected), an admitted term or none, any deprecated term, and the mixed entries: more than one approved term, or one in some segments and none in others.  Also writes an Excel review workbook of the findings.<br><br>**`target_only`**, for a translation without its source: the termbase's terms it uses by status (preferred, admitted, forbidden), and the entries found with more than one of their terms. |
 | `check_termbase` | A termbase against a collection of texts in one of its languages (files, folders with their subfolders, Studio projects and packages): how many entries the texts never have, have once or have often, what the entries never found have in common, the terms never found or rare, the entries found only by a forbidden term, the forbidden terms still in use, the most frequent entries, and the terms that recur in the texts and that no entry covers.  With a target language, also how often the translations use each entry's preferred term, an admitted one, only a forbidden one or none, the entries to review, and up to three suggested translations for each missing term.  Also writes an Excel workbook with a row for every entry and every missing term.  Calls no service. |
 | `compare_translations` | Two translations of one source: the after check on both, segment by segment, with the change from the first to the second in percentage points, whether it holds across the termbase entries, the terms used where the source doesn't have them and, optionally, a person's translation beside them.  Also writes a blind review workbook, in which a person marks the errors in each version of each segment. |
+| `check_edits` | A machine translation and one or more edited versions of it: for each segment and termbase entry in it, whether the editor kept the machine's term, corrected it, made it worse, changed it without need or didn't correct it, with the shares for each version and, optionally, the final translation the client approved beside them.  Also writes an Excel workbook with a row for every place that wasn't kept.  Calls no service. |
 | `summarise_review` | A review workbook a person has filled in: the counts, the penalties and the MQM quality score, with pass or fail against a threshold.  For a blind review, the figures for both translations and the difference, with a 95% confidence interval and a sign test, and the difference without each termbase entry. |
 | `sample_term_check` | How often the term check is wrong on a translation: writes an Excel workbook with a random sample of each of its results, which a person judges without seeing what the check found.  `summarise_review` then gives the matching errors, the misses and the false alarms, each with a 95% interval. |
 | `combine_reviews` | Several filled-in blind review workbooks together, from more than one reviewer, run or text: the difference overall and for each, how far the reviewers agree, and the difference without each termbase entry. |
@@ -134,17 +137,17 @@ step by step, from choosing the text to drawing a conclusion, so that you can te
 needs an `.sdlxliff` or `.tmx`.  It also takes a Trados Studio project (`.sdlproj`), project package (`.sdlppx`) or return
 package (`.sdlrpx`), with totals and figures per file.  `check_termbase` reads all of these, and folders, in any mix, and
 reads a document that is there twice only once.  It takes translations from `.sdlxliff` and `.tmx` files, projects and
-packages.  Termbases are vocabula `.ttb` files.
+packages.  `check_edits` takes `.sdlxliff` and `.tmx` files, projects and packages.  Termbases are vocabula `.ttb` files.
 
 **Languages.**  A Studio project, package or `.sdlxliff` file names its own languages, so they can be left out for
-those; only `compare_translations` and `check_termbase` always need them.  A file's languages match the termbase's whatever the region (an
+those; only `compare_translations`, `check_edits` and `check_termbase` always need them.  A file's languages match the termbase's whatever the region (an
 en-GB file against a termbase whose English is EN-US), and the result notes when the regions differ.  A language in
 another script isn't matched: the tools refuse a zh-TW file against a termbase whose Chinese is ZH-CN.  In some languages,
 such as Polish and Czech, inflected terms aren't recognised, and the results have a warning.
 
 **Results.**  The Assistant gets the headline figures, and the full reports and review workbooks go to
 `%LOCALAPPDATA%\vocabulaLab\reports\`.  Translation runs go in `runs\` under it.  `compare_translations`,
-`compare_runs` and `check_termbase` also give a short answer for you, which the Lab writes itself: vocabula shows it in a frame,
+`compare_runs`, `check_edits` and `check_termbase` also give a short answer for you, which the Lab writes itself: vocabula shows it in a frame,
 word for word.
 
 **What leaves your computer.**  `run_translations` sends the source text and the terms for it to the service you name,
@@ -162,7 +165,7 @@ includes it).
    its Properties and unpack it to a folder of your own.
 2. In vocabula, open Settings › Assistant › MCP servers › Add.  Choose "A command on this computer (stdio)" and give the
    path of `VocabulaLab.exe`, with no arguments.
-3. Save.  The server's status should read "Connected, 12 tools".
+3. Save.  The server's status should read "Connected, 13 tools".
 4. Ask the Assistant, with your own paths:
 
    > Check C:\\Work\\Manual.docx against C:\\Work\\Termbases\\Products.ttb before translation, from English to German.

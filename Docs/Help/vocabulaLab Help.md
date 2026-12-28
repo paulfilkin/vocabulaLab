@@ -24,8 +24,8 @@ of the term check (section 5), which translation is A in a blind review workbook
 `unrelated` and the `wrong` conditions (section 8).  The sample and the entries can be drawn again with their seed.  The
 model only chooses the tool, passes your paths and languages, and puts the answer into words.  When the model's summary
 and the report differ, the report is right.  Comparing two translations (section 7) or the runs of an experiment
-(section 8), and checking a termbase against your texts (section 10), also give a short answer that the Lab has written
-itself.
+(section 8), checking what an editor did (section 7) and checking a termbase against your texts (section 10) also give a
+short answer that the Lab has written itself.
 
 The Lab only reads.  It opens termbases read-only, changes no document, project or termbase, and writes its reports to a
 folder of its own.  The one exception is translating (section 8): it sends the source text and the terms for it to the
@@ -41,6 +41,7 @@ as definitions and notes.
 | `check_document`, mode **target only** | A translation without its source: which of the termbase's terms it uses, by status. |
 | `check_termbase` | A termbase against your texts in one language, however many: which entries they use and how often, which they never use, which forbidden terms are still in use, and which terms the termbase lacks.  With a target language, also how often the translations use each entry's preferred term, and suggested translations of the terms it lacks.  Also writes an Excel workbook with a row for every entry and every missing term. |
 | `compare_translations` | Two translations of the same source, side by side: for example with and without the termbase, or human and machine, with the termbase's effect in percentage points and, if you have one, a person's translation beside them.  Also writes a blind review workbook. |
+| `check_edits` | A machine translation and one or more edited versions of it: which terms the editor kept, corrected, made worse, changed without need or didn't correct.  Also writes an Excel workbook with a row for every place that wasn't kept. |
 | `list_studio_projects` | The Trados Studio projects on this computer, so you can pick one instead of typing a path. |
 | `summarise_review` | A review workbook a person has filled in: the counts, the penalties and the MQM quality score.  For a blind comparison, both translations and the difference. |
 | `sample_term_check` | How often the term check itself is wrong: a random sample of its results in an Excel workbook, for a person to judge.  `summarise_review` then works out the error rates. |
@@ -486,6 +487,60 @@ For each pair of reviewers of one comparison, it gives their **agreement**:
 
 Reviewers who agree can still both be wrong.  The Lab can't tell a person's workbook from one that an AI model filled
 in: don't mix the two in one figure.  Combine each kind by itself and compare the results.
+
+### What an editor did with the terms
+
+Use it when one translation was made from the other: a machine translation, and what one or more people made of it.  It
+shows what became of each term, for a study of post-editing or for a class that has edited the same text.  Comparing two
+translations shows only which one is closer to the termbase.
+
+> Check what the editors did with the terms.  The machine translation is C:\\Work\\guide-mt.sdlxliff.  The edited versions
+> are C:\\Work\\Anna\\guide.sdlxliff and C:\\Work\\Ben\\guide.sdlxliff.  The termbase is Products.ttb, English to German.
+
+**Save the machine translation before the editing starts.**  Studio replaces it in the file, so afterwards it's gone.  Make a
+copy of the `.sdlxliff` or of the whole project folder once the machine translation is in it.
+
+Each file can be an `.sdlxliff`, a `.tmx`, or a Studio project or package.  A return package can have only some of the
+project's files.  You can give names for the versions, such as "student 1".  Otherwise they are named by their files, with
+the folder where two names are the same.
+
+A **place** is a segment and an entry whose source term is in it.  A place is **approved** when the translation has a preferred
+or an admitted term, in the termbase's form or in another one, and no forbidden term.  Each place gets one of five outcomes:
+
+| Machine translation | Edited version | Outcome |
+|---|---|---|
+| approved | approved, with the same term | **Kept** |
+| approved | not approved | **Made worse** |
+| approved | approved, with another term | **Changed without need** |
+| not approved | approved | **Corrected** |
+| not approved | not approved | **Not corrected** |
+
+**What comes back**, for each edited version, first as a short answer that the Lab writes itself:
+
+- **The number and share of each outcome.**  Kept, made worse and changed without need are shares of the places where the
+  machine translation is approved.  Corrected and not corrected are shares of those where it isn't.  So a good machine
+  translation doesn't make an editor look better.
+- **Changed without need, by direction**: how many went from an admitted term to the preferred one, and how many the other
+  way.  The first kind follows the termbase more closely, although the admitted term was allowed.
+- **Not corrected, in a segment left as it was**: where the editor changed nothing in the segment.
+- **The preferred term's share** before and after the editing.
+- **The entries with the most places in each outcome**, all the versions together.
+
+The report also has every entry by version, and every place that wasn't kept.  The Excel workbook has a row for each of
+those places, with the source and all the versions, and a sheet with every entry.
+
+**Which segments count.**  Those that are translated, approved or signed off in Studio in the edited version, or locked.
+Drafts, rejected segments and segments without a translation are left out and counted.  If the versions aren't finished in
+the same segments, a warning has their numbers: don't compare their shares as they are.  A segment that was merged or
+split in Studio has another source text, so it has no partner in the machine translation.  The report lists those.
+
+**The final translation.**  If you have the translation the client approved, name it as the reference.  For each outcome, you
+then see how often that one has an approved term in the same places.  Where it has none either, a term that was made worse
+may have been changed for a good reason.
+
+**The outcomes don't judge the translation or the editor.**  They are counted against the termbase.  An editor can be right to
+write a pronoun or a synonym, or to leave a term that the termbase has for another sense.  Read the places in the workbook
+before you draw a conclusion.
 
 ## 8. Translating with an LLM
 
@@ -971,6 +1026,8 @@ To search a folder instead:
 
 > List the Studio projects under D:\\Projects\\2026.
 
+The check of what an editor did with the terms (section 7) takes projects and packages too.
+
 ## 10. A termbase against your texts
 
 Use it to see which entries of a termbase your texts use, how often, which they never use, and which terms it lacks.  The
@@ -1115,6 +1172,7 @@ time, the third `-3`, and so on:
 | the document's name | A before, after or target-only check.  The after check's review workbook has the same name and `.xlsx`. |
 | `termbase_` | A termbase against your texts.  Its workbook with a row for every entry and every missing term has the same name and `.xlsx`. |
 | `compare_` | A comparison of two translations.  Its blind review workbook has the same name and `.xlsx`. |
+| `edits_` | What editors did with the terms.  Its workbook with every place that wasn't kept has the same name and `.xlsx`. |
 | `sample_` | A sample of the term check's results: an Excel workbook, without a report. |
 | `review_` | The summary of a review workbook or of a filled-in sample. |
 | `combined_reviews_` | Several blind reviews together. |
@@ -1184,7 +1242,7 @@ readiness findings.
   when only one of the termbase's languages has it.  Automatic scores (section 8) take only a locale or a code.
 - A Studio project, package or `.sdlxliff` gives its own languages when you leave them out.  A project with more than
   one target language needs the target given, except before translation, where the target is optional.  Comparing two
-  translations always needs both languages.
+  translations and checking what an editor did always need both languages.
 - A file's languages match the termbase's by language, whatever the region: an en-GB document is checked against a
   termbase whose English is EN-US.  When the regions differ, a line in the answer and the report gives both, for example
   "Regions differ: the document is en-GB to de-DE; the termbase has EN-US and DE-DE.  Terms were matched by language."
@@ -1282,6 +1340,10 @@ The Lab stops with a message that explains what to do.  The Assistant passes it 
 | The run in … has no condition '…' to compare the others with | The baseline isn't in that run.  The message lists the conditions it has. |
 | No run in … has both of its files translated | The run stopped early, or its segments failed.  Ask how the run went, then translate again. |
 | compare_translations compares two files, not Studio projects | Give the `.sdlxliff` or `.tmx` file of each translation. |
+| … is given twice | The machine translation and each edited version have to be files of their own.  If you have only the edited file, the machine translation in it is gone: take it from a copy, or from the project before the editing. |
+| The edited version '…' has no finished segment | All its segments are drafts, rejected or empty.  Confirm the edited ones in Studio, or leave the version out. |
+| No segment of the edited version '…' has the source text of one in … | It is of another text.  Give versions made from that machine translation. |
+| Give one label for each edited version | Give as many names as versions, each different, or none. |
 | … is one of the translations compared | The reference has to be another file: a person's translation of the same source.  Or leave it out. |
 | The reference can't be used | The reason follows: its path, its languages or its file type, or it has no translated text. |
 | No segment that is in both translations is translated in … | The reference is of another text, or is split into segments differently.  Make it from the same source file. |

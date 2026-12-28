@@ -30,7 +30,11 @@ public sealed record AfterFinding(string Location, string Source, string Target,
     SegmentRendering Rendering);
 
 /// <summary>A segment pair as read: where it is, its source, whether it has target text, its file and its target text.</summary>
-public sealed record SegmentPair(string Location, string Source, bool Translated, string File, string? Target = null);
+public sealed record SegmentPair(string Location, string Source, bool Translated, string File, string? Target = null)
+{
+    /// <summary>Translated, and neither a draft nor rejected in Studio unless it is locked (<see cref="Texts.Counts"/>).  Only <see cref="EditsCheck"/> asks.</summary>
+    public bool Finished { get; init; }
+}
 
 /// <summary>A file's figures after translation: its segments, the untranslated ones, those with a term, the outcomes and the segments with a forbidden term.</summary>
 public sealed record AfterFile(string File, int Segments, int Untranslated, int WithTerms, int Used, int Inflected, int Admitted, int NotUsed, int Forbidden);
@@ -231,7 +235,7 @@ public static class AfterCheck
             pairs.Count - translated.Count, covered.Count, ids.Count,
             entries.OrderByDescending(e => e.Segments).ThenBy(e => e.Entry).ToList(),
             findings.OrderBy(f => f.Segment).ThenBy(f => f.Finding.Entry).Select(f => f.Finding).ToList(), readiness,
-            pairs.Select(s => new SegmentPair(s.Location, s.Source, !string.IsNullOrWhiteSpace(s.Target), s.Document, s.Target)).ToList(), project)
+            pairs.Select(s => new SegmentPair(s.Location, s.Source, !string.IsNullOrWhiteSpace(s.Target), s.Document, s.Target) { Finished = Texts.Counts(s) }).ToList(), project)
         {
             Regions = regions, SourceCulture = sourceCulture, TargetCulture = targetCulture,
             FormWarnings = WordForms.Of(WordForms.InSource(source), WordForms.InTarget(target)),
