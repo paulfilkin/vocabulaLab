@@ -584,7 +584,7 @@ You can also ask for:
 | Setting | What it does |
 |---|---|
 | Runs | How many times the text is translated in each condition: 1 unless you ask for more, at most 50. |
-| Conditions | `without` and `with` unless you name others.  `without` alone is for planning (above).  `unrelated` is a control, `whole` sends the whole termbase, `wrong10`, `wrong25` and `wrong50` send some wrong entries, `noforbidden` leaves out the forbidden terms, `definitions` also sends the definitions and notes, `inflected` also sends your examples of inflected terms, and `repair` corrects the translation of `without` (all below).  A run with one condition can't be compared. |
+| Conditions | `without` and `with` unless you name others.  `without` alone is for planning (above).  `unrelated` is a control, `whole` sends the whole termbase, `wrong10`, `wrong25` and `wrong50` send some wrong entries, `noforbidden` leaves out the forbidden terms, `definitions` also sends the definitions and notes, `inflected` also sends your examples of inflected terms, `cleaned` sends the terms of a second termbase, and `repair` corrects the translation of `without` (all below).  A run with one condition can't be compared. |
 | Batch size | Segments in a request: 10 unless you ask for another number, at most 50.  Use fewer when replies are cut off. |
 | Instructions | Text added to the instructions of every condition, such as the audience or the style. |
 | Temperature | From 0 to 2, not for Anthropic.  Left to the service when you don't give one. |
@@ -592,6 +592,7 @@ You can also ask for:
 | Draw seed | Only for `unrelated` and the `wrong` conditions: the number that draws the same entries again, such as for another model. |
 | Most entries | Only for `whole`: the most entries it may send with each request, 500 unless you ask for more. |
 | Examples | Only for `inflected`, which needs it: the text file with your examples. |
+| Cleaned termbase | Only for `cleaned`, which needs it: the second termbase. |
 
 The run works in the background.  The Assistant answers at once with the run's ID, how many segments and requests it
 will take, and its folder.  Ask how it is going:
@@ -775,6 +776,36 @@ forms changed, not whether they are right.**  The blind review does (section 7):
 In a language whose inflected terms aren't recognised, such as Polish (section 13), that share can't be counted either.  Only
 the blind review can then show a difference.
 
+### Before and after a clean-up
+
+Cleaning up a termbase takes time.  The condition `cleaned` shows whether it changes the translations, with the termbase
+as it was and as it is now in one run:
+
+> Translate C:\\Work\\guide.txt into German with Anthropic's claude-opus-5-6 and C:\\Work\\Company.ttb, five runs, with the
+> conditions "without", "with" and "cleaned".  The cleaned termbase is C:\\Work\\Company cleaned.ttb.
+
+`with` has the terms of the original termbase and `cleaned` those of the second one.  Nothing else differs, and it costs about as
+much as `with`.
+
+- **Copy the termbase file before you start**, then clean up the copy in vocabula.  Entries are matched by their number, and vocabula
+  gives an entry a new number whenever it adds it to a termbase.  So a new termbase made from an export has other numbers.
+  When at least half of the entries can't be the same ones, the run is refused; when it is fewer, the answer has a warning.
+- **Cleaned entries in a file**, such as from Excel: import them into a copy of the termbase, and choose "Match entries with
+  the same entry number".
+- **Use a text with entries that you changed.**  The answer gives how many of the entries in the text differ: those changed,
+  those only in the original and those only in the cleaned one.  An entry has changed when the model is sent something
+  else for it.  A corrected definition or another order of the terms doesn't count.  One without a preferred term isn't
+  sent, so an entry that lost its preferred term counts as only in the original.  The run is refused when no entry differs.  With fewer
+  than six, the test by entry can't show a difference.
+
+`compare_runs` compares `cleaned` with `with`, and checks both against the **cleaned** termbase, as that is the one you now take
+to be right.  The figures against the original are beside them.  `with` against `without` is still checked against the
+original, so `with` can have two different shares in one answer.  Each comparison names its termbase.
+
+**Checking against the cleaned termbase favours `cleaned`** wherever you changed a target term, as `with` wasn't sent the new
+one.  The share shows whether the model followed your changes.  It doesn't show whether the translation is better: the blind review
+does (section 7).  Compare `run1-with.tmx` and `run1-cleaned.tmx` for it.
+
 ### Correcting only the segments that need it
 
 With the termbase, the model translates every segment again, and often words it differently where no term needed it.  The
@@ -849,6 +880,10 @@ the Assistant.
 - **The forms of the preferred terms**, in a run with `inflected`: where both translations have the preferred term, how often
   it is in another form than the termbase's, in both conditions, and the change by entry, with a test of its own.  It doesn't
   show whether the forms are right (see "Examples of inflected terms" above).
+- **The entries that differ between two termbases**, in a run with `cleaned`: in how many of their places the translation has
+  the cleaned termbase's preferred term, in both conditions, and the change by entry, with a test of its own.  Then the
+  shares against the original termbase, for all the entries and for those that differ, without a test.  An entry that is
+  only in the original has figures only there (see "Before and after a clean-up" above).
 - **The segments sent again**, in a run with `repair`: how many there were, and how many places were without their preferred
   term in `without`.  Then, for `with` and `repair`, how many of those places have it now, how many places lost theirs, how many
   segments have another text than in `without`, and how close the segments sent again stay to it.  That last figure is chrF
@@ -867,7 +902,8 @@ A run with more than two conditions has several comparisons: each condition with
 so `with` against `without`, and all the others against `with`.  They come first, side by side.  The more comparisons
 you make, the easier it is for one to have a small p by chance, so the test by entry of each is corrected for all of them (Holm's method): go by the
 **corrected p**.  To compare all the conditions with one of them instead, name it as the baseline.  Decide that before you
-look at the figures: the comparisons of a second report aren't counted in the first one's correction.
+look at the figures: the comparisons of a second report aren't counted in the first one's correction.  `cleaned` is compared only
+with `with` and `without`: with any other condition, both the termbase and the method would differ.
 `score_translations` (below) makes the same comparisons, and corrects its sign tests in the same way.  A run with the
 termbase and without it has one comparison and nothing to correct.
 
@@ -913,8 +949,8 @@ There is no termbase here, so a termbase's name for a language, such as English,
 repeated: the provider, the model asked for and **the model name each response gave**, the address, the settings, the
 exact instructions of each condition, the entries drawn for `unrelated` and their seed, the terms sent for `whole`, the
 wrong entries of each run and whose terms they were given, the entries whose forbidden terms `noforbidden` leaves out,
-the definitions and notes sent for `definitions`, the examples sent for `inflected`, the segments sent again for
-`repair` and the entries missing in them, the source's and termbase's SHA-256 (which show whether a file changed between
+the definitions and notes sent for `definitions`, the examples sent for `inflected`, the second termbase of `cleaned` and
+the entries that differ, the segments sent again for `repair` and the entries missing in them, the source's and termbase's SHA-256 (which show whether a file changed between
 runs), the tokens used, the time taken and the segments that failed.  If the model name returned changes between runs,
 the service changed models during the experiment.
 
@@ -1230,10 +1266,18 @@ The Lab stops with a message that explains what to do.  The Assistant passes it 
 | No entry found in … has a definition or a note | `definitions` would be the same as `with`.  Leave it out, or use a termbase that has them. |
 | The condition 'inflected' needs examples of terms fitted into sentences | Give the full path of the text file with your examples (section 8). |
 | There is no file with examples at …, or … isn't a plain text file in UTF-8, or … is too long | Check the path, save the file with the encoding UTF-8, and keep it to 4,000 characters. |
+| The condition 'cleaned' needs a second termbase | Give the full path of the cleaned termbase too (section 8). |
+| The second termbase is only used in the condition 'cleaned' | Name `cleaned` in the conditions beside `with`, or leave the second termbase out. |
+| The two termbases are the same | Both paths have the same file, or a copy that wasn't changed.  Give the original one and the cleaned one. |
+| The cleaned termbase … doesn't have both languages of the run | The message lists the languages it has.  Give a termbase with both. |
+| … have no term in common, so the numbers aren't those of the same entries | The cleaned termbase was made anew, such as from an export.  Clean up a copy of the original file, or import the cleaned entries into one with "Match entries with the same entry number". |
+| No entry found in … differs between the two termbases | `cleaned` would be the same as `with`.  Leave it out, or use a text with entries that you changed. |
 | The condition 'repair' corrects the translation of 'without' in the same run | Name `without` too, and `with` to compare it with. |
 | No entry can be made wrong for … | Every other entry is in the same segments, or its target terms are too close.  Use a termbase with more entries, or leave the condition out. |
 | There is no run …, or no run.json in … | Give the run's ID or folder as the Assistant gave it.  If you don't have it, look in the `runs` folder (section 11). |
-| There is no termbase at …, where the run had it | The termbase has moved since the run.  Give its path now. |
+| There is no termbase at …, where the run had it (or the cleaned one) | The termbase has moved since the run.  Give its path now. |
+| The run in … has no condition 'cleaned' | That run has one termbase.  Leave the cleaned one out. |
+| The run in … has nothing to compare with '…' | `cleaned` is compared only with `with` and `without`.  Name another baseline, or none. |
 | The run in … has one condition only | There is nothing to compare.  Translate again with `without` and `with`.  The files of `without` alone are for the plan. |
 | The run in … has no condition '…' to compare the others with | The baseline isn't in that run.  The message lists the conditions it has. |
 | No run in … has both of its files translated | The run stopped early, or its segments failed.  Ask how the run went, then translate again. |

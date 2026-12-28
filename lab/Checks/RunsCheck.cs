@@ -67,6 +67,9 @@ public sealed record RunsComparison(
     /// <summary>What correcting the translation without the termbase did to it, when one of the two conditions does that; null otherwise.</summary>
     public RepairUse? Repair { get; init; }
 
+    /// <summary>What sending a cleaned termbase's terms did, when one of the two conditions was sent them: the comparison is then checked against that termbase.  Null otherwise.</summary>
+    public CleanedUse? Cleaned { get; init; }
+
     /// <summary>The runs whose share with the preferred term was higher, lower and the same in the condition as in its baseline.</summary>
     public (int Higher, int Lower, int Same) Direction
     {
@@ -93,17 +96,23 @@ public sealed record RunsResult(
     int RunsAsked,
     IReadOnlyList<RunsComparison> Comparisons,
     IReadOnlyDictionary<string, IReadOnlyList<string>> ModelsReturned,
-    IReadOnlyList<string> Warnings);
+    IReadOnlyList<string> Warnings)
+{
+    /// <summary>The cleaned termbase, which the comparisons with <see cref="RunsComparison.Cleaned"/> are checked against; null when there is none of them.</summary>
+    public string? CleanedTermbase { get; init; }
+}
 
 /// <summary>
 /// The figures across the runs <c>run_translations</c> made (#52): each run's files of two conditions compared against
 /// the termbase, the figures over the runs, and how much runs of one condition differ from each other beside how much the
 /// conditions differ, so a condition's effect can be told from the model's own variation.  Each condition is compared
-/// with the one its record names, or all of them with one baseline (#91).
+/// with the one its record names, or all of them with one baseline (#91).  A comparison with a condition that was sent the
+/// terms of a cleaned termbase is checked against that one, and also against the original (<see cref="CleanedUse"/>).
 /// </summary>
 public static class RunsCheck
 {
-    public static RunsResult Run(string folder, string? termbasePath = null, string? referencePath = null, string? baseline = null, CancellationToken cancel = default)
+    public static RunsResult Run(string folder, string? termbasePath = null, string? referencePath = null, string? baseline = null, string? cleanedPath = null,
+        CancellationToken cancel = default)
     {
         var record = Read(folder);
         string Text(string name) => record[name]?.GetValue<string>() ?? throw Lost(folder, name);
@@ -112,26 +121,52 @@ public static class RunsCheck
             throw new CheckException($"There is no termbase at {termbase}, where the run had it.  Give its path now.");
         var (source, target) = (IndexName(Text("sourceLanguage")), IndexName(Text("targetLanguage")));
         var asked = record["runs"]?.GetValue<int>() ?? throw Lost(folder, "runs");
+        var second = SecondTermbase.Of(Condition.Cleaned.Name, Recorded(record, Condition.Cleaned.Name));
+        if (Recorded(record, Condition.Cleaned.Name) is null && !string.IsNullOrWhiteSpace(cleanedPath))
+            throw new CheckException($"The run in {folder} has no condition '{Condition.Cleaned.Name}', so it has no second termbase: leave cleanedTermbase out.");
 
         var warnings = new List<string>();
         Unfinished(folder, record, warnings);
         if (!string.Equals(TranslationRun.Sha256(termbase), record["termbaseSha256"]?.GetValue<string>(), StringComparison.OrdinalIgnoreCase))
-            warnings.Add("The termbase has changed since the translations were made: the figures are against the termbase as it is now, not the terms the model was given.");
+            warnings.Add(second is null
+                ? "The termbase has changed since the translations were made: the figures are against the termbase as it is now, not the terms the model was given."
+                : Changed("original"));
 
         var models = Models(record, warnings);
         var pairs = Pairs(folder, record, baseline, warnings);
 
+        // Only for a comparison that needs it, so a run whose cleaned termbase is gone can still be compared without it.
+        if (!pairs.Any(p => p.Has(Condition.Cleaned.Name))) second = null;
+        else if (second is null) throw Lost(folder, "cleaned");
+        else
+        {
+            if (!string.IsNullOrWhiteSpace(cleanedPath)) second = second with { Termbase = cleanedPath.Trim() };
+            if (!File.Exists(second.Termbase))
+                throw new CheckException($"There is no termbase at {second.Termbase}, where the run had the cleaned one.  Give its path now (cleanedTermbase).");
+            if (!string.Equals(TranslationRun.Sha256(second.Termbase), second.Sha256, StringComparison.OrdinalIgnoreCase)) warnings.Add(Changed("cleaned"));
+        }
+
         var reference = ReferenceTranslation.At(referencePath, termbase, source, target);
+        // The reference is checked against the termbase of the comparison it is beside.
+        var ofCleaned = second is null ? null : ReferenceTranslation.At(referencePath, second.Termbase, second.SourceLanguage, second.TargetLanguage);
         var compared = new List<(Pair Pair, List<(int Run, CompareResult Result)> Results)>();
+        var originals = new Dictionary<Pair, List<CompareResult>>();
         foreach (var pair in pairs)
         {
             var results = new List<(int, CompareResult)>();
-            foreach (var (run, first, second) in Whole(folder, record, asked, pair, warnings))
+            var against = new List<CompareResult>();
+            var cleaned = pair.Has(Condition.Cleaned.Name) ? second : null;
+            foreach (var (run, one, other) in Whole(folder, record, asked, pair, warnings))
             {
                 cancel.ThrowIfCancellationRequested();
-                results.Add((run, CompareCheck.Run(first, second, termbase, source, target, pair.Baseline, pair.Condition, reference, cancel)));
+                CompareResult Against(string path, string from, string to, ReferenceTranslation? beside) =>
+                    CompareCheck.Run(one, other, path, from, to, pair.Baseline, pair.Condition, beside, cancel);
+                var original = Against(termbase, source, target, cleaned is null ? reference : null);
+                results.Add((run, cleaned is null ? original : Against(cleaned.Termbase, cleaned.SourceLanguage, cleaned.TargetLanguage, ofCleaned)));
+                against.Add(original);
             }
             if (results.Count > 0) compared.Add((pair, results));
+            if (cleaned is not null) originals[pair] = against;
         }
         if (compared.Count == 0)
             throw new CheckException($"No run in {folder} has both of its files translated, so there is nothing to compare.  {string.Join("  ", warnings)}");
@@ -140,25 +175,39 @@ public static class RunsCheck
         var drafts = new Dictionary<string, AfterCheckResult>(StringComparer.Ordinal);
         AfterCheckResult Draft(string file) => drafts.TryGetValue(file, out var known) ? known
             : drafts[file] = AfterCheck.Run(Path.Combine(folder, file), termbase, source, target, cancel);
-        var comparisons = compared.Select(c => Compared(c.Pair, c.Results, record, warnings) with { Repair = Repaired(c.Pair, c.Results, record, Draft) }).ToList();
+        var comparisons = compared.Select(c => Compared(c.Pair, c.Results, record, warnings) with
+        {
+            Repair = Repaired(c.Pair, c.Results, record, Draft),
+            Cleaned = originals.TryGetValue(c.Pair, out var against) ? CleanedUse.Of(second!, c.Results.Select(r => r.Result).ToList(), against) : null,
+        }).ToList();
         var corrected = Statistics.Holm(comparisons.Select(c => c.ByEntry.P).ToList());
         comparisons = comparisons.Select((c, i) => c with { ByEntry = c.ByEntry with { Comparisons = comparisons.Count, CorrectedP = corrected[i] } }).ToList();
         var any = compared[0].Results[0].Result;
         // First, as it is about every figure.
         warnings.InsertRange(0, any.FormWarnings);
         return new RunsResult(folder, Text("provider"), Text("model"), Text("source"), termbase, any.SourceLanguage, any.TargetLanguage, asked,
-            comparisons, models.ToDictionary(m => m.Key, m => (IReadOnlyList<string>)m.Value), warnings);
+            comparisons, models.ToDictionary(m => m.Key, m => (IReadOnlyList<string>)m.Value), warnings)
+        {
+            CleanedTermbase = comparisons.Any(c => c.Cleaned is not null) ? second?.Termbase : null,
+        };
     }
+
+    /// <summary>The warning for one of a run's two termbases.</summary>
+    private static string Changed(string which) =>
+        $"The {which} termbase has changed since the translations were made: the figures against it are against the termbase as it is now, not the terms the model was given.";
 
     /// <summary>A condition to compare and its baseline, and whether there are others beside it, when a warning has to name them.</summary>
     private sealed record Pair(string Baseline, string Condition, bool Several)
     {
+        public bool Has(string condition) => Baseline == condition || Condition == condition;
+
         public string Warning(string text) => Several ? $"'{Condition}' against '{Baseline}': {char.ToLowerInvariant(text[0])}{text[1..]}" : text;
     }
 
     /// <summary>
     /// The comparisons of a run: each condition with the one its record names, or every other condition with the
-    /// baseline when one is asked for.  A warning for a condition whose partner the run doesn't have.
+    /// baseline when one is asked for.  A warning for a condition whose partner the run doesn't have, and for those that
+    /// aren't compared as both the termbase and the method differ (<see cref="SecondTermbase.Comparable"/>).
     /// </summary>
     private static List<Pair> Pairs(string folder, JsonNode record, string? baseline, List<string> warnings)
     {
@@ -175,7 +224,12 @@ public static class RunsCheck
         {
             var asked = conditions.Select(c => c.Name).FirstOrDefault(n => string.Equals(n, baseline.Trim(), StringComparison.OrdinalIgnoreCase))
                 ?? throw new CheckException($"The run in {folder} has no condition '{baseline.Trim()}' to compare the others with.  It has: {names}.");
-            pairs.AddRange(conditions.Where(c => c.Name != asked).Select(c => (asked, c.Name)));
+            var others = conditions.Select(c => c.Name).Where(n => n != asked)
+                .ToLookup(n => asked == Condition.Cleaned.Name ? SecondTermbase.Comparable(n) : n != Condition.Cleaned.Name || SecondTermbase.Comparable(asked));
+            if (others[false].Any())
+                warnings.Add($"Not compared with '{asked}': {string.Join(", ", others[false].Select(n => $"'{n}'"))}.  Both the termbase and the method differ, so a difference couldn't be put down to either.  '{Condition.Cleaned.Name}' is compared only with '{Condition.With.Name}' and '{Condition.Without.Name}'.");
+            if (!others[true].Any()) throw new CheckException($"The run in {folder} has nothing to compare with '{asked}'.  {warnings[^1]}");
+            pairs.AddRange(others[true].Select(n => (asked, n)));
         }
         else
             foreach (var (name, partner) in conditions)
@@ -197,10 +251,7 @@ public static class RunsCheck
         foreach (var r in runs.Where(r => r.UntranslatedFirst + r.UntranslatedSecond > 0))
             warnings.Add(pair.Warning($"Run {r.Run} has untranslated segments ({one} {r.UntranslatedFirst}, {other} {r.UntranslatedSecond}, of {r.Segments}): its figures leave out the terms in them."));
 
-        FigureAcrossRuns Figure(string name, Func<SideRates, double?> rate) => new(name,
-            Spread.Of(runs.Select(r => rate(r.Effect.First))), Spread.Of(runs.Select(r => rate(r.Effect.Second))),
-            Spread.Of(runs.Select(r => rate(r.Effect.Second) - rate(r.Effect.First))));
-        var figures = SideRates.All.Select(s => Figure(s.Name, s.Rate)).ToList();
+        var figures = Shares(runs.Select(r => r.Effect).ToList());
         var results = compared.Select(c => c.Result).ToList();
         // In a run, the entries of the smaller share are among those of the larger one.
         var wrong = new[] { pair.Condition, pair.Baseline }.Select(name => WrongEntries.Of(name, Recorded(record, name))).OfType<WrongEntries>().OrderByDescending(w => w.Share).ToList();
@@ -218,6 +269,11 @@ public static class RunsCheck
             Inflection = new[] { pair.Condition, pair.Baseline }.Select(name => InflectionUse.Sent(Recorded(record, name)) is { } examples ? InflectionUse.Of(name, examples, results) : null).FirstOrDefault(u => u is not null),
         };
     }
+
+    /// <summary>The five shares (<see cref="SideRates.All"/>) over the runs.</summary>
+    internal static IReadOnlyList<FigureAcrossRuns> Shares(IReadOnlyList<TermEffect> runs) => SideRates.All.Select(s => new FigureAcrossRuns(s.Name,
+        Spread.Of(runs.Select(r => s.Rate(r.First))), Spread.Of(runs.Select(r => s.Rate(r.Second))),
+        Spread.Of(runs.Select(r => s.Rate(r.Second) - s.Rate(r.First))))).ToList();
 
     /// <summary>What the condition that corrects did to its draft, when the pair has it; the runs are those compared, which have its file and so the draft's.</summary>
     private static RepairUse? Repaired(Pair pair, List<(int Run, CompareResult Result)> compared, JsonNode record, Func<string, AfterCheckResult> draft)

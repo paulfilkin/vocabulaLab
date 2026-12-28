@@ -5,9 +5,11 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using Vocabula.Terminology.Definition;
 using Vocabula.Terminology.Exchange;
 using Vocabula.Terminology.Extraction;
 using Vocabula.Terminology.Languages;
+using Vocabula.Terminology.Model;
 using Vocabula.Terminology.Search.Stemming;
 using Vocabula.Terminology.Storage;
 using VocabulaLab.Checks;
@@ -29,6 +31,9 @@ public sealed record RunSettings(Provider Provider, string Model, Uri Address, s
 
     /// <summary>The path of the file with the examples <see cref="Condition.Inflected"/> sends; null for none.</summary>
     public string? Examples { get; init; }
+
+    /// <summary>The path of the second termbase, whose terms <see cref="Condition.Cleaned"/> sends; null for none.</summary>
+    public string? CleanedTermbase { get; init; }
 
     /// <summary>The requests one condition takes for this many segments, in all the runs, when every reply is right the first time.</summary>
     public int RequestsFor(int segments) => (segments + BatchSize - 1) / BatchSize * Runs;
@@ -61,6 +66,9 @@ public sealed record PreparedRun(RunSettings Settings, string? Key, string Sourc
 
     /// <summary>The examples <see cref="Condition.Inflected"/> sends; null in a run without it.</summary>
     public InflectionExamples? Examples { get; init; }
+
+    /// <summary>The second termbase and how it differs from the first one; null in a run without <see cref="Condition.Cleaned"/>.</summary>
+    public CleanedTermbase? Cleaned { get; init; }
 
     /// <summary>The warnings for a language whose inflected terms can't be recognised (<see cref="WordForms"/>); of the source and of the target, null for each that needs none.</summary>
     public (string? Source, string? Target) FormWarnings { get; init; }
@@ -122,6 +130,9 @@ public sealed record ConditionRecord(string Name, string? ComparedWith, string S
 
     /// <summary>The condition whose translation it corrects; null for one that translates the source.</summary>
     public string? Corrects { get; init; }
+
+    /// <summary>The second termbase, whose terms it sends; null for a condition that sends those of the run's.</summary>
+    public CleanedTermbase? Cleaned { get; init; }
 }
 
 /// <summary>What <c>run.json</c> records about a run: everything sent and returned except the key and the texts.</summary>
@@ -182,8 +193,8 @@ public static partial class TranslationRun
     /// term, with their preferred, admitted and deprecated or superseded target terms.  Draws the entries of
     /// <see cref="Condition.Unrelated"/> and <see cref="Condition.Wrong"/> and takes the whole termbase for
     /// <see cref="Condition.Whole"/> when the run has them, counts the forbidden terms <see cref="Condition.NoForbidden"/>
-    /// leaves out, and reads the definitions and notes for <see cref="Condition.Definitions"/> and the examples for
-    /// <see cref="Condition.Inflected"/>.
+    /// leaves out, and reads the definitions and notes for <see cref="Condition.Definitions"/>, the examples for
+    /// <see cref="Condition.Inflected"/> and the second termbase for <see cref="Condition.Cleaned"/>.
     /// </summary>
     public static PreparedRun Prepare(string sourcePath, string termbasePath, string? sourceLanguage, string? targetLanguage,
         RunSettings settings, Func<string, string?>? environment = null, CancellationToken cancel = default)
@@ -207,6 +218,11 @@ public static partial class TranslationRun
         if (!sendsExamples && !string.IsNullOrWhiteSpace(settings.Examples))
             throw new CheckException($"The examples are only sent in the condition '{Condition.Inflected.Name}', which this run doesn't have: name it in conditions beside '{Condition.With.Name}', or leave the examples out.");
         var examples = sendsExamples ? InflectionExamples.Read(settings.Examples!) : null;
+        var sendsCleaned = settings.Conditions.Any(c => c.SendsCleaned);
+        if (sendsCleaned && string.IsNullOrWhiteSpace(settings.CleanedTermbase))
+            throw new CheckException($"The condition '{Condition.Cleaned.Name}' needs a second termbase: give the full path of the cleaned .ttb termbase (cleanedTermbase), and the original one as termbase.");
+        if (!sendsCleaned && !string.IsNullOrWhiteSpace(settings.CleanedTermbase))
+            throw new CheckException($"The second termbase is only used in the condition '{Condition.Cleaned.Name}', which this run doesn't have: name it in conditions beside '{Condition.With.Name}', or leave cleanedTermbase out.");
         var repairs = settings.Conditions.Any(c => c.Repairs);
         if (repairs && !settings.Conditions.Contains(Condition.Without))
             throw new CheckException($"The condition '{Condition.Repair.Name}' corrects the translation of '{Condition.Without.Name}' in the same run, and this run doesn't have it: name '{Condition.Without.Name}' in conditions too, and '{Condition.With.Name}' to compare it with.");
@@ -222,6 +238,15 @@ public static partial class TranslationRun
         }
 
         DocumentCheck.MustExist(sourcePath, termbasePath);
+        (string Path, string Sha256)? second = null;
+        if (sendsCleaned)
+        {
+            var path = settings.CleanedTermbase!.Trim();
+            DocumentCheck.TermbaseMustExist(path);
+            second = (path, Sha256(path));
+            if (second.Value.Sha256 == Sha256(termbasePath))
+                throw new CheckException($"The two termbases are the same, so the condition '{Condition.Cleaned.Name}' would be the same as '{Condition.With.Name}': give the cleaned one as cleanedTermbase, and the original one as termbase.");
+        }
         var kind = SourceFiles.KindOf(sourcePath);
         if (kind is not (SourceKind.Document or SourceKind.Sdlxliff or SourceKind.Tmx) && !Inputs.IsProject(sourcePath))
             throw new CheckException($"{Path.GetFileName(sourcePath)} isn't a source that can be read: .docx, .xlsx, .pptx, .txt, HTML, XML, .sdlxliff, .tmx, or a Studio project (.sdlproj, .sdlppx, .sdlrpx).");
@@ -235,7 +260,6 @@ public static partial class TranslationRun
         var target = DocumentCheck.Language(termbase, targetAsked);
         var sourceCulture = DocumentCheck.Wanted(sourceAsked, source);
         var targetCulture = DocumentCheck.Wanted(targetAsked, target);
-        var stemmer = Stemmers.For(sourceCulture);
 
         List<SourceSegment> read;
         if (Inputs.IsProject(sourcePath))
@@ -248,8 +272,6 @@ public static partial class TranslationRun
         if (read.Count == 0) throw new CheckException($"{Path.GetFileName(sourcePath)} has no source text to translate.");
 
         var sources = read.Select(s => s.Source).ToList();
-        var postings = DocumentCheck.Index(sources, sourceCulture, stemmer);
-        var status = termbase.Definition.Fields.FirstOrDefault(f => DataCategories.OfField(f.Name) == DataCategories.AdministrativeStatus)?.Name;
         var terms = sources.Select(_ => new List<SegmentTerm>()).ToList();
         var candidates = new List<UnrelatedTerms.Candidate>();
         var entries = new List<WholeEntry>();
@@ -258,30 +280,25 @@ public static partial class TranslationRun
         var bySource = new Dictionary<string, HashSet<int>>(StringComparer.Ordinal);
         var finder = examples is null ? null : new InflectionExamples.Finder(examples, sourceCulture, targetCulture);
         var inExamples = new List<ExampleEntry>();
-        foreach (var id in termbase.EntryIds())
+        var inText = new Dictionary<int, FoundEntry>();
+        foreach (var each in Entries(termbase, source, target, sources, sourceCulture, cancel))
         {
-            cancel.ThrowIfCancellationRequested();
-            if (termbase.GetEntry(id) is not { } entry) continue;
-            var sourceTerms = entry.Language(source.Name)?.Terms.Select(t => t.Text.Trim()).Where(t => t.Length > 0).Distinct(StringComparer.Ordinal).ToList();
-            if (sourceTerms is null || sourceTerms.Count == 0) continue;
-            if (TranslationCheck.Item(entry, source.Name, target.Name, status, null) is not { } item) continue;
-            var termIn = new SortedDictionary<int, string>();
-            foreach (var spellings in DocumentCheck.Spellings(sourceTerms, sourceCulture))
-            {
-                var places = DocumentCheck.Places(spellings, sources, postings, sourceCulture, stemmer);
-                foreach (var p in places) termIn.TryAdd(p.Segment, p.Spelling);
-                if (!definitions || places.Count == 0) continue;
-                var words = DocumentCheck.WordsKey(spellings[0], sourceCulture);
-                if (!bySource.TryGetValue(words, out var found)) bySource[words] = found = [];
-                found.Add(id);
-            }
+            var (id, entry, sourceTerms, item, termIn) = (each.Id, each.Entry, each.Sources, each.Item, each.Segments);
+            if (termIn.Count > 0) inText[id] = each;
+            if (definitions)
+                foreach (var spelling in each.Found)
+                {
+                    var words = DocumentCheck.WordsKey(spelling, sourceCulture);
+                    if (!bySource.TryGetValue(words, out var found)) bySource[words] = found = [];
+                    found.Add(id);
+                }
             foreach (var (i, term) in termIn)
             {
-                var found = new SegmentTerm(id, term, item.Preferred, item.Admitted, item.Forbidden);
+                var found = each.Sent(term);
                 terms[i].Add(definitions ? found with { Text = EntryText.Of(entry, source.Name, target.Name, found) } : found);
             }
             if (termIn.Count > 0 && finder is not null && finder.Has(sourceTerms, item.Preferred.Concat(item.Admitted))) inExamples.Add(new(id, sourceTerms[0]));
-            var sent = new SegmentTerm(id, sourceTerms[0], item.Preferred, item.Admitted, item.Forbidden);
+            var sent = each.Sent(sourceTerms[0]);
             candidates.Add(new(sent, termIn.Keys.ToHashSet()));
             entries.Add(new(sourceTerms, sent));
         }
@@ -334,13 +351,59 @@ public static partial class TranslationRun
             if (texts.WithEither == 0)
                 throw new CheckException($"No entry found in {Path.GetFileName(sourcePath)} has a definition or a note, so the condition '{Condition.Definitions.Name}' would send the same terms as '{Condition.With.Name}': leave it out.  They are read from the fields named Definition, and Note, Comment or Remark.");
         }
+        CleanedTermbase? cleaned = null;
+        if (second is { } file)
+        {
+            (cleaned, var ofCleaned) = CleanedTermbase.Read(file.Path, file.Sha256, termbasePath, termbase, source, target, sourceCulture, sources, inText, cancel);
+            if (cleaned.Changed.Count + cleaned.OnlyOriginal.Count + cleaned.OnlyCleaned.Count == 0)
+                throw new CheckException($"No entry found in {Path.GetFileName(sourcePath)} differs between the two termbases, so the condition '{Condition.Cleaned.Name}' would send the same terms as '{Condition.With.Name}': leave it out, or use a text with entries that the clean-up changed.");
+            units = units.Select((u, i) => u with { Cleaned = ofCleaned[i] }).ToList();
+        }
         return new PreparedRun(settings, key, sourcePath, termbasePath, DocumentCheck.Name(source), DocumentCheck.Name(target),
             sourceCulture.Name, targetCulture.Name, units)
         {
             Drawn = drawn, Whole = whole, Wrong = wrong, Forbidden = forbidden, Definitions = texts,
-            Examples = examples is null ? null : examples with { InText = inExamples },
+            Examples = examples is null ? null : examples with { InText = inExamples }, Cleaned = cleaned,
             FormWarnings = (WordForms.InSource(source), WordForms.InTarget(target)),
         };
+    }
+
+    /// <summary>
+    /// An entry that can be sent, as it has a source term and a preferred target term: its number, its source terms and its
+    /// target terms by status, the segments it is found in, each with the source term found there, and the source terms
+    /// found, spellings that differ only in case or separators as one.
+    /// </summary>
+    internal sealed record FoundEntry(int Id, Entry Entry, IReadOnlyList<string> Sources, TranslationTestItem Item,
+        SortedDictionary<int, string> Segments, IReadOnlyList<string> Found)
+    {
+        /// <summary>The entry as it is sent with one of its source terms.</summary>
+        public SegmentTerm Sent(string source) => new(Id, source, Item.Preferred, Item.Admitted, Item.Forbidden);
+    }
+
+    /// <summary>The entries of a termbase that can be sent, in its order, whether they are found in the text or not.</summary>
+    internal static IEnumerable<FoundEntry> Entries(TtbTermbase termbase, TermIndex source, TermIndex target, IReadOnlyList<string> sources,
+        CultureInfo sourceCulture, CancellationToken cancel)
+    {
+        var stemmer = Stemmers.For(sourceCulture);
+        var postings = DocumentCheck.Index(sources, sourceCulture, stemmer);
+        var status = termbase.Definition.Fields.FirstOrDefault(f => DataCategories.OfField(f.Name) == DataCategories.AdministrativeStatus)?.Name;
+        foreach (var id in termbase.EntryIds())
+        {
+            cancel.ThrowIfCancellationRequested();
+            if (termbase.GetEntry(id) is not { } entry) continue;
+            var sourceTerms = entry.Language(source.Name)?.Terms.Select(t => t.Text.Trim()).Where(t => t.Length > 0).Distinct(StringComparer.Ordinal).ToList();
+            if (sourceTerms is null || sourceTerms.Count == 0) continue;
+            if (TranslationCheck.Item(entry, source.Name, target.Name, status, null) is not { } item) continue;
+            var termIn = new SortedDictionary<int, string>();
+            var found = new List<string>();
+            foreach (var spellings in DocumentCheck.Spellings(sourceTerms, sourceCulture))
+            {
+                var places = DocumentCheck.Places(spellings, sources, postings, sourceCulture, stemmer);
+                foreach (var p in places) termIn.TryAdd(p.Segment, p.Spelling);
+                if (places.Count > 0) found.Add(spellings[0]);
+            }
+            yield return new FoundEntry(id, entry, sourceTerms, item, termIn, found);
+        }
     }
 
     /// <summary>The address a provider is reached at: the one given (ending in a slash), or the provider's own.</summary>
@@ -402,6 +465,7 @@ public static partial class TranslationRun
                 Definitions = c.SendsDefinitions ? run.Definitions : null,
                 Examples = c.SendsExamples ? run.Examples : null,
                 Corrects = c.Repairs ? Condition.Without.Name : null,
+                Cleaned = c.SendsCleaned ? run.Cleaned : null,
             }).ToList(),
         };
         var done = 0;

@@ -16,6 +16,9 @@ public sealed record SourceUnit(int Number, string Location, string Source, IRea
     /// <summary>As many entries that have nothing to do with the segment (<see cref="UnrelatedTerms"/>); empty in a run without that condition.</summary>
     public IReadOnlyList<SegmentTerm> Unrelated { get; init; } = [];
 
+    /// <summary>The segment's terms in the second termbase (<see cref="CleanedTermbase"/>); empty in a run without that condition.</summary>
+    public IReadOnlyList<SegmentTerm> Cleaned { get; init; } = [];
+
     /// <summary>The translation to correct, which only <see cref="Condition.Repair"/> sends; null for a segment to translate.</summary>
     public string? Draft { get; init; }
 }

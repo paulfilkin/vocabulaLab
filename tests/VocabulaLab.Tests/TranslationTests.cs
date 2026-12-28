@@ -546,7 +546,7 @@ public sealed class TranslationTests : IDisposable
         string Refused(params string[] conditions) => Assert.Throws<McpException>(() =>
             TranslateTools.RunTranslations(_source, _termbase, "anthropic", "test-model", conditions: conditions)).Message;
 
-        Assert.Contains("There is no condition 'other'.  The conditions are: without, with, unrelated, whole, wrong10, wrong25, wrong50, noforbidden, definitions, inflected, repair.", Refused("without", "other"));
+        Assert.Contains("There is no condition 'other'.  The conditions are: without, with, unrelated, whole, wrong10, wrong25, wrong50, noforbidden, definitions, inflected, repair, cleaned.", Refused("without", "other"));
         Assert.Contains("The condition 'with' is named twice", Refused("with", "without", "WITH"));
         Assert.Empty(service.Requests);
         Assert.False(Directory.Exists(TranslateTools.RunsFolder));
