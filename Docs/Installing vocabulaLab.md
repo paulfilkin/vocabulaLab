@@ -19,8 +19,9 @@ translation against a termbase.  This guide installs a release and connects it.
 3. Right-click the zip, choose Properties, tick Unblock and choose OK.  Windows marks files from the internet, and
    without this vocabula may not be able to start the server.
 4. Unpack it to a folder of your own, for example `%LOCALAPPDATA%\Programs\vocabulaLab`.  Keep the files together:
-   `VocabulaLab.exe` needs `e_sqlite3.dll` beside it.  The zip also has this guide, `vocabulaLab Help.pdf` and
-   `Testing terminology with an LLM.pdf`.
+   `VocabulaLab.exe` needs `e_sqlite3.dll` beside it.  The zip also has this guide, `vocabulaLab Help.pdf`,
+   `Testing terminology with an LLM.pdf`, and the licences: `LICENSE` for the Lab and `ThirdPartyNotices.txt` for the code of
+   others in it.
 
 If there is no Unblock box in Properties, the zip isn't marked and there is nothing to do.
 
