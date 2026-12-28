@@ -6,8 +6,7 @@ translation against a termbase.  This guide installs a release and connects it.
 ## 1. What you need
 
 - Windows x64.
-- vocabula 0.1.2 or later.  From 0.1.9, it also shows the short answers that the Lab writes itself when you compare
-  translations or runs, or check a termbase against your texts.
+- The latest version of vocabula.  If you already have vocabula, update it first.
 - The .NET 10 Runtime for Windows x64.  The .NET Desktop Runtime 10 includes it.  If you aren't sure, install it from
   Microsoft's .NET download page; installing it again does no harm.
 - Access to the vocabulaLab repository on GitHub.  The repository's owner sends the invitation; accept it from the
